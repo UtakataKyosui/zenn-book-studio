@@ -1,10 +1,12 @@
-import { onTestFinished, test } from "vite-plus/test";
+import { onTestFinished, test, vi } from "vite-plus/test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readAsset } from "../../src/server/assets.ts";
-import { readClientFile } from "../../src/server/static.ts";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { readClientFile, serveClient } from "../../src/server/static.ts";
 
 test("エディタの配信ファイルと原稿画像だけを配信し、外部へのリンクを拒否する", () => {
   const root = mkdtempSync(join(tmpdir(), "studio-assets-"));
@@ -31,4 +33,17 @@ test("ビルド済み画面のファイルだけを配信する", () => {
   assert.equal(readClientFile("/../secret.js", client), null);
   assert.equal(readClientFile("/assets", client), null);
   assert.equal(readClientFile("/missing.js", client), null);
+});
+
+test("ビルド済み画面が無くても、静的配信のエラーでサーバーを止めない", async () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-missing-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const server = createServer((req, res) => serveClient(req, res, join(root, "client"), origin));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  onTestFinished(() => void server.close());
+  const origin = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  onTestFinished(() => errors.mockRestore());
+  assert.equal((await fetch(origin + "/")).status, 500);
+  assert.equal((await fetch(origin + "/missing.txt")).status, 404);
 });

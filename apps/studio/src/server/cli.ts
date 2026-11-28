@@ -3,8 +3,8 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { openLibrary } from "@utakatakyosui/zenn-book-core";
 import { openGithubLibrary } from "@utakatakyosui/zenn-book-core/github";
-import { createStudioHandler, send } from "./handler.ts";
-import { readClientFile } from "./static.ts";
+import { createStudioHandler } from "./handler.ts";
+import { serveClient } from "./static.ts";
 import { startZennPreview } from "./zenn.ts";
 
 if (process.argv.includes("--help")) {
@@ -30,13 +30,7 @@ const origin = "http://" + host + ":" + port;
 const clientDir = fileURLToPath(new URL("../client", import.meta.url));
 const handle = createStudioHandler({ library, origin, zennUrl: "http://" + host + ":" + zennPort });
 const server = createServer(async (req, res) => {
-  if (await handle(req, res)) return;
-  const file =
-    req.method === "GET"
-      ? readClientFile(new URL(req.url ?? "/", origin).pathname, clientDir)
-      : null;
-  if (file) send(res, file.type, file.data);
-  else send(res, "text/plain", "Not found", 404);
+  if (!(await handle(req, res))) serveClient(req, res, clientDir, origin);
 });
 server.listen(port, host, () => {
   const zenn = startZennPreview(library.root, host, zennPort);
