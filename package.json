@@ -2,6 +2,8 @@
   "name": "@utakatakyosui/zenn-book-studio",
   "version": "0.1.0",
   "description": "Local Markdown CMS with Zenn and minitype book previews",
+  "repository": { "type": "git", "url": "git+https://github.com/UtakataKyosui/zenn-book-studio.git" },
+  "publishConfig": { "access": "public" },
   "type": "module",
   "exports": "./src/core.js",
   "bin": { "zenn-book-studio": "./src/cli.js" },
