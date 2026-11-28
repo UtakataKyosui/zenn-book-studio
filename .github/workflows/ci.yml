@@ -3,11 +3,72 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # PR runs always re-check the whole PR diff, so superseded runs can be dropped.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  test:
+  changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      unit: ${{ steps.filter.outputs.unit }}
+      package: ${{ steps.filter.outputs.package }}
+    steps:
+      # Keep the workflow itself unfiltered so required checks finish for docs-only PRs.
+      - uses: actions/github-script@v7
+        id: filter
+        with:
+          script: |
+            let files = [];
+            let full = false;
+            try {
+              if (context.eventName === 'pull_request') {
+                files = await github.paginate(github.rest.pulls.listFiles, {
+                  ...context.repo, pull_number: context.issue.number, per_page: 100,
+                });
+                // GitHub caps this endpoint at 3,000 files. Never skip an unseen change.
+                full = files.length >= 3000;
+              } else {
+                // Pushes and merge queues validate the whole tree: a replaced pending run
+                // would otherwise leave its commits unchecked.
+                full = true;
+              }
+            } catch (error) {
+              core.warning(`Diff unavailable; running all checks: ${error.message}`);
+              full = true;
+            }
+            const checks = { unit: full, package: full };
+            for (const path of files.flatMap(file => [file.filename, file.previous_filename].filter(Boolean))) {
+              if (/^src\//.test(path)) {
+                checks.unit = checks.package = true;
+              } else if (/^test\//.test(path)) {
+                checks.unit = true;
+              } else if (/^(README(?:\..*)?|LICENSE(?:\..*)?|COPYING(?:\..*)?|NOTICE(?:\..*)?|\.npmignore|\.gitignore)$/i.test(path)) {
+                checks.package = true;
+              } else if (/^(docs\/|\.github\/(?!workflows\/))/.test(path) || /\.md$/i.test(path)) {
+                // Documentation outside the npm tarball needs no application tests.
+              } else {
+                // Dependency files, workflows and unknown/new build inputs fail closed.
+                checks.unit = checks.package = true;
+              }
+            }
+            for (const [name, enabled] of Object.entries(checks)) core.setOutput(name, String(enabled));
+            await core.summary.addHeading('Checks selected from changed files')
+              .addTable([['Unit tests', 'Package smoke test'],
+                [checks.unit, checks.package].map(String)])
+              .write();
+  test:
+    needs: changes
+    if: needs.changes.outputs.unit == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       matrix:
         node: ['22.13.0', '24']
@@ -17,15 +78,40 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
-      - run: npm ci
+          cache-dependency-path: package-lock.json
+      # Cache npm downloads, not node_modules or ABI-specific native builds.
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - run: npm test
-      - run: npm pack --dry-run
+  package:
+    needs: changes
+    if: needs.changes.outputs.package == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - name: Verify packaged CLI and library
         shell: bash
         run: |
           archive=$(npm pack --silent)
           destination=$(mktemp -d)
-          npm install --prefix "$destination" "$PWD/$archive"
+          npm install --prefix "$destination" --prefer-offline --no-audit --no-fund "$PWD/$archive"
           "$destination/node_modules/.bin/zenn-book-studio" --help
           cd "$destination"
           node --input-type=module -e "import { openLibrary, renderZenn, renderBookPdf } from '@utakatakyosui/zenn-book-studio'; if (![openLibrary, renderZenn, renderBookPdf].every(fn => typeof fn === 'function')) process.exit(1)"
+  ci:
+    name: CI
+    if: always()
+    needs: [changes, test, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all selected checks to succeed
+        env:
+          FAILED: ${{ needs.changes.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: test "$FAILED" = false
