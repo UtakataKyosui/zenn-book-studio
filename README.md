@@ -66,4 +66,19 @@ CI/CDの定義を置くだけでは公開されません。タグのpushで公�
 Dependabotが毎週npmパッケージとActionsの更新PRを作ります。公開から7日たっていない版は対象外です。
 Vite+本体のバージョンは `pnpm-workspace.yaml` の `catalog` で固定しています。`vite` と `vitest` はVite+が同梱する版に合わせて上書きしているため、更新時は `vp toolchain` の表示に合わせて3つをそろえてください。
 
-[Zenn公式エディターのパッケージ](https://github.com/zenn-dev/zenn-editor)と[minitype](https://typeset.jp/explanatory/)を利用しています。minitypeには独自の利用条件があります。
+[Zenn公式エディターのパッケージ](https://github.com/zenn-dev/zenn-editor)と[minitype](https://typeset.jp/explanatory/)を利用しています。minitypeの利用条件は下記を参照してください。
+
+## minitypeのライセンス
+
+PDFの組版に使う [minitype](https://typeset.jp/)（`@minitype/minitype`）は、[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) で提供されています。minitypeはnpmの依存パッケージとしてインストールされ、このリポジトリの配布物には含まれません。PDF出力を使う場合は、minitypeの利用条件に従ってください。
+
+minitype 0.2.0のREADMEには、次の利用条件が記載されています。
+
+| 用途                                                                       | 可否                                                                              |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 個人利用を含む非商用目的での利用・改変・再配布                             | 可                                                                                |
+| 個人またはサークルによる同人活動を目的とした利用（成果物の有償頒布を含む） | 可                                                                                |
+| 商用目的での利用                                                           | 不可。希望する場合は[minitypeの問い合わせ窓口](https://typeset.jp/contact/)へ相談 |
+
+生成したPDFや画像などの成果物には、minitypeのライセンスは適用されません。
+同人活動の許可は、LICENSEファイルではなくminitypeのREADMEに記載された作者の許諾です。正確な条件は、インストールされた `node_modules/@minitype/minitype` の `LICENSE` と `README.md` を確認してください。

@@ -25,3 +25,18 @@ const pdf = await renderBookPdf(library, "my-book"); // Uint8Array
 | `openGithubLibrary(repo, dir?)`         | GitHubリポジトリをcloneするか、originが一致する既存の作業コピーを開きます。認証はGitのcredential helperまたはSSH agentに任せます。       |
 
 PDFの組版には [minitype](https://typeset.jp) を使い、同梱のフォントを読み込みます。minitypeは実行時のカレントディレクトリに `font-caches.db` を作成します。
+
+## minitypeのライセンス
+
+PDFの組版に使う [minitype](https://typeset.jp/)（`@minitype/minitype`）は、[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) で提供されています。minitypeはnpmの依存パッケージとしてインストールされ、このリポジトリの配布物には含まれません。PDF出力を使う場合は、minitypeの利用条件に従ってください。
+
+minitype 0.2.0のREADMEには、次の利用条件が記載されています。
+
+| 用途                                                                       | 可否                                                                              |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 個人利用を含む非商用目的での利用・改変・再配布                             | 可                                                                                |
+| 個人またはサークルによる同人活動を目的とした利用（成果物の有償頒布を含む） | 可                                                                                |
+| 商用目的での利用                                                           | 不可。希望する場合は[minitypeの問い合わせ窓口](https://typeset.jp/contact/)へ相談 |
+
+生成したPDFや画像などの成果物には、minitypeのライセンスは適用されません。
+同人活動の許可は、LICENSEファイルではなくminitypeのREADMEに記載された作者の許諾です。正確な条件は、インストールされた `node_modules/@minitype/minitype` の `LICENSE` と `README.md` を確認してください。
