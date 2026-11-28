@@ -1,0 +1,35 @@
+name: Publish npm package
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+  # Preserve queued releases too: the default single pending slot replaces older tags.
+  queue: max
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          # OIDC publishing must not restore dependency caches populated by CI/PRs.
+          cache: ''
+      - name: Validate release tag
+        run: node --input-type=module -e "import fs from 'node:fs'; const p = JSON.parse(fs.readFileSync('package.json')); if (process.env.GITHUB_REF_NAME !== 'v' + p.version || !/^\d+\.\d+\.\d+$/.test(p.version)) process.exit(1)"
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm pack --dry-run
+      - run: npm publish --access public
