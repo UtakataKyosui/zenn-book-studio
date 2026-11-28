@@ -7,6 +7,10 @@ export default defineConfig({
     dts: { generator: "tsgo" },
     exports: true,
   },
+  test: {
+    // minitype shares ./font-caches.db across processes; creating it concurrently fails with "database is locked".
+    fileParallelism: false,
+  },
   run: {
     tasks: {
       test: {
