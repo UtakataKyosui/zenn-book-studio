@@ -1,51 +1,73 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookPlus, Download, Eye, FilePlus, FileText, ImagePlus, Printer, Save, Settings2 } from 'lucide-react';
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import type Vditor from 'vditor';
-import { useDialogs } from '@/components/dialogs';
-import { FileTree } from '@/components/file-tree';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Label } from '@/components/ui/label';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Textarea } from '@/components/ui/textarea';
-import { VditorEditor } from '@/components/vditor-editor';
-import { api, bookOf, defaultPrintSettings, newFilePattern, templateFor } from '@/lib/api';
-import { ManuscriptSession, type EditMode, type MarkdownEditor } from '@/lib/session';
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  BookPlus,
+  Download,
+  Eye,
+  FilePlus,
+  FileText,
+  ImagePlus,
+  Printer,
+  Save,
+  Settings2,
+} from "lucide-react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import type Vditor from "vditor";
+import { useDialogs } from "@/components/dialogs";
+import { FileTree } from "@/components/file-tree";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { VditorEditor } from "@/components/vditor-editor";
+import { api, bookOf, defaultPrintSettings, newFilePattern, templateFor } from "@/lib/api";
+import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
 
-type Preview = { kind: 'zenn'; url: string } | { kind: 'pdf'; url: string; name: string } | null;
-interface PrintSettings { original: string | null; baseline: string; value: string; visible: boolean }
+type Preview = { kind: "zenn"; url: string } | { kind: "pdf"; url: string; name: string } | null;
+interface PrintSettings {
+  original: string | null;
+  baseline: string;
+  value: string;
+  visible: boolean;
+}
 
-const freshPrint = (): PrintSettings => ({ original: null, baseline: defaultPrintSettings, value: defaultPrintSettings, visible: false });
+const freshPrint = (): PrintSettings => ({
+  original: null,
+  baseline: defaultPrintSettings,
+  value: defaultPrintSettings,
+  visible: false,
+});
 
 function setManuscriptBase(id: string) {
   const book = bookOf(id);
-  document.getElementById('manuscript-base')?.setAttribute('href', '/manuscripts/' + (book ? 'books/' + book + '/' : 'articles/'));
+  document
+    .getElementById("manuscript-base")
+    ?.setAttribute("href", "/manuscripts/" + (book ? "books/" + book + "/" : "articles/"));
 }
 
 export function Studio() {
   const dialogs = useDialogs();
   const queryClient = useQueryClient();
-  const library = useQuery({ queryKey: ['library'], queryFn: api.library });
+  const library = useQuery({ queryKey: ["library"], queryFn: api.library });
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const session = useRef<ManuscriptSession | null>(null);
   const print = useRef<PrintSettings>(freshPrint());
-  const editor = useRef<MarkdownEditor & { vditor: Vditor } | null>(null);
+  const editor = useRef<(MarkdownEditor & { vditor: Vditor }) | null>(null);
   const sourceArea = useRef<HTMLTextAreaElement>(null);
   const busyRef = useRef(false);
-  const [editorState, setEditorState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [editorState, setEditorState] = useState<"loading" | "ready" | "failed">("loading");
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<EditMode>('visual');
-  const [source, setSource] = useState('');
-  const [metadata, setMetadata] = useState('');
-  const [status, setStatus] = useState('');
+  const [mode, setMode] = useState<EditMode>("visual");
+  const [source, setSource] = useState("");
+  const [metadata, setMetadata] = useState("");
+  const [status, setStatus] = useState("");
   const [preview, setPreview] = useState<Preview>(null);
 
   const doc = session.current;
-  const active = doc?.id ?? '';
+  const active = doc?.id ?? "";
   const book = bookOf(active);
-  const markdown = active.endsWith('.md');
+  const markdown = active.endsWith(".md");
 
   const dirty = useCallback(() => {
     const s = session.current;
@@ -55,53 +77,75 @@ export function Studio() {
 
   async function run(fn: () => unknown) {
     if (busyRef.current) return;
-    busyRef.current = true; setBusy(true);
-    try { await fn(); } catch (error) { setStatus(error instanceof Error ? error.message : String(error)); }
-    finally { busyRef.current = false; setBusy(false); }
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await fn();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error));
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   }
 
   async function switchable() {
-    return !dirty() || dialogs.confirm({ title: '未保存の変更を破棄しますか？', action: '破棄する' });
+    return (
+      !dirty() || dialogs.confirm({ title: "未保存の変更を破棄しますか？", action: "破棄する" })
+    );
   }
 
   function clearPreview() {
-    setPreview(previous => {
-      if (previous?.kind === 'pdf') URL.revokeObjectURL(previous.url);
+    setPreview((previous) => {
+      if (previous?.kind === "pdf") URL.revokeObjectURL(previous.url);
       return null;
     });
   }
 
   function show(next: EditMode) {
     const s = session.current;
-    if (!s) { setMode(next); return; }
+    if (!s) {
+      setMode(next);
+      return;
+    }
     const used = s.show(next, editor.current);
     setMode(used);
-    if (used === 'visual') setMetadata(s.metadata);
+    if (used === "visual") setMetadata(s.metadata);
     else setSource(s.current());
   }
 
   function open(next: ManuscriptSession | null, settings: PrintSettings) {
     session.current = next;
     print.current = settings;
-    setManuscriptBase(next?.id ?? '');
-    if (next) show('visual');
+    setManuscriptBase(next?.id ?? "");
+    if (next) show("visual");
     clearPreview();
     rerender();
   }
 
   async function select(id: string, files: string[]) {
-    if (!id) { open(null, freshPrint()); return; }
+    if (!id) {
+      open(null, freshPrint());
+      return;
+    }
     const text = await api.read(id);
     const slug = bookOf(id);
-    const settingsId = 'books/' + slug + '/print.yaml';
+    const settingsId = "books/" + slug + "/print.yaml";
     const original = slug && files.includes(settingsId) ? await api.read(settingsId) : null;
     const value = original ?? defaultPrintSettings;
-    open(new ManuscriptSession(id, text), { original, baseline: value, value, visible: !!slug && !id.endsWith('/print.yaml') });
-    setStatus('');
+    open(new ManuscriptSession(id, text), {
+      original,
+      baseline: value,
+      value,
+      visible: !!slug && !id.endsWith("/print.yaml"),
+    });
+    setStatus("");
   }
 
   async function refresh() {
-    return (await queryClient.fetchQuery({ queryKey: ['library'], queryFn: api.library, staleTime: 0 })).files;
+    return (
+      await queryClient.fetchQuery({ queryKey: ["library"], queryFn: api.library, staleTime: 0 })
+    ).files;
   }
 
   async function save() {
@@ -113,120 +157,161 @@ export function Studio() {
     }
     const p = print.current;
     const slug = bookOf(s.id);
-    if (slug && !s.id.endsWith('/print.yaml') && p.value !== p.baseline) {
-      await api.write('books/' + slug + '/print.yaml', p.value, p.original);
+    if (slug && !s.id.endsWith("/print.yaml") && p.value !== p.baseline) {
+      await api.write("books/" + slug + "/print.yaml", p.value, p.original);
       p.original = p.baseline = p.value;
     }
     await refresh();
     rerender();
-    setStatus('保存しました');
+    setStatus("保存しました");
   }
 
   async function showPreview(pdf: boolean) {
-    if (dirty() && !(await dialogs.confirm({ title: '変更を保存してプレビューしますか？', action: '保存して表示' }))) return;
+    if (
+      dirty() &&
+      !(await dialogs.confirm({
+        title: "変更を保存してプレビューしますか？",
+        action: "保存して表示",
+      }))
+    )
+      return;
     await save();
     const s = session.current!;
     if (pdf) {
-      setStatus('組版中…');
+      setStatus("組版中…");
       const blob = await api.bookPdf(bookOf(s.id));
       clearPreview();
-      setPreview({ kind: 'pdf', url: URL.createObjectURL(blob), name: bookOf(s.id) + '.pdf' });
-      setStatus('技術書典向け 本文PDF');
+      setPreview({ kind: "pdf", url: URL.createObjectURL(blob), name: bookOf(s.id) + ".pdf" });
+      setStatus("技術書典向け 本文PDF");
     } else {
-      const path = s.id.endsWith('.yaml') ? s.id.split('/').slice(0, 2).join('/') : s.id.slice(0, -3);
+      const path = s.id.endsWith(".yaml")
+        ? s.id.split("/").slice(0, 2).join("/")
+        : s.id.slice(0, -3);
       clearPreview();
-      setPreview({ kind: 'zenn', url: library.data!.zenn + '/' + path });
-      setStatus('Zenn公式プレビュー');
+      setPreview({ kind: "zenn", url: library.data!.zenn + "/" + path });
+      setStatus("Zenn公式プレビュー");
     }
   }
 
   const onEditorReady = useCallback((vditor: Vditor | null, error?: string) => {
-    editor.current = vditor && { vditor, getValue: () => vditor.getValue(), setValue: markdown => vditor.setValue(markdown, true) };
+    editor.current = vditor && {
+      vditor,
+      getValue: () => vditor.getValue(),
+      setValue: (markdown) => vditor.setValue(markdown, true),
+    };
     if (error) setStatus(error);
-    setEditorState(previous => vditor ? 'ready' : previous === 'ready' ? 'loading' : 'failed');
+    setEditorState((previous) => (vditor ? "ready" : previous === "ready" ? "loading" : "failed"));
   }, []);
 
   // Open the first manuscript once the editor has settled (or failed to load).
   const started = useRef(false);
   useEffect(() => {
-    if (started.current || editorState === 'loading' || !library.data) return;
+    if (started.current || editorState === "loading" || !library.data) return;
     started.current = true;
-    void run(() => select(library.data.files[0] ?? '', library.data.files));
+    void run(() => select(library.data.files[0] ?? "", library.data.files));
   });
 
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
-      try { if (!dirty()) return; } catch { /* Invalid protected blocks still contain unsaved edits. */ }
+      try {
+        if (!dirty()) return;
+      } catch {
+        /* Invalid protected blocks still contain unsaved edits. */
+      }
       event.preventDefault();
     };
-    window.addEventListener('beforeunload', guard);
-    return () => window.removeEventListener('beforeunload', guard);
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
   }, [dirty]);
 
-  const onSelect = (id: string) => run(async () => {
-    if (id === active || !(await switchable())) return;
-    await select(id, await refresh());
-  });
-
-  const addBook = () => run(async () => {
-    if (!(await switchable())) return;
-    const values = await dialogs.ask({
-      title: '本を作成', submit: '作成',
-      fields: [{ name: 'slug', label: '本のID', placeholder: '半角英小文字・数字・ハイフンなど' }, { name: 'title', label: '本のタイトル' }],
+  const onSelect = (id: string) =>
+    run(async () => {
+      if (id === active || !(await switchable())) return;
+      await select(id, await refresh());
     });
-    if (!values) return;
-    await api.createBook(values.slug, values.title);
-    await select('books/' + values.slug + '/config.yaml', await refresh());
-    setStatus('本を作成しました。「章を追加」で執筆を始められます。');
-  });
 
-  const addChapter = () => run(async () => {
-    if (!(await switchable())) return;
-    const values = await dialogs.ask({
-      title: '章を追加', description: '章は本の config.yaml の chapters に登録されます。', submit: '追加',
-      fields: [{ name: 'chapter', label: '章のID', placeholder: '例: intro' }, { name: 'title', label: '章のタイトル' }],
+  const addBook = () =>
+    run(async () => {
+      if (!(await switchable())) return;
+      const values = await dialogs.ask({
+        title: "本を作成",
+        submit: "作成",
+        fields: [
+          { name: "slug", label: "本のID", placeholder: "半角英小文字・数字・ハイフンなど" },
+          { name: "title", label: "本のタイトル" },
+        ],
+      });
+      if (!values) return;
+      await api.createBook(values.slug, values.title);
+      await select("books/" + values.slug + "/config.yaml", await refresh());
+      setStatus("本を作成しました。「章を追加」で執筆を始められます。");
     });
-    if (!values) return;
-    const id = await api.createChapter(book, values.chapter, values.title);
-    await select(id, await refresh());
-    setStatus('章を作成し、本の目次に追加しました');
-  });
 
-  const addFile = () => run(async () => {
-    const values = await dialogs.ask({
-      title: 'ファイルを作成', submit: '作成',
-      fields: [{ name: 'id', label: '保存先', placeholder: 'articles/my-first-post.md、books/my-first-book/intro.md' }],
+  const addChapter = () =>
+    run(async () => {
+      if (!(await switchable())) return;
+      const values = await dialogs.ask({
+        title: "章を追加",
+        description: "章は本の config.yaml の chapters に登録されます。",
+        submit: "追加",
+        fields: [
+          { name: "chapter", label: "章のID", placeholder: "例: intro" },
+          { name: "title", label: "章のタイトル" },
+        ],
+      });
+      if (!values) return;
+      const id = await api.createChapter(book, values.chapter, values.title);
+      await select(id, await refresh());
+      setStatus("章を作成し、本の目次に追加しました");
     });
-    if (!values || !(await switchable())) return;
-    const id = values.id;
-    if (library.data?.files.includes(id)) throw Error('同じ名前の原稿があります');
-    if (!newFilePattern.test(id)) throw Error('保存先を確認してください');
-    open(new ManuscriptSession(id, null, templateFor(id)), freshPrint());
-    setStatus(id + '（未保存）');
-  });
 
-  const insertImage = () => run(async () => {
-    const values = await dialogs.ask({
-      title: '画像を挿入', submit: '挿入',
-      fields: [
-        { name: 'path', label: '画像のパスまたはURL', placeholder: '/images/example.png' },
-        { name: 'alt', label: '画像の説明（代替テキスト）', optional: true },
-      ],
+  const addFile = () =>
+    run(async () => {
+      const values = await dialogs.ask({
+        title: "ファイルを作成",
+        submit: "作成",
+        fields: [
+          {
+            name: "id",
+            label: "保存先",
+            placeholder: "articles/my-first-post.md、books/my-first-book/intro.md",
+          },
+        ],
+      });
+      if (!values || !(await switchable())) return;
+      const id = values.id;
+      if (library.data?.files.includes(id)) throw Error("同じ名前の原稿があります");
+      if (!newFilePattern.test(id)) throw Error("保存先を確認してください");
+      open(new ManuscriptSession(id, null, templateFor(id)), freshPrint());
+      setStatus(id + "（未保存）");
     });
-    if (!values) return;
-    const { path, alt } = values;
-    if (/[<>\r\n]/.test(path) || (/^(?:[a-z]+:|\/\/)/i.test(path) && !/^https?:\/\//i.test(path))) throw Error('画像のパスまたはhttp(s)のURLを指定してください');
-    const image = '![' + alt.replace(/[\\[\]]/g, '\\$&') + '](<' + path + '>)\n';
-    if (mode === 'visual' && editor.current) editor.current.vditor.insertMD(image);
-    else {
-      const area = sourceArea.current!;
-      const text = area.value.slice(0, area.selectionStart) + image + area.value.slice(area.selectionEnd);
-      session.current!.setSource(text);
-      setSource(text);
-    }
-  });
 
-  const editorReady = editorState === 'ready';
+  const insertImage = () =>
+    run(async () => {
+      const values = await dialogs.ask({
+        title: "画像を挿入",
+        submit: "挿入",
+        fields: [
+          { name: "path", label: "画像のパスまたはURL", placeholder: "/images/example.png" },
+          { name: "alt", label: "画像の説明（代替テキスト）", optional: true },
+        ],
+      });
+      if (!values) return;
+      const { path, alt } = values;
+      if (/[<>\r\n]/.test(path) || (/^(?:[a-z]+:|\/\/)/i.test(path) && !/^https?:\/\//i.test(path)))
+        throw Error("画像のパスまたはhttp(s)のURLを指定してください");
+      const image = "![" + alt.replace(/[\\[\]]/g, "\\$&") + "](<" + path + ">)\n";
+      if (mode === "visual" && editor.current) editor.current.vditor.insertMD(image);
+      else {
+        const area = sourceArea.current!;
+        const text =
+          area.value.slice(0, area.selectionStart) + image + area.value.slice(area.selectionEnd);
+        session.current!.setSource(text);
+        setSource(text);
+      }
+    });
+
+  const editorReady = editorState === "ready";
   const isNew = doc?.original === null;
 
   return (
@@ -234,66 +319,164 @@ export function Studio() {
       <header className="flex flex-wrap items-center gap-3 border-b bg-background px-4 py-3">
         <h1 className="text-lg font-semibold">原稿スタジオ</h1>
         <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-          {active && <><FileText className="size-4 shrink-0" /><span className="truncate" data-testid="active-file">{active}</span></>}
+          {active && (
+            <>
+              <FileText className="size-4 shrink-0" />
+              <span className="truncate" data-testid="active-file">
+                {active}
+              </span>
+            </>
+          )}
           {isNew && <Badge variant="secondary">未保存</Badge>}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Button id="save" onClick={() => run(save)} disabled={busy || !active}><Save />保存</Button>
-          <Button id="web" variant="outline" onClick={() => run(() => showPreview(false))} disabled={busy || !active}><Eye />Zennで確認</Button>
-          <Button id="print" variant="outline" onClick={() => run(() => showPreview(true))} disabled={busy || !book}><Printer />技術書典向けPDF</Button>
-          {preview?.kind === 'pdf' && (
-            <Button asChild variant="secondary"><a id="download" href={preview.url} download={preview.name}><Download />PDFをダウンロード</a></Button>
+          <Button id="save" onClick={() => run(save)} disabled={busy || !active}>
+            <Save />
+            保存
+          </Button>
+          <Button
+            id="web"
+            variant="outline"
+            onClick={() => run(() => showPreview(false))}
+            disabled={busy || !active}
+          >
+            <Eye />
+            Zennで確認
+          </Button>
+          <Button
+            id="print"
+            variant="outline"
+            onClick={() => run(() => showPreview(true))}
+            disabled={busy || !book}
+          >
+            <Printer />
+            技術書典向けPDF
+          </Button>
+          {preview?.kind === "pdf" && (
+            <Button asChild variant="secondary">
+              <a id="download" href={preview.url} download={preview.name}>
+                <Download />
+                PDFをダウンロード
+              </a>
+            </Button>
           )}
         </div>
       </header>
-      <output id="status" aria-live="polite" className="block min-h-6 border-b bg-background px-4 py-1 text-sm text-muted-foreground">{status}</output>
+      <output
+        id="status"
+        aria-live="polite"
+        className="block min-h-6 border-b bg-background px-4 py-1 text-sm text-muted-foreground"
+      >
+        {status}
+      </output>
 
       <div className="grid flex-1 gap-4 p-4 lg:grid-cols-[16rem_minmax(0,1.2fr)_minmax(0,1fr)]">
         <aside className="flex flex-col gap-3 rounded-lg border bg-background p-3">
           <div className="grid gap-2">
-            <Button id="add-book" size="sm" variant="outline" onClick={addBook} disabled={busy}><BookPlus />本を作成</Button>
-            <Button id="add-chapter" size="sm" variant="outline" onClick={addChapter} disabled={busy || !book}><FilePlus />章を追加</Button>
-            <Button id="add" size="sm" variant="outline" onClick={addFile} disabled={busy}><FilePlus />ファイルを作成</Button>
+            <Button id="add-book" size="sm" variant="outline" onClick={addBook} disabled={busy}>
+              <BookPlus />
+              本を作成
+            </Button>
+            <Button
+              id="add-chapter"
+              size="sm"
+              variant="outline"
+              onClick={addChapter}
+              disabled={busy || !book}
+            >
+              <FilePlus />
+              章を追加
+            </Button>
+            <Button id="add" size="sm" variant="outline" onClick={addFile} disabled={busy}>
+              <FilePlus />
+              ファイルを作成
+            </Button>
           </div>
-          <FileTree files={library.data?.files ?? []} active={active} disabled={busy} onSelect={onSelect} />
+          <FileTree
+            files={library.data?.files ?? []}
+            active={active}
+            disabled={busy}
+            onSelect={onSelect}
+          />
         </aside>
 
         <main className="flex min-w-0 flex-col gap-3">
           {print.current.visible && (
             <Collapsible id="print-options" className="rounded-lg border bg-background">
               <CollapsibleTrigger asChild>
-                <Button variant="ghost" className="w-full justify-start"><Settings2 />紙の本の設定（Zennの設定と分けて保存）</Button>
+                <Button variant="ghost" className="w-full justify-start">
+                  <Settings2 />
+                  紙の本の設定（Zennの設定と分けて保存）
+                </Button>
               </CollapsibleTrigger>
               <CollapsibleContent className="grid gap-2 px-3 pb-3">
-                <p className="text-sm text-muted-foreground">判型、書名、著者、発行情報、奥付を指定できます。</p>
+                <p className="text-sm text-muted-foreground">
+                  判型、書名、著者、発行情報、奥付を指定できます。
+                </p>
                 <Label htmlFor="print-settings">print.yaml</Label>
-                <Textarea id="print-settings" spellCheck={false} className="h-56 font-mono" disabled={busy}
-                  defaultValue={print.current.value} key={active + ':print'}
-                  onChange={event => { print.current.value = event.target.value; }} />
+                <Textarea
+                  id="print-settings"
+                  spellCheck={false}
+                  className="h-56 font-mono"
+                  disabled={busy}
+                  defaultValue={print.current.value}
+                  key={active + ":print"}
+                  onChange={(event) => {
+                    print.current.value = event.target.value;
+                  }}
+                />
               </CollapsibleContent>
             </Collapsible>
           )}
 
           <div className="flex flex-wrap items-center gap-2">
-            <Tabs value={mode} onValueChange={next => run(() => show(next as EditMode))}>
+            <Tabs value={mode} onValueChange={(next) => run(() => show(next as EditMode))}>
               <TabsList aria-label="編集モード">
-                <TabsTrigger id="visual-mode" value="visual" disabled={busy || !markdown || !editorReady}>WYSIWYG</TabsTrigger>
-                <TabsTrigger id="source-mode" value="source" disabled={busy || !active}>Markdown</TabsTrigger>
+                <TabsTrigger
+                  id="visual-mode"
+                  value="visual"
+                  disabled={busy || !markdown || !editorReady}
+                >
+                  WYSIWYG
+                </TabsTrigger>
+                <TabsTrigger id="source-mode" value="source" disabled={busy || !active}>
+                  Markdown
+                </TabsTrigger>
               </TabsList>
             </Tabs>
-            <Button id="insert-image" size="sm" variant="outline" onClick={insertImage} disabled={busy || !markdown}><ImagePlus />画像を挿入</Button>
+            <Button
+              id="insert-image"
+              size="sm"
+              variant="outline"
+              onClick={insertImage}
+              disabled={busy || !markdown}
+            >
+              <ImagePlus />
+              画像を挿入
+            </Button>
           </div>
 
-          <div id="visual-pane" className={mode === 'visual' ? 'grid gap-3' : 'hidden'}>
+          <div id="visual-pane" className={mode === "visual" ? "grid gap-3" : "hidden"}>
             {markdown && (
               <Collapsible className="rounded-lg border bg-background">
                 <CollapsibleTrigger asChild>
-                  <Button variant="ghost" className="w-full justify-start">タイトル・公開設定（YAMLヘッダー）</Button>
+                  <Button variant="ghost" className="w-full justify-start">
+                    タイトル・公開設定（YAMLヘッダー）
+                  </Button>
                 </CollapsibleTrigger>
                 <CollapsibleContent className="grid gap-2 px-3 pb-3">
                   <Label htmlFor="metadata">先頭の --- から末尾の --- までを編集</Label>
-                  <Textarea id="metadata" spellCheck={false} className="h-44 font-mono" disabled={busy || !active}
-                    value={metadata} onChange={event => { setMetadata(event.target.value); if (doc) doc.metadata = event.target.value; }} />
+                  <Textarea
+                    id="metadata"
+                    spellCheck={false}
+                    className="h-44 font-mono"
+                    disabled={busy || !active}
+                    value={metadata}
+                    onChange={(event) => {
+                      setMetadata(event.target.value);
+                      if (doc) doc.metadata = event.target.value;
+                    }}
+                  />
                 </CollapsibleContent>
               </Collapsible>
             )}
@@ -305,17 +488,31 @@ export function Studio() {
             </div>
           </div>
 
-          <div id="source-pane" className={mode === 'source' ? 'grid gap-2' : 'hidden'}>
+          <div id="source-pane" className={mode === "source" ? "grid gap-2" : "hidden"}>
             <Label htmlFor="source">原稿ソース</Label>
-            <Textarea id="source" ref={sourceArea} spellCheck={false} className="h-[65vh] font-mono" disabled={busy || !active}
-              value={source} onChange={event => { session.current?.setSource(event.target.value); setSource(event.target.value); }} />
+            <Textarea
+              id="source"
+              ref={sourceArea}
+              spellCheck={false}
+              className="h-[65vh] font-mono"
+              disabled={busy || !active}
+              value={source}
+              onChange={(event) => {
+                session.current?.setSource(event.target.value);
+                setSource(event.target.value);
+              }}
+            />
           </div>
         </main>
 
         <section className="flex min-w-0 flex-col gap-2">
           <Label htmlFor="preview">プレビュー</Label>
-          <iframe id="preview" title="Zennまたは本のPDFプレビュー" src={preview?.url ?? 'about:blank'}
-            className="h-[70vh] w-full rounded-lg border bg-background" />
+          <iframe
+            id="preview"
+            title="Zennまたは本のPDFプレビュー"
+            src={preview?.url ?? "about:blank"}
+            className="h-[70vh] w-full rounded-lg border bg-background"
+          />
           <p className="text-xs text-muted-foreground">
             同じMarkdownとconfig.yamlの章順を使います。PDFは扉・目次・本文・奥付を含みます。表紙・背幅・塗り足しなど印刷所ごとの入稿仕様は別途調整してください。
           </p>

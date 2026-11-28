@@ -1,7 +1,7 @@
 name: Publish npm packages
 on:
   push:
-    tags: ['v*']
+    tags: ["v*"]
 permissions:
   contents: read
 concurrency:
@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: voidzero-dev/setup-vp@v1.22.0
         with:
-          node-version: '24'
+          node-version: "24"
           # OIDC publishing must not restore dependency caches populated by CI/PRs.
           cache: false
       - name: Validate release tag

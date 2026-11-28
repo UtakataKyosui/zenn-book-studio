@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
-import Vditor from 'vditor';
-import 'vditor/dist/index.css';
+import { useEffect, useRef } from "react";
+import Vditor from "vditor";
+import "vditor/dist/index.css";
 
 interface Props {
   disabled: boolean;
@@ -21,15 +21,51 @@ export function VditorEditor({ disabled, onReady }: Props) {
     // Vditor.destroy() also removes global listeners, so a StrictMode re-mount must not leave
     // two instances alive: creation is deferred and cancelled by the first cleanup.
     const start = setTimeout(() => {
-      timeout = setTimeout(() => latest.current.onReady(null, 'エディタの読み込みに失敗しました。Markdownモードを使用します。'), 15000);
+      timeout = setTimeout(
+        () =>
+          latest.current.onReady(
+            null,
+            "エディタの読み込みに失敗しました。Markdownモードを使用します。",
+          ),
+        15000,
+      );
       editor = new Vditor(host.current!, {
-        cdn: '/vendor/vditor', lang: 'ja_JP', mode: 'wysiwyg', height: 560,
-        cache: { enable: false }, counter: { enable: true },
-        toolbar: ['headings', 'bold', 'italic', 'strike', '|', 'list', 'ordered-list', 'check', 'quote', 'line', '|', 'code', 'inline-code', 'link', 'table', '|', 'undo', 'redo'],
-        preview: { markdown: { codeBlockPreview: false, mathBlockPreview: false }, hljs: { enable: false } },
+        cdn: "/vendor/vditor",
+        lang: "ja_JP",
+        mode: "wysiwyg",
+        height: 560,
+        cache: { enable: false },
+        counter: { enable: true },
+        toolbar: [
+          "headings",
+          "bold",
+          "italic",
+          "strike",
+          "|",
+          "list",
+          "ordered-list",
+          "check",
+          "quote",
+          "line",
+          "|",
+          "code",
+          "inline-code",
+          "link",
+          "table",
+          "|",
+          "undo",
+          "redo",
+        ],
+        preview: {
+          markdown: { codeBlockPreview: false, mathBlockPreview: false },
+          hljs: { enable: false },
+        },
         after() {
           clearTimeout(timeout);
-          if (disposed) { editor!.destroy(); return; }
+          if (disposed) {
+            editor!.destroy();
+            return;
+          }
           instance.current = editor!;
           if (latest.current.disabled) editor!.disabled();
           latest.current.onReady(editor!);
@@ -50,7 +86,8 @@ export function VditorEditor({ disabled, onReady }: Props) {
   useEffect(() => {
     const editor = instance.current;
     if (!editor) return;
-    if (disabled) editor.disabled(); else editor.enable();
+    if (disabled) editor.disabled();
+    else editor.enable();
   }, [disabled]);
 
   return <div ref={host} />;

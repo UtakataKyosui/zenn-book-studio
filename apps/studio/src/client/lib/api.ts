@@ -11,28 +11,35 @@ async function request(url: string, options?: RequestInit) {
 }
 
 const json = (method: string, body: unknown): RequestInit => ({
-  method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
 });
 
 export const api = {
-  library: async (): Promise<LibraryIndex> => (await request('/api/library')).json(),
-  read: async (id: string) => (await request('/api/source?id=' + encodeURIComponent(id))).text(),
+  library: async (): Promise<LibraryIndex> => (await request("/api/library")).json(),
+  read: async (id: string) => (await request("/api/source?id=" + encodeURIComponent(id))).text(),
   write: (id: string, source: string, original: string | null) =>
-    request('/api/source?id=' + encodeURIComponent(id), json('PUT', { source, original })),
-  createBook: (slug: string, title: string) => request('/api/books', json('POST', { slug, title })),
+    request("/api/source?id=" + encodeURIComponent(id), json("PUT", { source, original })),
+  createBook: (slug: string, title: string) => request("/api/books", json("POST", { slug, title })),
   createChapter: async (slug: string, chapter: string, title: string): Promise<string> =>
-    (await (await request('/api/chapters', json('POST', { slug, chapter, title }))).json()).id,
-  bookPdf: async (slug: string) => (await request('/api/book.pdf?book=' + encodeURIComponent(slug))).blob(),
+    (await (await request("/api/chapters", json("POST", { slug, chapter, title }))).json()).id,
+  bookPdf: async (slug: string) =>
+    (await request("/api/book.pdf?book=" + encodeURIComponent(slug))).blob(),
 };
 
-export const bookOf = (id: string) => id.startsWith('books/') ? id.split('/')[1] : '';
+export const bookOf = (id: string) => (id.startsWith("books/") ? id.split("/")[1] : "");
 
-export const defaultPrintSettings = 'size: B5\ntitle: ""\nauthor: ""\nedition: ""\ncolophon: |\n  発行サークル・連絡先など\n';
+export const defaultPrintSettings =
+  'size: B5\ntitle: ""\nauthor: ""\nedition: ""\ncolophon: |\n  発行サークル・連絡先など\n';
 
 export function templateFor(id: string) {
-  if (id.endsWith('config.yaml')) return 'title: 新しい本\nsummary: ""\ntopics: []\npublished: false\nprice: 0\nchapters: []\n';
-  if (id.startsWith('articles/')) return '---\ntitle: 新しい記事\nemoji: "📘"\ntype: tech\ntopics: []\npublished: false\n---\n\n';
-  return '---\ntitle: 新しい章\n---\n\n';
+  if (id.endsWith("config.yaml"))
+    return 'title: 新しい本\nsummary: ""\ntopics: []\npublished: false\nprice: 0\nchapters: []\n';
+  if (id.startsWith("articles/"))
+    return '---\ntitle: 新しい記事\nemoji: "📘"\ntype: tech\ntopics: []\npublished: false\n---\n\n';
+  return "---\ntitle: 新しい章\n---\n\n";
 }
 
-export const newFilePattern = /^(articles\/[a-z0-9][\w.-]*\.md|books\/[a-z0-9][\w.-]*\/(config\.yaml|[a-z0-9][\w.-]*\.md))$/;
+export const newFilePattern =
+  /^(articles\/[a-z0-9][\w.-]*\.md|books\/[a-z0-9][\w.-]*\/(config\.yaml|[a-z0-9][\w.-]*\.md))$/;

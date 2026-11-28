@@ -7,7 +7,6 @@
     "url": "git+https://github.com/UtakataKyosui/zenn-book-studio.git",
     "directory": "apps/studio"
   },
-  "type": "module",
   "bin": {
     "zenn-book-studio": "./dist/server/cli.mjs"
   },
@@ -15,11 +14,9 @@
     "dist",
     "README.md"
   ],
+  "type": "module",
   "publishConfig": {
     "access": "public"
-  },
-  "engines": {
-    "node": ">=22.18"
   },
   "scripts": {
     "dev": "vp dev",
@@ -52,5 +49,8 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.18"
   }
 }
