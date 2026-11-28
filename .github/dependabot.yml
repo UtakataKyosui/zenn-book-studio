@@ -1,5 +1,6 @@
 version: 2
 updates:
+  # pnpm workspace: the root lockfile covers apps/* and packages/*.
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -17,4 +18,4 @@ updates:
       default-days: 7
     groups:
       actions:
-        patterns: ['*']
+        patterns: ["*"]

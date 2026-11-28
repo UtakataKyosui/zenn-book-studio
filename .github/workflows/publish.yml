@@ -1,7 +1,7 @@
-name: Publish npm package
+name: Publish npm packages
 on:
   push:
-    tags: ['v*']
+    tags: ["v*"]
 permissions:
   contents: read
 concurrency:
@@ -21,16 +21,34 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7.1.0
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
-          node-version: '24'
-          registry-url: https://registry.npmjs.org
+          node-version: "24"
           # OIDC publishing must not restore dependency caches populated by CI/PRs.
-          cache: ''
+          cache: false
       - name: Validate release tag
-        run: node --input-type=module -e "import fs from 'node:fs'; const p = JSON.parse(fs.readFileSync('package.json')); if (process.env.GITHUB_REF_NAME !== 'v' + p.version || !/^\d+\.\d+\.\d+$/.test(p.version)) process.exit(1)"
-      - run: npm ci --no-audit --no-fund
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm pack --dry-run
-      - run: npm publish --access public
+        # All packages are released together with the tag's version.
+        run: |
+          node --input-type=module -e "
+          import fs from 'node:fs';
+          const versions = ['packages/manuscript', 'packages/core', 'apps/studio']
+            .map(dir => JSON.parse(fs.readFileSync(dir + '/package.json')).version);
+          if (!versions.every(v => process.env.GITHUB_REF_NAME === 'v' + v && /^\d+\.\d+\.\d+$/.test(v))) process.exit(1);
+          "
+      # Type-aware checks resolve workspace packages through their built dist.
+      - run: vp run -r build
+      - run: vp check
+      - run: vp run -r test
+      - run: ./scripts/verify-packages.sh
+      # pnpm pack replaces workspace: ranges; npm publishes the tarballs with Trusted Publishing (OIDC).
+      # Dependencies are published before the packages that use them.
+      - name: Publish
+        run: |
+          destination="$RUNNER_TEMP/packages"
+          for dir in packages/manuscript packages/core apps/studio; do
+            (cd "$dir" && pnpm pack --pack-destination "$destination/$(basename "$dir")")
+          done
+          cd "$RUNNER_TEMP"
+          for name in manuscript core studio; do
+            npm publish "$destination/$name"/*.tgz --access public
+          done

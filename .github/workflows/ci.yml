@@ -47,18 +47,18 @@ jobs:
             }
             const checks = { unit: full, e2e: full, package: full };
             for (const path of files.flatMap(file => [file.filename, file.previous_filename].filter(Boolean))) {
-              if (/^src\//.test(path)) {
-                checks.unit = checks.e2e = checks.package = true;
-              } else if (/^test\//.test(path)) {
+              if (/^(apps|packages)\/[^/]+\/tests\//.test(path)) {
                 checks.unit = true;
-              } else if (/^(e2e\/|playwright\.config\.)/.test(path)) {
+              } else if (/^apps\/studio\/(e2e\/|playwright\.config\.)/.test(path)) {
                 checks.e2e = true;
-              } else if (/^(README(?:\..*)?|LICENSE(?:\..*)?|COPYING(?:\..*)?|NOTICE(?:\..*)?|\.npmignore|\.gitignore)$/i.test(path)) {
+              } else if (/^apps\/studio\/fixtures\//.test(path)) {
+                // Sample manuscripts are only used by the local dev server.
+              } else if (/^(apps|packages)\/[^/]+\/README(\..*)?$/i.test(path) || /^scripts\/verify-packages\.sh$/.test(path)) {
                 checks.package = true;
-              } else if (/^(docs\/|\.github\/(?!workflows\/))/.test(path) || /\.md$/i.test(path)) {
-                // Documentation outside the npm tarball needs no application tests.
+              } else if (/^(docs\/|\.github\/(?!workflows\/))/.test(path) || /^[^/]+\.md$/i.test(path)) {
+                // Documentation outside the npm tarballs needs no application tests.
               } else {
-                // Dependency files, workflows and unknown/new build inputs fail closed.
+                // Sources, dependency files, workflows and unknown/new build inputs fail closed.
                 checks.unit = checks.e2e = checks.package = true;
               }
             }
@@ -74,35 +74,34 @@ jobs:
     timeout-minutes: 15
     strategy:
       matrix:
-        node: ['22.18.0', '24']
+        node: ["22.18.0", "24"]
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      # Installs Vite+, Node.js and pnpm, then runs `vp install` with a dependency cache.
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           node-version: ${{ matrix.node }}
-          cache: npm
-          cache-dependency-path: package-lock.json
-      # Cache npm downloads, not node_modules or ABI-specific native builds.
-      - run: npm ci --prefer-offline --no-audit --no-fund
-      - run: npm run typecheck
-      - run: npm test
+          cache: true
+      # Type-aware checks resolve workspace packages through their built dist.
+      - run: vp run -r build
+      - run: vp check
+      - run: vp run -r test
   e2e:
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4.4.0
-      - uses: actions/setup-node@v4.4.0
+      - uses: actions/checkout@v7.0.1
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - run: npm ci --prefer-offline --no-audit --no-fund
+          node-version: "24"
+          cache: true
       # Playwright recommends downloading browsers rather than caching their binaries.
       # Only the headless shell is needed; OS dependencies still install on every runner.
-      - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run test:e2e
+      - run: vp exec playwright install --with-deps --only-shell chromium
+        working-directory: apps/studio
+      - run: vp run @utakatakyosui/zenn-book-studio#test:e2e
   package:
     needs: changes
     if: needs.changes.outputs.package == 'true'
@@ -110,21 +109,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - run: npm ci --prefer-offline --no-audit --no-fund
-      - name: Verify packaged CLI and library
-        shell: bash
-        run: |
-          archive=$(npm pack --silent)
-          destination=$(mktemp -d)
-          npm install --prefix "$destination" --prefer-offline --no-audit --no-fund "$PWD/$archive"
-          "$destination/node_modules/.bin/zenn-book-studio" --help
-          cd "$destination"
-          node --input-type=module -e "import { openLibrary, renderZenn, renderBookPdf } from '@utakatakyosui/zenn-book-studio'; if (![openLibrary, renderZenn, renderBookPdf].every(fn => typeof fn === 'function')) process.exit(1)"
+          node-version: "24"
+          cache: true
+      - run: vp run -r build
+      - name: Verify packed CLI and libraries
+        run: ./scripts/verify-packages.sh
   ci:
     name: CI
     if: always()

@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Packs every publishable workspace package, installs the tarballs into an empty npm project,
+# and checks that the CLI serves the built client and the editor assets.
+# Run after `vp run -r build`.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+server=''
+cleanup() {
+  if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+for dir in packages/manuscript packages/core apps/studio; do
+  (cd "$root/$dir" && pnpm pack --pack-destination "$work/tgz" >/dev/null)
+done
+for archive in "$work"/tgz/*.tgz; do
+  if [[ "$(tar -xOzf "$archive" package/package.json)" == *'workspace:'* ]]; then
+    echo "workspace: protocol leaked into $archive" >&2
+    exit 1
+  fi
+done
+
+mkdir -p "$work/app" "$work/manuscripts/books/demo"
+printf "title: 本\nchapters: [intro]\n" > "$work/manuscripts/books/demo/config.yaml"
+printf -- "---\ntitle: 章\n---\n\n本文\n" > "$work/manuscripts/books/demo/intro.md"
+cd "$work/app"
+npm init -y >/dev/null
+npm install --no-audit --no-fund "$work"/tgz/*.tgz
+./node_modules/.bin/zenn-book-studio --help
+node --input-type=module -e "
+import { openLibrary, renderZenn, renderBookPdf } from '@utakatakyosui/zenn-book-core';
+import { openGithubLibrary } from '@utakatakyosui/zenn-book-core/github';
+import { protectMarkdown, restoreMarkdown } from '@utakatakyosui/zenn-manuscript';
+if (![openLibrary, renderZenn, renderBookPdf, openGithubLibrary, protectMarkdown, restoreMarkdown].every(fn => typeof fn === 'function')) process.exit(1);
+"
+
+port=45310
+PORT=$port ZENN_PORT=45311 ./node_modules/.bin/zenn-book-studio "$work/manuscripts" &
+server=$!
+for _ in $(seq 1 50); do
+  curl -sf -o /dev/null "http://127.0.0.1:$port/" && break
+  sleep 0.2
+done
+asset=$(curl -sf "http://127.0.0.1:$port/" | sed -n 's|.*src="\(/assets/[^"]*\.js\)".*|\1|p')
+for path in / "$asset" /vendor/vditor/dist/index.css /vendor/vditor/dist/js/lute/lute.min.js /api/library "/api/book.pdf?book=demo"; do
+  curl -sf -o /dev/null "http://127.0.0.1:$port$path" || { echo "GET $path failed" >&2; exit 1; }
+  echo "GET $path ok"
+done
