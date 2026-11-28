@@ -15,28 +15,19 @@ const html = await renderZenn(library.read(id));
 const pdf = await renderBookPdf(library, "my-book"); // Uint8Array
 ```
 
-| API                                     | 内容                                                                                                                                     |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `openLibrary(dir)`                      | 原稿ディレクトリを開きます。`articles/*.md`、`books/<id>/*.md`、`config.yaml`、`print.yaml` 以外のパスとシンボリックリンクは扱いません。 |
-| `library.save(id, source, original)`    | `original` が `null` なら新規作成、文字列なら現在の内容と一致する場合だけ置き換えます。                                                  |
-| `library.createBook` / `createChapter`  | 本の `config.yaml` を作り、章を `chapters` に登録します。                                                                                |
-| `renderZenn(source)`                    | YAMLヘッダーを除いた本文を `zenn-markdown-html` でHTMLにします。                                                                         |
-| `renderBookPdf(library, slug, options)` | `config.yaml` の章順と `print.yaml` の判型・奥付から、扉・目次・本文・奥付のPDFを組版します。                                            |
-| `openGithubLibrary(repo, dir?)`         | GitHubリポジトリをcloneするか、originが一致する既存の作業コピーを開きます。認証はGitのcredential helperまたはSSH agentに任せます。       |
+| API                                     | 内容                                                                                                                                                             |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openLibrary(dir)`                      | 原稿ディレクトリを開きます。`articles/*.md`、`books/<id>/*.md`、`config.yaml`、`print.yaml` 以外のパスとシンボリックリンクは扱いません。                         |
+| `library.save(id, source, original)`    | `original` が `null` なら新規作成、文字列なら現在の内容と一致する場合だけ置き換えます。                                                                          |
+| `library.createBook` / `createChapter`  | 本の `config.yaml` を作り、章を `chapters` に登録します。                                                                                                        |
+| `renderZenn(source)`                    | YAMLヘッダーを除いた本文を `zenn-markdown-html` でHTMLにします。                                                                                                 |
+| `renderBookPdf(library, slug, options)` | `config.yaml` の章順と `print.yaml` の判型・奥付から、扉・目次・本文・奥付のPDFをTypstで組版します。`options.fontPaths` でフォントのディレクトリを追加できます。 |
+| `openGithubLibrary(repo, dir?)`         | GitHubリポジトリをcloneするか、originが一致する既存の作業コピーを開きます。認証はGitのcredential helperまたはSSH agentに任せます。                               |
 
-PDFの組版には [minitype](https://typeset.jp) を使い、同梱のフォントを読み込みます。minitypeは実行時のカレントディレクトリに `font-caches.db` を作成します。
+## PDFの組版
 
-## minitypeのライセンス
+PDFは [Typst](https://typst.app/)（[`@myriaddreamin/typst-ts-node-compiler`](https://github.com/Myriad-Dreamin/typst.ts)）で組版します。どちらも [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) で提供されており、商用で販売する本の組版にも使えます。
 
-PDFの組版に使う [minitype](https://typeset.jp/)（`@minitype/minitype`）は、[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) で提供されています。minitypeはnpmの依存パッケージとしてインストールされ、このリポジトリの配布物には含まれません。PDF出力を使う場合は、minitypeの利用条件に従ってください。
-
-minitype 0.2.0のREADMEには、次の利用条件が記載されています。
-
-| 用途                                                                       | 可否                                                                              |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| 個人利用を含む非商用目的での利用・改変・再配布                             | 可                                                                                |
-| 個人またはサークルによる同人活動を目的とした利用（成果物の有償頒布を含む） | 可                                                                                |
-| 商用目的での利用                                                           | 不可。希望する場合は[minitypeの問い合わせ窓口](https://typeset.jp/contact/)へ相談 |
-
-生成したPDFや画像などの成果物には、minitypeのライセンスは適用されません。
-同人活動の許可は、LICENSEファイルではなくminitypeのREADMEに記載された作者の許諾です。正確な条件は、インストールされた `node_modules/@minitype/minitype` の `LICENSE` と `README.md` を確認してください。
+- 原稿の文字はTypstの文字列リテラルとして渡すため、原稿中のTypstの記法は評価しません。原稿の生のHTMLと外部画像は出力せず、原稿ディレクトリ外の画像は読みません。
+- 日本語フォントは、インストール済みのSource Han Serif JP、Noto Serif CJK JP、Hiragino Mincho ProNの順に探し、見つからなければ例外を投げます。`print.yaml` の `fontDir`（本のディレクトリからの相対パス。原稿ディレクトリ内に限る）と `options.fontPaths` のフォントも使います。
+- Source Han SerifとNoto Serif CJKは [SIL Open Font License](https://openfontlicense.org/) で、販売する本のPDFにも埋め込めます。

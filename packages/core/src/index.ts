@@ -11,11 +11,10 @@ import {
 } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
-import { fileURLToPath } from "node:url";
 import { parse, parseDocument, stringify } from "yaml";
 import markdownHtml from "zenn-markdown-html";
-import type { Body, DocumentStyle, MiniTypeOptions } from "@minitype/minitype";
-import { printMarkdown } from "@utakatakyosui/zenn-manuscript";
+import { printMarkdown, splitManuscript } from "@utakatakyosui/zenn-manuscript";
+import type { PrintBook } from "./pdf.ts";
 
 const name = "[a-z0-9][a-z0-9._-]*";
 const manuscript = new RegExp(
@@ -30,6 +29,8 @@ export interface BookConfig {
 }
 export interface PrintConfig {
   size?: "B5" | "A5";
+  /** Font directory relative to the book directory. */
+  fontDir?: string;
   title?: string;
   author?: string;
   edition?: string;
@@ -160,12 +161,12 @@ function printConfig(source: string): PrintConfig {
     typeof config !== "object" ||
     Array.isArray(config) ||
     (config.size !== undefined && !["B5", "A5"].includes(config.size)) ||
-    ["title", "author", "edition", "colophon"].some(
+    ["title", "author", "edition", "colophon", "fontDir"].some(
       (key) => config[key] !== undefined && typeof config[key] !== "string",
     )
   ) {
     throw Error(
-      "print.yaml はsize（B5 / A5）とtitle・author・edition・colophon（文字列）で指定してください",
+      "print.yaml はsize（B5 / A5）とtitle・author・edition・colophon・fontDir（文字列）で指定してください",
     );
   }
   return config;
@@ -175,66 +176,61 @@ export function renderZenn(source: string) {
   return markdownHtml(source.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, ""));
 }
 
+export interface RenderBookPdfOptions {
+  /** Font directories searched in addition to the system fonts and print.yaml's fontDir. */
+  fontPaths?: string[];
+}
+
+/** Typesets the front page, table of contents, chapters, and colophon with Typst. */
 export async function renderBookPdf(
   library: Library,
   slug: string,
-  options: { style?: Partial<DocumentStyle>; engine?: MiniTypeOptions } = {},
-) {
+  options: RenderBookPdfOptions = {},
+): Promise<Uint8Array> {
   const dir = "books/" + slug;
   const config = bookConfig(library.read(dir + "/config.yaml"));
   const settings = library.list().includes(dir + "/print.yaml")
     ? printConfig(library.read(dir + "/print.yaml"))
     : {};
-  const { minitype, mdString, h1, newpage, p, image, toc } = await import("@minitype/minitype");
-  const body: Body = [
-    p(settings.title || config.title, { size: 24, align: "center" }),
-    p(settings.author || "", { align: "center" }),
-    p(config.summary || ""),
-    newpage(),
-    p("目次", { size: 18 }),
-    toc(),
-  ];
-  for (const chapter of config.chapters) {
-    const { frontmatter, blocks } = mdString(
-      printMarkdown(library.read(dir + "/" + chapter + ".md")),
-      {
-        image(src, alt) {
-          if (/^(?:[a-z]+:|\/\/)/i.test(src)) return p(alt || src);
-          const base = src.startsWith("/") ? library.root : join(library.root, dir);
-          const path = realpathSync(resolve(base, src.replace(/^\//, "")));
-          if (!path.startsWith(library.root + sep))
-            throw Error("画像が原稿ディレクトリの外にあります");
-          return image(path);
-        },
-      },
-    );
-    body.push(
-      newpage(),
-      h1(typeof frontmatter.title === "string" && frontmatter.title ? frontmatter.title : chapter),
-      ...blocks,
-    );
+  const book: PrintBook = {
+    size: settings.size || "B5",
+    title: settings.title || config.title,
+    author: settings.author || "",
+    summary: config.summary || "",
+    edition: settings.edition || "",
+    colophon: settings.colophon || "",
+    fontDir: settings.fontDir
+      ? inside(library.root, join(library.root, dir), settings.fontDir, "フォントのディレクトリ")
+      : undefined,
+    chapters: config.chapters.map((chapter) => {
+      const { metadata, body } = splitManuscript(
+        printMarkdown(library.read(dir + "/" + chapter + ".md")),
+      );
+      const title = metadata
+        ? parse(metadata.replace(/^\uFEFF?---\r?\n|---\r?\n?$/g, ""))?.title
+        : undefined;
+      return { title: typeof title === "string" && title ? title : chapter, markdown: body };
+    }),
+    image(src) {
+      if (/^(?:[a-z]+:|\/\/)/i.test(src)) return null;
+      return src.startsWith("/")
+        ? inside(library.root, library.root, src.replace(/^\/+/, ""), "画像")
+        : inside(library.root, join(library.root, dir), src, "画像");
+    },
+  };
+  const { renderTypst } = await import("./pdf.ts");
+  return renderTypst(book, options.fontPaths);
+}
+
+/** Resolves a path from a manuscript and rejects anything that ends up outside the library. */
+function inside(root: string, base: string, path: string, label: string) {
+  let resolved: string;
+  try {
+    resolved = realpathSync(resolve(base, path));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw Error(label + "が見つかりません");
+    throw error;
   }
-  if (settings.author || settings.edition || settings.colophon) {
-    body.push(
-      newpage(),
-      p("奥付", { size: 18 }),
-      p(settings.title || config.title),
-      p(settings.author || ""),
-      p(settings.edition || ""),
-      ...String(settings.colophon || "")
-        .split("\n")
-        .map((line) => p(line)),
-    );
-  }
-  // minitype otherwise scans process.cwd() recursively for fonts, which misses its bundled fonts outside a flat node_modules.
-  const fontDir = join(
-    dirname(fileURLToPath(import.meta.resolve("@minitype/minitype"))),
-    "..",
-    "fonts",
-  );
-  return minitype(
-    [{ body }],
-    { size: settings.size || "B5", ...options.style },
-    { fontDir, ...options.engine },
-  ).toPdf();
+  if (!resolved.startsWith(root + sep)) throw Error(label + "が原稿ディレクトリの外にあります");
+  return resolved;
 }

@@ -6,7 +6,7 @@ Zennの記事と本をWYSIWYGで編集し、同じMarkdownからZenn画面と技
 | ディレクトリ          | パッケージ                        | 内容                                                                                                                                                     |
 | --------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/studio`         | `@utakatakyosui/zenn-book-studio` | CMS本体。React + shadcn/ui + TanStack Queryの画面と、原稿APIを配信するCLI（`zenn-book-studio`）。使い方は [apps/studio/README.md](apps/studio/README.md) |
-| `packages/core`       | `@utakatakyosui/zenn-book-core`   | 原稿ディレクトリの読み書き、ZennのHTML生成、minitypeによる本文PDFの組版、GitHubリポジトリの取得（Node.js）                                               |
+| `packages/core`       | `@utakatakyosui/zenn-book-core`   | 原稿ディレクトリの読み書き、ZennのHTML生成、Typstによる本文PDFの組版、GitHubリポジトリの取得（Node.js）                                                  |
 | `packages/manuscript` | `@utakatakyosui/zenn-manuscript`  | YAMLヘッダーの分離、WYSIWYG編集中のZenn記法の保護と復元、紙面向けの変換（ブラウザとNode.js）                                                             |
 
 依存の向きは `studio → core → manuscript` です。`studio` の画面は `manuscript` を、サーバーは `core` を使います。
@@ -14,6 +14,7 @@ Zennの記事と本をWYSIWYGで編集し、同じMarkdownからZenn画面と技
 ## 開発
 
 [Vite+](https://viteplus.dev/guide/) の `vp` コマンドとNode.js 22.18以上を使います。pnpmは `vp` が `package.json` の `devEngines` に従って用意します。
+PDFのテストには日本語フォント（Noto Serif CJK JPなど）が必要です。Ubuntuでは `fonts-noto-cjk` をインストールしてください。
 
 ```sh
 vp install
@@ -66,19 +67,5 @@ CI/CDの定義を置くだけでは公開されません。タグのpushで公�
 Dependabotが毎週npmパッケージとActionsの更新PRを作ります。公開から7日たっていない版は対象外です。
 Vite+本体のバージョンは `pnpm-workspace.yaml` の `catalog` で固定しています。`vite` と `vitest` はVite+が同梱する版に合わせて上書きしているため、更新時は `vp toolchain` の表示に合わせて3つをそろえてください。
 
-[Zenn公式エディターのパッケージ](https://github.com/zenn-dev/zenn-editor)と[minitype](https://typeset.jp/explanatory/)を利用しています。minitypeの利用条件は下記を参照してください。
-
-## minitypeのライセンス
-
-PDFの組版に使う [minitype](https://typeset.jp/)（`@minitype/minitype`）は、[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) で提供されています。minitypeはnpmの依存パッケージとしてインストールされ、このリポジトリの配布物には含まれません。PDF出力を使う場合は、minitypeの利用条件に従ってください。
-
-minitype 0.2.0のREADMEには、次の利用条件が記載されています。
-
-| 用途                                                                       | 可否                                                                              |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| 個人利用を含む非商用目的での利用・改変・再配布                             | 可                                                                                |
-| 個人またはサークルによる同人活動を目的とした利用（成果物の有償頒布を含む） | 可                                                                                |
-| 商用目的での利用                                                           | 不可。希望する場合は[minitypeの問い合わせ窓口](https://typeset.jp/contact/)へ相談 |
-
-生成したPDFや画像などの成果物には、minitypeのライセンスは適用されません。
-同人活動の許可は、LICENSEファイルではなくminitypeのREADMEに記載された作者の許諾です。正確な条件は、インストールされた `node_modules/@minitype/minitype` の `LICENSE` と `README.md` を確認してください。
+[Zenn公式エディターのパッケージ](https://github.com/zenn-dev/zenn-editor)と[Typst](https://typst.app/)を利用しています。
+Typstは [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) で、商用で販売する本の組版にも使えます。日本語フォントの用意は [apps/studio/README.md](apps/studio/README.md#pdfの組版とライセンス) を参照してください。
