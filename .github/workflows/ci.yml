@@ -82,6 +82,8 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: true
+      # Book PDFs are typeset with Typst, which needs a Japanese font that runners lack.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       # Type-aware checks resolve workspace packages through their built dist.
       - run: vp run -r build
       - run: vp check
@@ -101,6 +103,8 @@ jobs:
       # Only the headless shell is needed; OS dependencies still install on every runner.
       - run: vp exec playwright install --with-deps --only-shell chromium
         working-directory: apps/studio
+      # Book PDFs are typeset with Typst, which needs a Japanese font that runners lack.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - run: vp run @utakatakyosui/zenn-book-studio#test:e2e
   package:
     needs: changes
@@ -113,6 +117,8 @@ jobs:
         with:
           node-version: "24"
           cache: true
+      # Book PDFs are typeset with Typst, which needs a Japanese font that runners lack.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - run: vp run -r build
       - name: Verify packed CLI and libraries
         run: ./scripts/verify-packages.sh

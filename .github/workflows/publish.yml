@@ -35,6 +35,8 @@ jobs:
             .map(dir => JSON.parse(fs.readFileSync(dir + '/package.json')).version);
           if (!versions.every(v => process.env.GITHUB_REF_NAME === 'v' + v && /^\d+\.\d+\.\d+$/.test(v))) process.exit(1);
           "
+      # Book PDFs are typeset with Typst, which needs a Japanese font that runners lack.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       # Type-aware checks resolve workspace packages through their built dist.
       - run: vp run -r build
       - run: vp check

@@ -14,7 +14,7 @@ npx @utakatakyosui/zenn-book-studio /path/to/manuscripts
 「本を作成」で書名とIDを指定し、「章を追加」で本文を書き始められます。章は本の `config.yaml` の `chapters` に自動登録されます。章順の変更はこの配列を編集してください。「ファイルを作成」で直接Markdownを追加した場合は、手動で章順へ登録します。
 
 「Zennで確認」は公式CLIの画面を表示します。「技術書典向けPDF」は同じ章を目次順に組版し、扉・目次・本文・奥付を生成します。未保存の変更があれば保存前に確認し、生成したPDFをダウンロードできます。
-PDFはminitypeで本文のローカル画像を読み込みます。外部画像は代替テキスト、Web埋め込みはサービス名とURL、メッセージ・折りたたみは通常の本文になります。表紙、背幅、塗り足し、印刷所ごとの入稿仕様は別途調整してください。
+PDFは本文のローカル画像を読み込みます。原稿のHTMLは出力しません。外部画像は代替テキスト、Web埋め込みはサービス名とURL、メッセージ・折りたたみは通常の本文になります。表紙、背幅、塗り足し、印刷所ごとの入稿仕様は別途調整してください。
 ポートは環境変数 `PORT` と `ZENN_PORT`（既定4311）で変更できます。信頼する原稿を手元で扱うシングルユーザー向けの構成です。
 
 ## 同じ原稿でZennと紙の本を書く
@@ -30,6 +30,7 @@ Zennのメッセージ・折りたたみ・埋め込み・ファイル名付き�
 ```yaml
 size: A5 # A5 または B5。ファイルがなければB5
 title: "" # 空欄ならZennの書名を使う
+fontDir: fonts # 任意。books/<本のID>/fonts のフォントも使う
 author: 著者名
 edition: 2026年11月29日 初版発行
 colophon: |
@@ -59,19 +60,13 @@ privateリポジトリはGitのcredential helperまたはSSH agentで事前に�
 
 原稿の読み書きとPDF生成は [`@utakatakyosui/zenn-book-core`](https://www.npmjs.com/package/@utakatakyosui/zenn-book-core)、WYSIWYG編集でZenn記法を保護する変換は [`@utakatakyosui/zenn-manuscript`](https://www.npmjs.com/package/@utakatakyosui/zenn-manuscript) として別に配布しています。別のCMSに組み込む場合はこれらを利用してください。
 
-[Zenn公式エディターのパッケージ](https://github.com/zenn-dev/zenn-editor)と[minitype](https://typeset.jp/explanatory/)を利用しています。minitypeの利用条件は下記を参照してください。
+[Zenn公式エディターのパッケージ](https://github.com/zenn-dev/zenn-editor)と[Typst](https://typst.app/)を利用しています。
 
-## minitypeのライセンス
+## PDFの組版とライセンス
 
-PDFの組版に使う [minitype](https://typeset.jp/)（`@minitype/minitype`）は、[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) で提供されています。minitypeはnpmの依存パッケージとしてインストールされ、このリポジトリの配布物には含まれません。PDF出力を使う場合は、minitypeの利用条件に従ってください。
+PDFは [Typst](https://typst.app/) で組版します。TypstとNode.jsから呼び出す [`@myriaddreamin/typst-ts-node-compiler`](https://github.com/Myriad-Dreamin/typst.ts) は、どちらも [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) で提供されています。商用で販売する本の組版にも使えます。
 
-minitype 0.2.0のREADMEには、次の利用条件が記載されています。
+日本語フォントは、インストール済みのフォントからSource Han Serif JP、Noto Serif CJK JP、Hiragino Mincho ProNの順に探します。見つからない場合はPDFを生成せず、エラーを表示します。
+フォントをインストールできない環境では、OTFまたはTTFのフォントファイルを原稿ディレクトリ内に置き、`print.yaml` の `fontDir` に本のディレクトリからの相対パスを指定します。
 
-| 用途                                                                       | 可否                                                                              |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| 個人利用を含む非商用目的での利用・改変・再配布                             | 可                                                                                |
-| 個人またはサークルによる同人活動を目的とした利用（成果物の有償頒布を含む） | 可                                                                                |
-| 商用目的での利用                                                           | 不可。希望する場合は[minitypeの問い合わせ窓口](https://typeset.jp/contact/)へ相談 |
-
-生成したPDFや画像などの成果物には、minitypeのライセンスは適用されません。
-同人活動の許可は、LICENSEファイルではなくminitypeのREADMEに記載された作者の許諾です。正確な条件は、インストールされた `node_modules/@minitype/minitype` の `LICENSE` と `README.md` を確認してください。
+Source Han SerifとNoto Serif CJKは [SIL Open Font License](https://openfontlicense.org/) で提供されており、販売する本のPDFにも埋め込めます。Hiragino Mincho ProNはmacOSに付属するフォントです。販売する本に使う場合は、macOSの使用許諾を確認してください。

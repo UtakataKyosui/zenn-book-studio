@@ -1,6 +1,6 @@
 import { onTestFinished, test } from "vite-plus/test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
@@ -35,7 +35,71 @@ test("紙の本の設定を検証し、Zenn原稿からA5と奥付を含むPDF�
   );
   assert.throws(() => library.save("books/demo/print.yaml", "size: INVALID", null), /B5/);
   assert.throws(() => library.save("books/demo/print.yaml", "author: [invalid]", null), /文字列/);
+  assert.throws(() => library.save("books/demo/print.yaml", "fontDir: [invalid]", null), /fontDir/);
   const pdf = Buffer.from(await renderBookPdf(library, "demo"));
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
   assert.match(library.read(id), /:::message/);
+});
+
+const image = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+function richBook() {
+  const root = mkdtempSync(join(tmpdir(), "studio-typst-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const library = openLibrary(root);
+  library.createBook("demo", "組版の確認");
+  const id = library.createChapter("demo", "intro", "はじめに");
+  mkdirSync(join(root, "books/demo/images"));
+  writeFileSync(join(root, "books/demo/images/dot.png"), image);
+  library.save(
+    id,
+    library.read(id) +
+      [
+        '本文の #panic("evaluated") と $x$ と <b>html</b> は文字として組む。',
+        "",
+        "- 項目[^1]",
+        "",
+        "| 左 | 右 |",
+        "| -- | -- |",
+        "| a | b |",
+        "",
+        "```ts:a.ts",
+        'const x = "#panic()";',
+        "```",
+        "",
+        "![画像](./images/dot.png) ![外部](https://example.com/a.png)",
+        "",
+        "[^1]: 脚注",
+        "",
+      ].join("\n"),
+    library.read(id),
+  );
+  library.save("books/demo/print.yaml", "author: 著者\ncolophon: 発行元\n", null);
+  return { library, id };
+}
+
+test("原稿のTypst記法をコードとして評価せず、表・脚注・画像を含むPDFを組版する", async () => {
+  const { library } = richBook();
+  const pdf = Buffer.from(await renderBookPdf(library, "demo"));
+  assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
+});
+
+test("原稿ディレクトリの外の画像とフォントは読まない", async () => {
+  const { library, id } = richBook();
+  const source = library.read(id);
+  library.save(id, source + "\n![](../../../../etc/hosts)\n", source);
+  await assert.rejects(renderBookPdf(library, "demo"), /画像が原稿ディレクトリの外/);
+  library.save(id, source, library.read(id));
+  library.save(
+    "books/demo/print.yaml",
+    "fontDir: ../../..\n",
+    library.read("books/demo/print.yaml"),
+  );
+  await assert.rejects(
+    renderBookPdf(library, "demo"),
+    /フォントのディレクトリが原稿ディレクトリの外/,
+  );
 });
