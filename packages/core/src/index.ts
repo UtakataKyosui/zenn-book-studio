@@ -224,7 +224,13 @@ export async function renderBookPdf(
 
 /** Resolves a path from a manuscript and rejects anything that ends up outside the library. */
 function inside(root: string, base: string, path: string, label: string) {
-  const resolved = realpathSync(resolve(base, path));
+  let resolved: string;
+  try {
+    resolved = realpathSync(resolve(base, path));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw Error(label + "が見つかりません");
+    throw error;
+  }
   if (!resolved.startsWith(root + sep)) throw Error(label + "が原稿ディレクトリの外にあります");
   return resolved;
 }

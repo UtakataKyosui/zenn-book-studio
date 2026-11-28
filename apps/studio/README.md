@@ -30,7 +30,7 @@ Zennのメッセージ・折りたたみ・埋め込み・ファイル名付き�
 ```yaml
 size: A5 # A5 または B5。ファイルがなければB5
 title: "" # 空欄ならZennの書名を使う
-fontDir: fonts # 任意。books/<本のID>/fonts のフォントも使う
+# fontDir: fonts # 任意。books/<本のID>/fonts のフォントも使う
 author: 著者名
 edition: 2026年11月29日 初版発行
 colophon: |

@@ -92,6 +92,8 @@ test("原稿ディレクトリの外の画像とフォントは読まない", as
   const source = library.read(id);
   library.save(id, source + "\n![](../../../../etc/hosts)\n", source);
   await assert.rejects(renderBookPdf(library, "demo"), /画像が原稿ディレクトリの外/);
+  library.save(id, source + "\n![](./images/missing.png)\n", library.read(id));
+  await assert.rejects(renderBookPdf(library, "demo"), /^Error: 画像が見つかりません$/);
   library.save(id, source, library.read(id));
   library.save(
     "books/demo/print.yaml",
@@ -102,4 +104,6 @@ test("原稿ディレクトリの外の画像とフォントは読まない", as
     renderBookPdf(library, "demo"),
     /フォントのディレクトリが原稿ディレクトリの外/,
   );
+  library.save("books/demo/print.yaml", "fontDir: fonts\n", library.read("books/demo/print.yaml"));
+  await assert.rejects(renderBookPdf(library, "demo"), /フォントのディレクトリが見つかりません/);
 });
