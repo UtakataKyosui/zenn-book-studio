@@ -13,7 +13,7 @@
   "dependencies": {
     "@minitype/minitype": "0.2.0",
     "yaml": "^2.9.1",
-    "zenn-cli": "0.4.7",
+    "zenn-cli": "0.5.15",
     "zenn-markdown-html": "0.5.17"
   }
 }
