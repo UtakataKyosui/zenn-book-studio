@@ -19,7 +19,6 @@
     "access": "public"
   },
   "scripts": {
-    "dev": "vp dev",
     "preview": "node dist/server/cli.mjs",
     "prepublishOnly": "vp run build"
   },

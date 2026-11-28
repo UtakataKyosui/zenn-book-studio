@@ -82,6 +82,8 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: true
+      # Type-aware checks resolve workspace packages through their built dist.
+      - run: vp run -r build
       - run: vp check
       - run: vp run -r test
   e2e:

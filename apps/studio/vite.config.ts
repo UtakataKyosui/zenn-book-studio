@@ -48,6 +48,11 @@ export default defineConfig({
         command: "vp test",
         dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
       },
+      dev: {
+        command: "vp dev",
+        dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
+        cache: false,
+      },
       "test:e2e": {
         command: "playwright test",
         dependsOn: ["build"],

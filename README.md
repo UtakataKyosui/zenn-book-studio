@@ -20,16 +20,16 @@ vp install
 vp run dev        # CMSの開発サーバー http://127.0.0.1:5173
 ```
 
-開発サーバーはViteに原稿APIとZennプレビュー（`ZENN_PORT`、既定4311）を組み込んで起動します。
+`vp run dev` は依存パッケージをビルドしてから、Viteに原稿APIとZennプレビュー（`ZENN_PORT`、既定4311）を組み込んで起動します。
 原稿は初回に `apps/studio/fixtures/manuscripts` を `apps/studio/.dev-manuscripts`（Git管理外）へ複製して使います。手元の原稿を開く場合は `STUDIO_ROOT=/path/to/manuscripts vp run dev` を実行します。
 
-| コマンド                                          | 内容                                                                                                        |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `vp check`                                        | フォーマット・lint・型検査                                                                                  |
-| `vp run -r test`                                  | 全パッケージの単体テスト（依存パッケージを先にビルド）                                                      |
-| `vp run -r build`                                 | 全パッケージのビルド。CMSは `apps/studio/dist/client`（画面）と `dist/server`（CLI）に出力                  |
-| `vp run @utakatakyosui/zenn-book-studio#test:e2e` | CMSをビルドしてPlaywrightで画面を検証。事前に `apps/studio` で `vp exec playwright install chromium` を実行 |
-| `./scripts/verify-packages.sh`                    | ビルド後に3パッケージを `pnpm pack` し、空のnpmプロジェクトへインストールしてCLIの配信とPDF出力を確認       |
+| コマンド                                          | 内容                                                                                                                        |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `vp check`                                        | フォーマット・lint・型検査。ワークスペース内のパッケージはビルド済みの `dist` を参照するため、先に `vp run -r build` を実行 |
+| `vp run -r test`                                  | 全パッケージの単体テスト（依存パッケージを先にビルド）                                                                      |
+| `vp run -r build`                                 | 全パッケージのビルド。CMSは `apps/studio/dist/client`（画面）と `dist/server`（CLI）に出力                                  |
+| `vp run @utakatakyosui/zenn-book-studio#test:e2e` | CMSをビルドしてPlaywrightで画面を検証。事前に `apps/studio` で `vp exec playwright install chromium` を実行                 |
+| `./scripts/verify-packages.sh`                    | ビルド後に3パッケージを `pnpm pack` し、空のnpmプロジェクトへインストールしてCLIの配信とPDF出力を確認                       |
 
 shadcn/uiの部品は `apps/studio` で `vp dlx shadcn@latest add <component>` を実行して `src/client/components/ui` に追加します。
 
@@ -37,7 +37,7 @@ shadcn/uiの部品は `apps/studio` で `vp dlx shadcn@latest add <component>` �
 
 CIはmainへのpushとPull Requestで実行します。変更されたファイルから必要なジョブを選びます。
 
-- `test`: Node.js 22.18 / 24で `vp check` と `vp run -r test`
+- `test`: Node.js 22.18 / 24で `vp run -r build`、`vp check`、`vp run -r test`
 - `e2e`: Node.js 24でWYSIWYG編集・保存・PDF出力のブラウザーテスト
 - `package`: `scripts/verify-packages.sh` でnpmに公開する内容を検証
 

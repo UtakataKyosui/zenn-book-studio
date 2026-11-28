@@ -35,9 +35,10 @@ jobs:
             .map(dir => JSON.parse(fs.readFileSync(dir + '/package.json')).version);
           if (!versions.every(v => process.env.GITHUB_REF_NAME === 'v' + v && /^\d+\.\d+\.\d+$/.test(v))) process.exit(1);
           "
+      # Type-aware checks resolve workspace packages through their built dist.
+      - run: vp run -r build
       - run: vp check
       - run: vp run -r test
-      - run: vp run -r build
       - run: ./scripts/verify-packages.sh
       # pnpm pack replaces workspace: ranges; npm publishes the tarballs with Trusted Publishing (OIDC).
       # Dependencies are published before the packages that use them.
