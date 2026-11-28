@@ -2,18 +2,37 @@
   "name": "@utakatakyosui/zenn-book-studio",
   "version": "0.1.0",
   "description": "Local Markdown CMS with Zenn and minitype book previews",
-  "repository": { "type": "git", "url": "git+https://github.com/UtakataKyosui/zenn-book-studio.git" },
-  "publishConfig": { "access": "public" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/UtakataKyosui/zenn-book-studio.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": "./src/core.js",
-  "bin": { "zenn-book-studio": "./src/cli.js" },
-  "files": ["src", "README.md"],
-  "engines": { "node": ">=22.13" },
-  "scripts": { "test": "node --test" },
+  "bin": {
+    "zenn-book-studio": "./src/cli.js"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "node --test",
+    "test:e2e": "playwright test"
+  },
   "dependencies": {
     "@minitype/minitype": "0.2.0",
+    "vditor": "4.0.1",
     "yaml": "^2.9.1",
     "zenn-cli": "0.4.7",
     "zenn-markdown-html": "0.5.17"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
   }
 }

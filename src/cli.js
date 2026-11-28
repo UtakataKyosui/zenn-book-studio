@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { openLibrary, renderBookPdf } from './core.js';
 import { openGithubLibrary } from './github.js';
+import { readAsset } from './assets.js';
 
 if (process.argv.includes('--help')) {
   console.log('zenn-book-studio [原稿ディレクトリ]\nzenn-book-studio --repo owner/repo [取得先]\nPORT=4310 ZENN_PORT=4311');
@@ -36,11 +37,14 @@ const server = createServer(async (req, res) => {
     const id = url.searchParams.get('id');
     if (req.method === 'GET') {
       if (url.pathname === '/') return send('text/html; charset=utf-8', html);
+      if (['/studio.js', '/manuscript.js'].includes(url.pathname)) return send('text/javascript', readFileSync(new URL('.' + url.pathname, import.meta.url)));
+      const asset = readAsset(decodeURIComponent(url.pathname), library.root);
+      if (asset) return send(asset.type, asset.data);
       if (url.pathname === '/library') return send('application/json', JSON.stringify({ files: library.list(), zenn: 'http://' + host + ':' + zennPort }));
       if (url.pathname === '/source') return send('text/plain; charset=utf-8', library.read(id));
       if (url.pathname === '/book.pdf') return send('application/pdf', Buffer.from(await renderBookPdf(library, url.searchParams.get('book'))));
     }
-    if (req.method === 'PUT' && url.pathname === '/source') {
+    if ((req.method === 'PUT' && url.pathname === '/source') || (req.method === 'POST' && ['/book', '/chapter'].includes(url.pathname))) {
       if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') return send('text/plain', 'Forbidden', 403);
       const chunks = [];
       let size = 0;
@@ -49,8 +53,10 @@ const server = createServer(async (req, res) => {
         if (size > 8 * 1024 * 1024) return send('text/plain', '原稿が大きすぎます', 413);
         chunks.push(chunk);
       }
-      const { source, original } = JSON.parse(Buffer.concat(chunks));
-      library.save(id, source, original);
+      const data = JSON.parse(Buffer.concat(chunks));
+      if (url.pathname === '/book') library.createBook(data.slug, data.title);
+      else if (url.pathname === '/chapter') return send('application/json', JSON.stringify({ id: library.createChapter(data.slug, data.chapter, data.title) }));
+      else library.save(id, data.source, data.original);
       return send('text/plain', '保存しました');
     }
     send('text/plain', 'Not found', 404);
