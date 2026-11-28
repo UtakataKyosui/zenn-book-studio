@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { githubRepository, openGithubLibrary } from '../src/github.js';
+import { githubRepository, openGithubLibrary } from '../src/github.ts';
 
 test('GitHubリポジトリの指定を検証する', () => {
   for (const value of ['owner/repo', 'https://github.com/owner/repo.git', 'git@github.com:owner/repo.git']) {
@@ -21,7 +21,7 @@ test('指定リポジトリを新しいフォルダーへcloneする（ローカ
   const source = join(dir, 'source');
   const target = join(dir, 'target');
   execFileSync('git', ['init', source]);
-  const moduleUrl = new URL('../src/github.js', import.meta.url).href;
+  const moduleUrl = new URL('../src/github.ts', import.meta.url).href;
   execFileSync(process.execPath, ['--input-type=module', '-e',
     'import { openGithubLibrary } from ' + JSON.stringify(moduleUrl) + '; openGithubLibrary("owner/repo", process.argv[1]);', target], {
     env: { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'url.' + source + '.insteadOf', GIT_CONFIG_VALUE_0: 'https://github.com/owner/repo.git' },

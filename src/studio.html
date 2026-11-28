@@ -1,81 +1,21 @@
 <!doctype html>
-<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>原稿スタジオ</title>
+<base id="manuscript-base" href="/manuscripts/">
+<link rel="stylesheet" href="/vendor/vditor/dist/index.css">
 <style>
-*{box-sizing:border-box}body{font:16px/1.6 system-ui,sans-serif;color:#202b36;background:#f6f7f8;margin:0}
-main{max-width:1500px;margin:auto;padding:1.5rem}h1{font-size:1.4rem}nav,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin:.8rem 0}button,select,input{font:inherit;padding:.35rem .6rem}select{max-width:100%}
-section{display:grid;grid-template-columns:1fr 1fr;gap:1rem}label{display:block}textarea,iframe{display:block;width:100%;height:68vh;border:1px solid #aab4bd;background:white}textarea{padding:1rem;font:15px/1.65 monospace}output{color:#384c60}button{cursor:pointer}
-@media(max-width:800px){section{grid-template-columns:1fr}textarea,iframe{height:48vh}}
-</style>
-<main><h1>原稿スタジオ</h1><nav><label>原稿 <select id="files"></select></label><button id="add">新規作成</button></nav>
-<div class="actions"><button id="save">保存</button><button id="web">Zennで確認</button><button id="print">本をPDFで確認</button><output id="status" aria-live="polite"></output></div>
-<section><label>原稿ソース<textarea id="source" spellcheck="false"></textarea></label><label>プレビュー<iframe id="preview" title="プレビュー" src="about:blank"></iframe></label></section></main>
-<script type="module">
-const get = id => document.getElementById(id);
-const files = get('files'), source = get('source'), status = get('status'), frame = get('preview');
-let active = '', original = '', zenn, busy = false;
-async function request(url, options) {
-  const response = await fetch(url, options);
-  if (!response.ok) throw Error(await response.text());
-  return response;
-}
-async function list() {
-  const data = await (await request('/library')).json();
-  zenn = data.zenn;
-  files.replaceChildren(...data.files.map(id => new Option(id,id)));
-  if (active) files.value = active;
-}
-function dirty() { return active && (original === null || source.value !== original); }
-function switchable() { return !dirty() || confirm('未保存の変更を破棄しますか？'); }
-function controls() {
-  get('print').disabled = busy || !active.startsWith('books/');
-  for (const id of ['web','save','source']) get(id).disabled = busy || !active;
-  files.disabled = get('add').disabled = busy;
-}
-async function run(fn) {
-  if (busy) return;
-  busy = true; controls();
-  try { await fn(); } catch(e) { status.textContent = e.message; }
-  finally { busy = false; controls(); }
-}
-async function select(id) {
-  const data = id ? await (await request('/source?id='+encodeURIComponent(id))).text() : '';
-  original = source.value = data; active = id; frame.src = 'about:blank'; status.textContent = '';
-}
-files.onchange = () => run(async () => {
-  if (switchable()) await select(files.value); else files.value = active;
-});
-get('add').onclick = () => run(async () => {
-  const id = prompt('保存先を指定してください。例: articles/my-first-post.md、books/my-first-book/config.yaml、books/my-first-book/intro.md');
-  if (!id || !switchable()) return;
-  if (Array.from(files.options).some(o=>o.value===id)) throw Error('同じ名前の原稿があります');
-  if (!/^(articles\/[a-z0-9][\w.-]*\.md|books\/[a-z0-9][\w.-]*\/(config\.yaml|[a-z0-9][\w.-]*\.md))$/.test(id)) throw Error('保存先を確認してください');
-  active = id; original = null; files.selectedIndex = -1;
-  source.value = id.endsWith('config.yaml') ? 'title: 新しい本\nsummary: ""\ntopics: []\npublished: false\nprice: 0\nchapters: []\n' : id.startsWith('articles/') ? '---\ntitle: 新しい記事\nemoji: "📘"\ntype: tech\ntopics: []\npublished: false\n---\n\n' : '---\ntitle: 新しい章\n---\n\n';
-  frame.src = 'about:blank'; status.textContent = id + '（未保存）';
-});
-async function save() {
-  if (!dirty()) return;
-  await request('/source?id='+encodeURIComponent(active), { method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({source:source.value,original}) });
-  original = source.value; await list(); status.textContent = '保存しました';
-}
-get('save').onclick = () => run(save);
-async function preview(pdf) {
-  if (dirty() && !confirm('変更を保存してプレビューしますか？')) return;
-  await save();
-  const parts = active.split('/');
-  if (pdf) {
-    status.textContent = '組版中…';
-    const blob = await (await request('/book.pdf?book='+encodeURIComponent(parts[1]))).blob();
-    const old = frame.src; frame.src = URL.createObjectURL(blob);
-    if (old.startsWith('blob:')) URL.revokeObjectURL(old);
-    status.textContent = 'B5 本文PDF';
-  } else {
-    const path = active.endsWith('config.yaml') ? parts.slice(0,2).join('/') : active.slice(0,-3);
-    frame.src = zenn + '/' + path; status.textContent = 'Zenn公式プレビュー';
-  }
-}
-get('web').onclick = () => run(()=>preview(false)); get('print').onclick = () => run(()=>preview(true));
-window.addEventListener('beforeunload', e => { if(dirty()){ e.preventDefault(); e.returnValue=''; } });
-run(async()=>{ await list(); await select(files.value || ''); });
-</script></html>
+*{box-sizing:border-box}[hidden]{display:none!important}body{font:16px/1.6 system-ui,sans-serif;color:#202b36;background:#f6f7f8;margin:0}
+main{max-width:1600px;margin:auto;padding:1.5rem}h1{font-size:1.4rem}nav,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin:.8rem 0}button,select,input{font:inherit;padding:.35rem .6rem}select{max-width:100%}
+section{display:grid;grid-template-columns:1.2fr 1fr;gap:1rem}label{display:block}textarea,iframe{display:block;width:100%;height:65vh;border:1px solid #aab4bd;background:white}textarea{padding:1rem;font:15px/1.65 monospace}output{color:#384c60}button{cursor:pointer}button[aria-pressed="true"]{background:#203e5b;color:white}#metadata{height:11rem}details{margin:.7rem 0}#editor-note{font-size:.85rem;color:#526477}#print-settings{height:14rem}#download{display:inline-block}#editor{background:white}
+@media(max-width:900px){section{grid-template-columns:1fr}textarea,iframe{height:48vh}}
+</style></head><body>
+<main><h1>原稿スタジオ</h1><nav><label>原稿 <select id="files"></select></label><button id="add-book">本を作成</button><button id="add-chapter">章を追加</button><button id="add">ファイルを作成</button></nav>
+<div class="actions"><button id="save">保存</button><button id="web">Zennで確認</button><button id="print">技術書典向けPDF</button><a id="download" hidden>PDFをダウンロード</a><output id="status" aria-live="polite"></output></div>
+<details id="print-options" hidden><summary>紙の本の設定（Zennの設定と分けて保存）</summary><p>判型、書名、著者、発行情報、奥付を指定できます。</p><label>print.yaml<textarea id="print-settings" spellcheck="false"></textarea></label></details>
+<section><div><div class="actions" role="group" aria-label="編集モード"><button id="visual-mode" aria-pressed="true">WYSIWYG</button><button id="source-mode" aria-pressed="false">Markdown</button><button id="insert-image">画像を挿入</button></div>
+<div id="visual-pane"><details><summary>タイトル・公開設定（YAMLヘッダー）</summary><label>先頭の --- から末尾の --- までを編集<textarea id="metadata" spellcheck="false"></textarea></label></details><p id="editor-note">見出し・太字・リスト・リンク・画像・表を編集できます。zenn-preservedブロックはZenn記法を保持します。内容の編集や削除はMarkdownモードで行ってください。</p><div id="editor"></div></div>
+<label id="source-pane" hidden>原稿ソース<textarea id="source" spellcheck="false"></textarea></label></div>
+<label>プレビュー<iframe id="preview" title="Zennまたは本のPDFプレビュー" src="about:blank"></iframe></label></section>
+<p>同じMarkdownとconfig.yamlの章順を使います。PDFは扉・目次・本文・奥付を含みます。表紙・背幅・塗り足しなど印刷所ごとの入稿仕様は別途調整してください。</p></main>
+<script src="/vendor/vditor/dist/index.min.js"></script>
+<script type="module" src="/studio.js"></script></body></html>

@@ -19,6 +19,7 @@ jobs:
       pull-requests: read
     outputs:
       unit: ${{ steps.filter.outputs.unit }}
+      e2e: ${{ steps.filter.outputs.e2e }}
       package: ${{ steps.filter.outputs.package }}
     steps:
       # Keep the workflow itself unfiltered so required checks finish for docs-only PRs.
@@ -44,25 +45,27 @@ jobs:
               core.warning(`Diff unavailable; running all checks: ${error.message}`);
               full = true;
             }
-            const checks = { unit: full, package: full };
+            const checks = { unit: full, e2e: full, package: full };
             for (const path of files.flatMap(file => [file.filename, file.previous_filename].filter(Boolean))) {
               if (/^src\//.test(path)) {
-                checks.unit = checks.package = true;
+                checks.unit = checks.e2e = checks.package = true;
               } else if (/^test\//.test(path)) {
                 checks.unit = true;
+              } else if (/^(e2e\/|playwright\.config\.)/.test(path)) {
+                checks.e2e = true;
               } else if (/^(README(?:\..*)?|LICENSE(?:\..*)?|COPYING(?:\..*)?|NOTICE(?:\..*)?|\.npmignore|\.gitignore)$/i.test(path)) {
                 checks.package = true;
               } else if (/^(docs\/|\.github\/(?!workflows\/))/.test(path) || /\.md$/i.test(path)) {
                 // Documentation outside the npm tarball needs no application tests.
               } else {
                 // Dependency files, workflows and unknown/new build inputs fail closed.
-                checks.unit = checks.package = true;
+                checks.unit = checks.e2e = checks.package = true;
               }
             }
             for (const [name, enabled] of Object.entries(checks)) core.setOutput(name, String(enabled));
             await core.summary.addHeading('Checks selected from changed files')
-              .addTable([['Unit tests', 'Package smoke test'],
-                [checks.unit, checks.package].map(String)])
+              .addTable([['Unit tests', 'Browser tests', 'Package smoke test'],
+                [checks.unit, checks.e2e, checks.package].map(String)])
               .write();
   test:
     needs: changes
@@ -71,7 +74,7 @@ jobs:
     timeout-minutes: 15
     strategy:
       matrix:
-        node: ['22.13.0', '24']
+        node: ['22.18.0', '24']
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
@@ -81,7 +84,25 @@ jobs:
           cache-dependency-path: package-lock.json
       # Cache npm downloads, not node_modules or ABI-specific native builds.
       - run: npm ci --prefer-offline --no-audit --no-fund
+      - run: npm run typecheck
       - run: npm test
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      # Playwright recommends downloading browsers rather than caching their binaries.
+      # Only the headless shell is needed; OS dependencies still install on every runner.
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:e2e
   package:
     needs: changes
     if: needs.changes.outputs.package == 'true'
@@ -107,7 +128,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [changes, test, package]
+    needs: [changes, test, e2e, package]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

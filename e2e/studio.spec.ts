@@ -1,0 +1,61 @@
+import { test, expect } from '@playwright/test';
+
+test('WYSIWYG保存・Zenn記法保持・PDF出力', async ({ page, request }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  await expect(page.locator('#save')).toBeEnabled();
+  await page.locator('#files').selectOption('books/demo/intro.md');
+  await expect(page.locator('#visual-pane')).toBeVisible();
+  const document = page.locator('.vditor-wysiwyg [contenteditable="true"]');
+  await expect(document).toContainText('本文です。');
+  const sourceUrl = '/source?id=books/demo/intro.md';
+  const original = await (await request.get(sourceUrl)).text();
+  await page.locator('#save').click();
+  await expect(page.locator('#status')).toHaveText('保存しました');
+  expect(await (await request.get(sourceUrl)).text()).toBe(original);
+  await document.locator('p').last().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('追記しました。');
+  await page.locator('#save').click();
+  await expect(page.locator('#status')).toHaveText('保存しました');
+  const saved = await (await request.get(sourceUrl)).text();
+  expect(saved).toContain('追記しました。');
+  expect(saved).toContain(':::message alert\nZennの注意書き\n:::');
+  expect(saved).toMatch(/^---\ntitle: はじめに\n---\n/);
+  await page.locator('#source-mode').click();
+  await expect(page.locator('#source')).toHaveValue(saved);
+  await page.locator('#visual-mode').click();
+  await expect(document).toContainText('追記しました。');
+  page.once('dialog', async dialog => {
+    page.once('dialog', next => next.accept('サンプル画像'));
+    await dialog.accept('/images/sample.png');
+  });
+  await page.locator('#insert-image').click();
+  await expect(document.locator('img')).toBeVisible();
+  await page.locator('#save').click();
+  await expect(page.locator('#status')).toHaveText('保存しました');
+  expect(await (await request.get(sourceUrl)).text()).toContain('/images/sample.png');
+  await page.locator('#print-options summary').click();
+  await page.locator('#print-settings').fill('size: A5\nauthor: テスト著者\nedition: 初版\ncolophon: テスト発行元\n');
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#print').click();
+  await expect(page.locator('#download')).toBeVisible({ timeout: 30000 });
+  expect(await (await request.get('/source?id=books/demo/print.yaml')).text()).toContain('size: A5');
+  const pdf = await request.get('/book.pdf?book=demo');
+  expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-');
+  expect(errors).toEqual([]);
+});
+
+test('画面から本と章を作成し章順を登録する', async ({ page, request }) => {
+  await page.goto('/');
+  await expect(page.locator('#add-book')).toBeEnabled();
+  const answers = ['new-book', '新しい技術書', 'intro', '最初の章'];
+  page.on('dialog', dialog => dialog.accept(answers.shift()));
+  await page.locator('#add-book').click();
+  await expect(page.locator('#status')).toContainText('本を作成しました');
+  await page.locator('#add-chapter').click();
+  await expect(page.locator('#status')).toContainText('目次に追加');
+  await expect(page.locator('#visual-pane')).toBeVisible();
+  expect(await (await request.get('/source?id=books/new-book/config.yaml')).text()).toMatch(/chapters:\n\s+- intro/);
+});
