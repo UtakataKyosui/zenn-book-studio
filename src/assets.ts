@@ -4,10 +4,10 @@ import { dirname, resolve, sep, extname } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const vendor = dirname(require.resolve('vditor/package.json'));
-const types = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff' };
+const types: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff' };
 
-export function readAsset(pathname, root) {
-  let base, relative;
+export function readAsset(pathname: string, root: string): { type: string; data: Buffer } | null {
+  let base: string, relative: string;
   if (pathname.startsWith('/vendor/vditor/dist/')) {
     base = resolve(vendor, 'dist'); relative = pathname.slice('/vendor/vditor/dist/'.length);
   } else if (pathname.startsWith('/manuscripts/')) {
@@ -16,8 +16,9 @@ export function readAsset(pathname, root) {
     base = root; relative = pathname.slice(1);
   } else return null;
   const extension = extname(relative).toLowerCase();
-  if (!types[extension] || (base === root && !['.png', '.jpg', '.jpeg', '.gif', '.webp'].includes(extension))) throw Error('配信できないファイルです');
+  const type = types[extension];
+  if (!type || (base === root && !['.png', '.jpg', '.jpeg', '.gif', '.webp'].includes(extension))) throw Error('配信できないファイルです');
   const path = realpathSync(resolve(base, relative));
   if (!path.startsWith(realpathSync(base) + sep)) throw Error('ファイルが配信ディレクトリの外にあります');
-  return { type: types[extension], data: readFileSync(path) };
+  return { type, data: readFileSync(path) };
 }

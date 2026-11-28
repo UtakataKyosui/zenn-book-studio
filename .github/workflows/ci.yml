@@ -74,7 +74,7 @@ jobs:
     timeout-minutes: 15
     strategy:
       matrix:
-        node: ['22.13.0', '24']
+        node: ['22.18.0', '24']
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: actions/setup-node@v4.4.0
@@ -84,6 +84,7 @@ jobs:
           cache-dependency-path: package-lock.json
       # Cache npm downloads, not node_modules or ABI-specific native builds.
       - run: npm ci --prefer-offline --no-audit --no-fund
+      - run: npm run typecheck
       - run: npm test
   e2e:
     needs: changes

@@ -10,20 +10,28 @@
     "access": "public"
   },
   "type": "module",
-  "exports": "./src/core.js",
+  "exports": {
+    ".": {
+      "types": "./dist/core.d.ts",
+      "default": "./dist/core.js"
+    }
+  },
   "bin": {
-    "zenn-book-studio": "./src/cli.js"
+    "zenn-book-studio": "./dist/cli.js"
   },
   "files": [
-    "src",
+    "dist",
     "README.md"
   ],
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.18"
   },
   "scripts": {
-    "test": "node --test",
-    "test:e2e": "playwright test"
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp src/studio.html dist/ && chmod +x dist/cli.js",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "test:e2e": "npm run build && playwright test"
   },
   "dependencies": {
     "@minitype/minitype": "0.2.0",
@@ -33,6 +41,8 @@
     "zenn-markdown-html": "0.5.17"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1"
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^22.20.7",
+    "typescript": "^7.0.2"
   }
 }

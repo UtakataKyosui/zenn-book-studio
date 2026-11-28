@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { splitManuscript, protectMarkdown, restoreMarkdown, printMarkdown } from '../src/manuscript.js';
+import { splitManuscript, protectMarkdown, restoreMarkdown, printMarkdown } from '../src/manuscript.ts';
 
 test('YAMLヘッダーは改行と未知の設定を含めて保持する', () => {
   const metadata = '---\r\ntitle: "章"\r\ncustom: true\r\n---\r\n';

@@ -4,14 +4,14 @@ Zennの記事と本をWYSIWYGで編集し、同じMarkdownからZenn画面と技
 
 ## 起動
 
-Node.js 22.13以上を使います。このリポジトリを取得し、次を実行してください。
+Node.js 22.18以上を使います。ソースはTypeScript 7で書かれており、配布物にはビルド済みのJavaScriptが含まれます。このリポジトリを取得し、次を実行してください。
 
 ```sh
 npm ci
 npm exec -- zenn-book-studio /path/to/manuscripts
 ```
 
-開発中は `node src/cli.js /path/to/manuscripts` でも起動できます。
+開発中は `npm run build` の後に `node dist/cli.js /path/to/manuscripts` でも起動できます。型チェックは `npm run typecheck` で実行します。
 表示される `http://127.0.0.1:4310` を開きます。原稿を選んで編集し「保存」を押すと、元のファイルに反映されます。
 「本を作成」で書名とIDを指定し、「章を追加」で本文を書き始められます。章は本の `config.yaml` の `chapters` に自動登録されます。章順の変更はこの配列を編集してください。「ファイルを作成」で直接Markdownを追加した場合は、手動で章順へ登録します。
 
@@ -61,7 +61,7 @@ privateリポジトリはGitのcredential helperまたはSSH agentで事前に�
 
 `npm ci`、`npm test`、`npm pack --dry-run` で依存関係、テスト、配布対象を確認できます。
 画面のテストは `npx playwright install chromium` の後に `npm run test:e2e` を実行します。既存のChromeを使う場合は `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e` でも確認できます。
-CIはmainへのpushとPull RequestでNode.js 22.13 / 24を使って実行します。
+CIはmainへのpushとPull RequestでNode.js 22.18 / 24を使って実行します。
 Node.js 24ではWYSIWYG編集・保存・PDF出力のブラウザーテストも実行します。
 作成したtgzを一時フォルダーへインストールし、CLIとライブラリの読み込みも検証します。
 配布対象は `src` とREADMEなどnpmが含めるメタデータのみです。

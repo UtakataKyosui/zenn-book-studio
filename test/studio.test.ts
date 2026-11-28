@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openLibrary, renderBookPdf, renderZenn } from '../src/core.js';
+import { openLibrary, renderBookPdf, renderZenn } from '../src/core.ts';
 
 test('原稿を作成・更新し、Zenn HTMLと本のPDFを出力する', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'studio-'));

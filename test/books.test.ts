@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync, symlinkSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { openLibrary, renderBookPdf } from '../src/core.js';
-import { readAsset } from '../src/assets.js';
+import { openLibrary, renderBookPdf } from '../src/core.ts';
+import { readAsset } from '../src/assets.ts';
 
 test('本と章を作成し、Zennの章順に登録する。重複時には既存原稿を維持する', t => {
   const root = mkdtempSync(join(tmpdir(), 'studio-books-'));
@@ -42,8 +42,8 @@ test('エディタの配信ファイルと原稿画像だけを配信し、外�
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'images'));
   writeFileSync(join(root, 'images', 'demo.png'), 'fixture');
-  assert.equal(readAsset('/images/demo.png', root).type, 'image/png');
-  assert.equal(readAsset('/vendor/vditor/dist/js/lute/lute.min.js', root).type, 'text/javascript');
+  assert.equal(readAsset('/images/demo.png', root)?.type, 'image/png');
+  assert.equal(readAsset('/vendor/vditor/dist/js/lute/lute.min.js', root)?.type, 'text/javascript');
   assert.throws(() => readAsset('/manuscripts/.git/config', root), /配信/);
   symlinkSync(join(root, '..'), join(root, 'images', 'outside'));
   assert.throws(() => readAsset('/images/outside/secret.png', root));

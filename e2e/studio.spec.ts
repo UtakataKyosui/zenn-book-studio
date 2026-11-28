@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('WYSIWYG保存・Zenn記法保持・PDF出力', async ({ page, request }) => {
-  const errors = [];
+  const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
   await expect(page.locator('#save')).toBeEnabled();

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openLibrary } from '../src/core.js';
+import { openLibrary } from '../src/core.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-e2e-'));
 process.on('exit', () => rmSync(root, { recursive: true, force: true }));
@@ -14,6 +14,6 @@ library.createBook('demo', '共通の本');
 const id = library.createChapter('demo', 'intro', 'はじめに');
 const original = library.read(id);
 library.save(id, original + '# 執筆テスト\n\n本文です。\n\n:::message alert\nZennの注意書き\n:::\n\n末尾です。\n', original);
-process.argv = [process.execPath, 'src/cli.js', root];
+process.argv = [process.execPath, 'dist/cli.js', root];
 process.env.PORT = '44310'; process.env.ZENN_PORT = '44311';
-await import('../src/cli.js');
+await import(new URL('../dist/cli.js', import.meta.url).href);
