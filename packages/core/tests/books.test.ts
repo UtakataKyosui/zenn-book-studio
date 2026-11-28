@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { openLibrary, renderBookPdf } from "../src/index.ts";
+import { typstSource, type PrintBook } from "../src/pdf.ts";
 
 test("本と章を作成し、Zennの章順に登録する。重複時には既存原稿を維持する", () => {
   const root = mkdtempSync(join(tmpdir(), "studio-books-"));
@@ -106,4 +107,47 @@ test("原稿ディレクトリの外の画像とフォントは読まない", as
   );
   library.save("books/demo/print.yaml", "fontDir: fonts\n", library.read("books/demo/print.yaml"));
   await assert.rejects(renderBookPdf(library, "demo"), /フォントのディレクトリが見つかりません/);
+});
+
+function book(...chapters: string[]): PrintBook {
+  return {
+    size: "B5",
+    title: "本",
+    author: "",
+    summary: "",
+    edition: "",
+    colophon: "",
+    chapters: chapters.map((markdown, i) => ({ title: "章" + (i + 1), markdown })),
+    image: () => null,
+  };
+}
+
+test("表の行は見出しの列数にそろえ、足りないセルは空にして余りは捨てる", () => {
+  const source = typstSource(
+    book("| a | b |\n| - | - |\n| one |\n| two | three | four |\n"),
+    () => null,
+  );
+  assert.match(
+    source,
+    /#table\(columns: 2, align: \(left, left,\), table\.header\(\[#"a"\], \[#"b"\]\), \[#"one"\], \[\], \[#"two"\], \[#"three"\]\)/,
+  );
+  assert.doesNotMatch(source, /four/);
+});
+
+test("同じ脚注を複数回参照しても1つの脚注にまとめ、章ごとに別の脚注として扱う", () => {
+  const source = typstSource(
+    book("一[^1]と二[^1]\n\n[^1]: 共通\n", "三[^1]\n\n[^1]: 別の章\n"),
+    () => null,
+  );
+  assert.equal(source.match(/#footnote\[#"共通"\]<fn-1>/g)?.length, 1);
+  assert.equal(source.match(/#footnote\(<fn-1>\)/g)?.length, 1);
+  assert.match(source, /#footnote\[#"別の章"\]<fn-2>/);
+});
+
+test("同じ脚注を複数回参照する本もTypstで組版できる", async () => {
+  const { library, id } = richBook();
+  const source = library.read(id);
+  library.save(id, source + "\n再び[^1]\n", source);
+  const pdf = Buffer.from(await renderBookPdf(library, "demo"));
+  assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
 });

@@ -41,7 +41,7 @@ export async function renderTypst(
     fontArgs: fontPaths.length ? [{ fontPaths }] : [],
   });
   const images = new Map<string, string>();
-  const writer = new TypstWriter((src) => {
+  const source = typstSource(book, (src) => {
     const path = book.image(src);
     if (!path) return null;
     let shadow = images.get(path);
@@ -52,6 +52,18 @@ export async function renderTypst(
     }
     return shadow;
   });
+  const result = compiler.compile({ mainFileContent: source });
+  const diagnostics = result.takeDiagnostics();
+  if (!result.result) {
+    const messages = diagnostics?.shortDiagnostics.map((d: { message: string }) => d.message) ?? [];
+    throw Error("Typstで組版できません: " + messages.join(" / "));
+  }
+  return compiler.pdf(result.result);
+}
+
+/** The Typst document for a book. `image` maps an image reference to a path in the Typst project. */
+export function typstSource(book: PrintBook, image: (src: string) => string | null): string {
+  const writer = new TypstWriter(image);
   const [width, height] = pageSizes[book.size];
   const fontList = "(" + fonts.map(string).join(", ") + ",)";
   const lines = [
@@ -74,7 +86,7 @@ export async function renderTypst(
     lines.push(
       "#pagebreak()",
       `#heading(level: 1)[${text(chapter.title)}]`,
-      writer.blocks(parseChapter(chapter.markdown).children),
+      writer.chapter(parseChapter(chapter.markdown).children),
     );
   }
   if (book.author || book.edition || book.colophon) {
@@ -86,13 +98,7 @@ export async function renderTypst(
       ),
     );
   }
-  const result = compiler.compile({ mainFileContent: lines.join("\n\n") });
-  const diagnostics = result.takeDiagnostics();
-  if (!result.result) {
-    const messages = diagnostics?.shortDiagnostics.map((d: { message: string }) => d.message) ?? [];
-    throw Error("Typstで組版できません: " + messages.join(" / "));
-  }
-  return compiler.pdf(result.result);
+  return lines.join("\n\n");
 }
 
 /** A Typst string literal. */
@@ -114,13 +120,22 @@ function text(value: string) {
 
 class TypstWriter {
   private footnotes = new Map<string, RootContent[]>();
+  private labels = new Map<string, string>();
+  private count = 0;
   private image: (src: string) => string | null;
 
   constructor(image: (src: string) => string | null) {
     this.image = image;
   }
 
-  blocks(nodes: RootContent[]): string {
+  /** Footnote identifiers are per chapter, so each chapter starts with no notes. */
+  chapter(nodes: RootContent[]): string {
+    this.footnotes.clear();
+    this.labels.clear();
+    return this.blocks(nodes);
+  }
+
+  private blocks(nodes: RootContent[]): string {
     for (const node of nodes)
       if (node.type === "footnoteDefinition") this.footnotes.set(node.identifier, node.children);
     return nodes
@@ -155,7 +170,10 @@ class TypstWriter {
           a === "center" ? "center" : a === "right" ? "right" : "left",
         );
         const row = (cells: (typeof node.children)[number]["children"]) =>
-          cells.map((cell) => `[${this.inline(cell.children)}]`).join(", ");
+          Array.from(
+            { length: columns },
+            (_, i) => `[${this.inline(cells[i]?.children ?? [])}]`,
+          ).join(", ");
         const [head, ...rows] = node.children;
         return `#table(columns: ${columns}${align.length ? ", align: (" + align.join(", ") + ",)" : ""}, ${head ? "table.header(" + row(head.children) + "), " : ""}${rows.map((r) => row(r.children)).join(", ")})`;
       }
@@ -195,7 +213,12 @@ class TypstWriter {
       }
       case "footnoteReference": {
         const children = this.footnotes.get(node.identifier);
-        return children ? `#footnote[${this.blocks(children)}]` : "";
+        if (!children) return "";
+        const label = this.labels.get(node.identifier);
+        if (label) return `#footnote(<${label}>)`;
+        const created = "fn-" + ++this.count;
+        this.labels.set(node.identifier, created);
+        return `#footnote[${this.blocks(children)}]<${created}>`;
       }
       default:
         return "";
