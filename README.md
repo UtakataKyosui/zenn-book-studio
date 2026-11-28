@@ -54,6 +54,14 @@ CI/CDの定義を置くだけでは公開されません。タグのpushで公�
 公開ジョブはNode.js 24とOIDCを使用します。`NPM_TOKEN` は不要です。
 詳細は[npmのTrusted Publishing公式ドキュメント](https://docs.npmjs.com/trusted-publishers/)を参照してください。
 
+### Actionsと依存関係の更新
+
+ワークフローが使うActionsは `.github/workflows/actions.lock` でコミットに固定しています。
+ワークフローの `uses:` を追加・変更したら [`gh actions-lock`](https://github.com/github/gh-actions-lock) を実行し、更新されたlockfileを一緒にコミットしてください。
+`gh actions-lock --verify` で、lockfileがすべてのワークフローを網羅しているかを書き込みなしで確認できます。
+
+Dependabotが毎週npmパッケージとActionsの更新PRを作ります。公開から7日たっていない版は対象外です。
+
 ## 他のCMSに組み込む
 
 `npm pack` で作ったtgzをCMS側で `npm install /path/to/package.tgz` すると、以下のAPIを利用できます。
