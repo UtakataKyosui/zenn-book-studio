@@ -1,0 +1,58 @@
+#!/usr/bin/env node
+import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { openLibrary, renderBookPdf } from './core.js';
+
+if (process.argv.includes('--help')) {
+  console.log('zenn-book-studio [原稿ディレクトリ]   PORT=4310 ZENN_PORT=4311');
+  process.exit(0);
+}
+const library = openLibrary(process.argv[2] || '.');
+const port = Number(process.env.PORT || 4310);
+const zennPort = Number(process.env.ZENN_PORT || 4311);
+const host = '127.0.0.1';
+const origin = 'http://' + host + ':' + port;
+const require = createRequire(import.meta.url);
+const cli = join(dirname(require.resolve('zenn-cli/package.json')), 'dist/server/zenn.js');
+const html = readFileSync(new URL('studio.html', import.meta.url));
+const server = createServer(async (req, res) => {
+  function send(type, data, status = 200) {
+    res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.end(data);
+  }
+  try {
+    if (req.headers.host !== host + ':' + port) return send('text/plain', 'Invalid host', 403);
+    const url = new URL(req.url, origin);
+    const id = url.searchParams.get('id');
+    if (req.method === 'GET') {
+      if (url.pathname === '/') return send('text/html; charset=utf-8', html);
+      if (url.pathname === '/library') return send('application/json', JSON.stringify({ files: library.list(), zenn: 'http://' + host + ':' + zennPort }));
+      if (url.pathname === '/source') return send('text/plain; charset=utf-8', library.read(id));
+      if (url.pathname === '/book.pdf') return send('application/pdf', Buffer.from(await renderBookPdf(library, url.searchParams.get('book'))));
+    }
+    if (req.method === 'PUT' && url.pathname === '/source') {
+      if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') return send('text/plain', 'Forbidden', 403);
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 8 * 1024 * 1024) return send('text/plain', '原稿が大きすぎます', 413);
+        chunks.push(chunk);
+      }
+      const { source, original } = JSON.parse(Buffer.concat(chunks));
+      library.save(id, source, original);
+      return send('text/plain', '保存しました');
+    }
+    send('text/plain', 'Not found', 404);
+  } catch (error) { send('text/plain; charset=utf-8', error.message, 400); }
+});
+server.listen(port, host, () => {
+  const zenn = spawn(process.execPath, [cli, 'preview', '--port', String(zennPort), '--host', host], { cwd: library.root, stdio: 'inherit' });
+  process.on('exit', () => zenn.kill());
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => process.exit());
+  zenn.once('exit', code => { console.error('Zennプレビューが終了しました'); process.exit(code || 0); });
+  console.log('CMS ' + origin);
+});

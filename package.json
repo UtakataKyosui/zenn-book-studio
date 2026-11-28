@@ -1,0 +1,17 @@
+{
+  "name": "@utakatakyosui/zenn-book-studio",
+  "version": "0.1.0",
+  "description": "Local Markdown CMS with Zenn and minitype book previews",
+  "type": "module",
+  "exports": "./src/core.js",
+  "bin": { "zenn-book-studio": "./src/cli.js" },
+  "files": ["src", "README.md"],
+  "engines": { "node": ">=22.13" },
+  "scripts": { "test": "node --test" },
+  "dependencies": {
+    "@minitype/minitype": "0.2.0",
+    "yaml": "^2.9.1",
+    "zenn-cli": "0.4.7",
+    "zenn-markdown-html": "0.5.17"
+  }
+}
