@@ -1,0 +1,41 @@
+{
+  "name": "@utakatakyosui/zenn-book-core",
+  "version": "0.1.0",
+  "description": "Read, write, and typeset Zenn articles and books from a local manuscript directory",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/UtakataKyosui/zenn-book-studio.git",
+    "directory": "packages/core"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./github": "./dist/github.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "dev": "vp pack --watch",
+    "prepublishOnly": "vp run build"
+  },
+  "dependencies": {
+    "@minitype/minitype": "0.2.0",
+    "@utakatakyosui/zenn-manuscript": "workspace:*",
+    "yaml": "^2.9.1",
+    "zenn-markdown-html": "0.5.17"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

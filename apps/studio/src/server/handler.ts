@@ -1,0 +1,72 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { renderBookPdf, type Library } from '@utakatakyosui/zenn-book-core';
+import { readAsset } from './assets.ts';
+
+export interface StudioHandlerOptions {
+  library: Library;
+  /** The only origin allowed to call the API, e.g. http://127.0.0.1:4310 */
+  origin: string;
+  /** Base URL of the zenn-cli preview server shown in the preview pane. */
+  zennUrl: string;
+}
+
+const maxBody = 8 * 1024 * 1024;
+
+export function send(res: ServerResponse, type: string, data: string | Uint8Array, status = 200) {
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.end(data);
+}
+
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown> | null> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBody) return null;
+    chunks.push(chunk);
+  }
+  const data = JSON.parse(Buffer.concat(chunks).toString());
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('JSONオブジェクトを送信してください');
+  return data;
+}
+
+/**
+ * Serves the studio API, the editor's vendor files and manuscript images.
+ * Resolves to false for any other path so the caller can serve the client app.
+ */
+export function createStudioHandler({ library, origin, zennUrl }: StudioHandlerOptions) {
+  const host = new URL(origin).host;
+  return async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+    try {
+      if (req.headers.host !== host) { send(res, 'text/plain', 'Invalid host', 403); return true; }
+      const url = new URL(req.url ?? '/', origin);
+      const id = url.searchParams.get('id') ?? '';
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        const asset = readAsset(decodeURIComponent(url.pathname), library.root);
+        if (asset) { send(res, asset.type, asset.data); return true; }
+        if (url.pathname === '/api/library') { send(res, 'application/json', JSON.stringify({ files: library.list(), zenn: zennUrl })); return true; }
+        if (url.pathname === '/api/source') { send(res, 'text/plain; charset=utf-8', library.read(id)); return true; }
+        if (url.pathname === '/api/book.pdf') { send(res, 'application/pdf', Buffer.from(await renderBookPdf(library, url.searchParams.get('book') ?? ''))); return true; }
+      }
+      const mutation = (req.method === 'PUT' && url.pathname === '/api/source') ||
+        (req.method === 'POST' && ['/api/books', '/api/chapters'].includes(url.pathname));
+      if (mutation) {
+        if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') { send(res, 'text/plain', 'Forbidden', 403); return true; }
+        const data = await readJson(req);
+        if (!data) { send(res, 'text/plain; charset=utf-8', '原稿が大きすぎます', 413); return true; }
+        if (url.pathname === '/api/books') library.createBook(data.slug as string, data.title as string);
+        else if (url.pathname === '/api/chapters') {
+          send(res, 'application/json', JSON.stringify({ id: library.createChapter(data.slug as string, data.chapter as string, data.title as string) }));
+          return true;
+        } else library.save(id, data.source as string, data.original as string | null);
+        send(res, 'text/plain; charset=utf-8', '保存しました');
+        return true;
+      }
+      if (url.pathname.startsWith('/api/')) { send(res, 'text/plain', 'Not found', 404); return true; }
+      return false;
+    } catch (error) {
+      send(res, 'text/plain; charset=utf-8', error instanceof Error ? error.message : String(error), 400);
+      return true;
+    }
+  };
+}

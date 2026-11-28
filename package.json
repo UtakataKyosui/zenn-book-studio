@@ -1,48 +1,23 @@
 {
-  "name": "@utakatakyosui/zenn-book-studio",
+  "name": "zenn-book-studio-monorepo",
   "version": "0.1.0",
-  "description": "Local Markdown CMS with Zenn and minitype book previews",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/UtakataKyosui/zenn-book-studio.git"
-  },
-  "publishConfig": {
-    "access": "public"
-  },
+  "private": true,
   "type": "module",
-  "exports": {
-    ".": {
-      "types": "./dist/core.d.ts",
-      "default": "./dist/core.js"
-    }
-  },
-  "bin": {
-    "zenn-book-studio": "./dist/cli.js"
-  },
-  "files": [
-    "dist",
-    "README.md"
-  ],
-  "engines": {
-    "node": ">=22.18"
-  },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp src/studio.html dist/ && chmod +x dist/cli.js",
-    "typecheck": "tsc -p tsconfig.json",
-    "prepack": "npm run build",
-    "test": "node --test \"test/**/*.test.ts\"",
-    "test:e2e": "npm run build && playwright test"
-  },
-  "dependencies": {
-    "@minitype/minitype": "0.2.0",
-    "vditor": "4.0.1",
-    "yaml": "^2.9.1",
-    "zenn-cli": "0.5.15",
-    "zenn-markdown-html": "0.5.17"
+    "ready": "vp check && vp run -r test && vp run -r build",
+    "dev": "vp run @utakatakyosui/zenn-book-studio#dev"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
-    "@types/node": "^22.20.7",
-    "typescript": "^7.0.2"
+    "vite-plus": "catalog:"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.23.0",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=22.18.0"
   }
 }

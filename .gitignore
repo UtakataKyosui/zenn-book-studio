@@ -4,3 +4,5 @@ font-caches.db*
 test-results/
 playwright-report/
 dist/
+*.local
+.DS_Store

@@ -1,0 +1,58 @@
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { cpSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { defineConfig, lazyPlugins } from "vite-plus";
+import { studioDevServer } from "./src/server/dev-plugin.ts";
+
+const dir = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+// Dev edits go to an ignored copy so the fixtures stay clean.
+function devManuscripts() {
+  const root = dir("./.dev-manuscripts");
+  if (!existsSync(root)) cpSync(dir("./fixtures/manuscripts"), root, { recursive: true });
+  return root;
+}
+
+export default defineConfig({
+  resolve: { alias: { "@": dir("./src/client") } },
+  plugins: lazyPlugins(() => [react(), tailwindcss(), studioDevServer(devManuscripts)]),
+  server: { host: "127.0.0.1", port: 5173, strictPort: true },
+  build: { outDir: "dist/client", emptyOutDir: true },
+  pack: {
+    entry: ["src/server/cli.ts"],
+    outDir: "dist/server",
+    platform: "node",
+    dts: false,
+  },
+  test: {
+    include: ["tests/**/*.test.ts"],
+  },
+  lint: {
+    plugins: ["react", "typescript", "oxc"],
+    jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
+    rules: {
+      "react/rules-of-hooks": "error",
+      "react/only-export-components": ["warn", { allowConstantExport: true }],
+      "vite-plus/prefer-vite-plus-imports": "error",
+    },
+    options: { typeAware: true, typeCheck: true },
+  },
+  run: {
+    tasks: {
+      build: {
+        command: "vp build && vp pack",
+        dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
+      },
+      test: {
+        command: "vp test",
+        dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
+      },
+      "test:e2e": {
+        command: "playwright test",
+        dependsOn: ["build"],
+        cache: false,
+      },
+    },
+  },
+});

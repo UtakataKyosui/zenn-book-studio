@@ -1,0 +1,106 @@
+import { createContext, useCallback, useContext, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+
+export interface Field { name: string; label: string; placeholder?: string; optional?: boolean }
+interface AskOptions { title: string; description?: string; fields: Field[]; submit?: string }
+interface ConfirmOptions { title: string; description?: string; action?: string }
+type Values = Record<string, string>;
+
+interface Dialogs {
+  /** Resolves with the entered values, or null when cancelled. */
+  ask(options: AskOptions): Promise<Values | null>;
+  confirm(options: ConfirmOptions): Promise<boolean>;
+}
+
+const DialogContext = createContext<Dialogs | null>(null);
+
+export function useDialogs() {
+  const dialogs = useContext(DialogContext);
+  if (!dialogs) throw Error('DialogProvider is missing');
+  return dialogs;
+}
+
+export function DialogProvider({ children }: { children: ReactNode }) {
+  const [form, setForm] = useState<AskOptions | null>(null);
+  const [question, setQuestion] = useState<ConfirmOptions | null>(null);
+  const resolveForm = useRef<(values: Values | null) => void>(() => {});
+  const resolveQuestion = useRef<(answer: boolean) => void>(() => {});
+
+  const ask = useCallback((options: AskOptions) => new Promise<Values | null>(resolve => {
+    resolveForm.current = resolve;
+    setForm(options);
+  }), []);
+  const confirm = useCallback((options: ConfirmOptions) => new Promise<boolean>(resolve => {
+    resolveQuestion.current = resolve;
+    setQuestion(options);
+  }), []);
+
+  function closeForm(values: Values | null) {
+    setForm(null);
+    resolveForm.current(values);
+    resolveForm.current = () => {};
+  }
+  function answer(value: boolean) {
+    setQuestion(null);
+    resolveQuestion.current(value);
+    resolveQuestion.current = () => {};
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    closeForm(Object.fromEntries(form!.fields.map(field => {
+      const value = data.get(field.name);
+      return [field.name, typeof value === 'string' ? value : ''];
+    })));
+  }
+
+  return (
+    <DialogContext.Provider value={{ ask, confirm }}>
+      {children}
+      <Dialog open={!!form} onOpenChange={open => { if (!open) closeForm(null); }}>
+        <DialogContent>
+          {form && (
+            <form onSubmit={submit} className="grid gap-4">
+              <DialogHeader>
+                <DialogTitle>{form.title}</DialogTitle>
+                {form.description && <DialogDescription>{form.description}</DialogDescription>}
+              </DialogHeader>
+              {form.fields.map((field, index) => (
+                <div key={field.name} className="grid gap-2">
+                  <Label htmlFor={'field-' + field.name}>{field.label}</Label>
+                  <Input id={'field-' + field.name} name={field.name} placeholder={field.placeholder}
+                    required={!field.optional} autoFocus={index === 0} autoComplete="off" />
+                </div>
+              ))}
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => closeForm(null)}>キャンセル</Button>
+                <Button type="submit">{form.submit ?? 'OK'}</Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+      <AlertDialog open={!!question} onOpenChange={open => { if (!open) answer(false); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{question?.title}</AlertDialogTitle>
+            {question?.description && <AlertDialogDescription>{question.description}</AlertDialogDescription>}
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => answer(false)}>キャンセル</AlertDialogCancel>
+            <AlertDialogAction onClick={() => answer(true)}>{question?.action ?? 'OK'}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </DialogContext.Provider>
+  );
+}

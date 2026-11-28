@@ -1,17 +1,9 @@
 {
   "compilerOptions": {
-    "target": "es2023",
+    "noEmit": true,
     "module": "nodenext",
     "moduleResolution": "nodenext",
-    "lib": ["es2023", "dom"],
-    "types": ["node"],
-    "strict": true,
-    "noEmit": true,
-    "skipLibCheck": true,
     "allowImportingTsExtensions": true,
-    "rewriteRelativeImportExtensions": true,
-    "erasableSyntaxOnly": true,
-    "verbatimModuleSyntax": true
-  },
-  "include": ["src", "test", "e2e", "playwright.config.ts"]
+    "esModuleInterop": true
+  }
 }
