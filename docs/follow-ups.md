@@ -21,6 +21,6 @@ GitHub Issueに移したら、この項目を削除してください。いず�
 
 `apps/studio/tests/server/evals/writing-live.eval.test.ts` は、まだ実モデルで実行していません。
 
-- [ ] リポジトリのシークレットに `ANTHROPIC_EVAL_API_KEY`（OpenAI も評価するなら `OPENAI_EVAL_API_KEY`）を登録する
+- [ ] リポジトリのシークレットに `ANTHROPIC_EVAL_API_KEY`（OpenAI も評価するなら `OPENAI_EVAL_API_KEY`）を登録する（手順は [writing-evals.md](writing-evals.md)）
 - [ ] Actions の「Writing evals」を手動実行するか、`WRITING_EVAL_API_KEY=<キー> vp run test:evals` をローカルで実行する
 - [ ] 不安定なゲート（Zenn 記法の保持、`keeps-facts`）があれば、合格率（現在は全件合格の `toPass()`）、ケースのデータ、プロンプトのどれを直すか決める
