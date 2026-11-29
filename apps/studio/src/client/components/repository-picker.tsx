@@ -1,3 +1,4 @@
+import { Alert } from "@/components/ui/alert";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { BookOpen, LockKeyhole } from "lucide-react";
@@ -43,7 +44,7 @@ export function RepositoryPicker({
       </p>
       {query.isPending && <p role="status">リポジトリを読み込み中…</p>}
       {query.error && (
-        <div role="alert" className="grid gap-2 text-sm">
+        <Alert variant="destructive" className="grid gap-2 text-sm">
           <p>{query.error.message}</p>
           {local && (
             <p>
@@ -59,17 +60,18 @@ export function RepositoryPicker({
           >
             再読み込み
           </Button>
-        </div>
+        </Alert>
       )}
       <div className="repository-list" role="group" aria-label="GitHubリポジトリ">
         {filtered.map((repo) => (
-          <button
+          <Button
             type="button"
+            variant="outline"
             key={repo.fullName}
             aria-pressed={value === repo.fullName}
             disabled={disabled}
             onClick={() => onChange(repo.fullName)}
-            className="repository-choice"
+            className="h-auto items-start justify-start gap-3 p-4 text-left whitespace-normal aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:shadow-[inset_3px_0_var(--primary)]"
           >
             <BookOpen className="size-5 shrink-0" />
             <span className="min-w-0">
@@ -81,7 +83,7 @@ export function RepositoryPicker({
             {repo.private && (
               <LockKeyhole className="ml-auto size-4 shrink-0" aria-label="非公開" />
             )}
-          </button>
+          </Button>
         ))}
       </div>
       {!query.isPending && !query.error && filtered.length === 0 && (

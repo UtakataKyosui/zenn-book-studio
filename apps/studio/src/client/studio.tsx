@@ -28,6 +28,7 @@ import { useDialogs } from "@/components/dialogs";
 import { FileTree } from "@/components/file-tree";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -541,7 +542,8 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               onSelect={onSelect}
             />
             {onOpenSettings && (
-              <div className="mt-auto border-t pt-3">
+              <div className="mt-auto grid gap-3">
+                <Separator />
                 <Button variant="ghost" className="w-full justify-start" onClick={onOpenSettings}>
                   <Settings2 />
                   設定

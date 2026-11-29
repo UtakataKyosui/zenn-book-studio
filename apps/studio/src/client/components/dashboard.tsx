@@ -3,8 +3,20 @@ import { useEffect, useRef, useState } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Alert } from "@/components/ui/alert";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { api, type LibraryIndex } from "@/lib/api";
 import type { SearchDocument } from "@/lib/semantic-search";
+
+const ALL = "__all__";
 
 export function Dashboard({
   library,
@@ -159,57 +171,69 @@ export function Dashboard({
               記事 ({articles.length})
             </TabsTrigger>
           </TabsList>
-          <label className="flex items-center gap-2 text-sm">
-            公開状態
-            <select
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-primary"
+          <div className="flex items-center gap-2 text-sm">
+            <Label htmlFor="filter-publication">公開状態</Label>
+            <Select
               value={publication}
-              onChange={(event) => {
+              onValueChange={(value) => {
                 cancel();
-                setPublication(event.target.value);
+                setPublication(value);
               }}
             >
-              <option value="all">すべて</option>
-              <option value="published">公開済み</option>
-              <option value="draft">未公開</option>
-              <option value="unknown">公開状態不明</option>
-            </select>
-          </label>
+              <SelectTrigger id="filter-publication">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">すべて</SelectItem>
+                <SelectItem value="published">公開済み</SelectItem>
+                <SelectItem value="draft">未公開</SelectItem>
+                <SelectItem value="unknown">公開状態不明</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           {kind === "記事" && (
-            <label className="flex items-center gap-2 text-sm">
-              type
-              <select
-                className="h-10 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-primary"
-                value={articleType}
-                onChange={(event) => {
+            <div className="flex items-center gap-2 text-sm">
+              <Label htmlFor="filter-type">type</Label>
+              <Select
+                value={articleType || ALL}
+                onValueChange={(value) => {
                   cancel();
-                  setArticleType(event.target.value);
+                  setArticleType(value === ALL ? "" : value);
                 }}
               >
-                <option value="">すべて</option>
-                <option value="tech">tech（技術記事）</option>
-                <option value="idea">idea（アイデア）</option>
-              </select>
-            </label>
+                <SelectTrigger id="filter-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>すべて</SelectItem>
+                  <SelectItem value="tech">tech（技術記事）</SelectItem>
+                  <SelectItem value="idea">idea（アイデア）</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           )}
-          <label className="flex min-w-0 items-center gap-2 text-sm">
-            topics
-            <select
-              className="h-10 min-w-0 max-w-64 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-primary"
-              value={topic}
-              onChange={(event) => {
+          <div className="flex min-w-0 items-center gap-2 text-sm">
+            <Label htmlFor="filter-topic">topics</Label>
+            <Select
+              value={topic || ALL}
+              onValueChange={(value) => {
                 cancel();
-                setTopic(event.target.value);
+                setTopic(value === ALL ? "" : value);
               }}
             >
-              <option value="">すべて</option>
-              {topics.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger id="filter-topic" className="min-w-0 max-w-64">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>すべて</SelectItem>
+                {topics.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {value}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <form
             className="flex w-full flex-wrap gap-2 sm:w-auto"
             onSubmit={(event) => {
@@ -254,9 +278,9 @@ export function Dashboard({
             (result ? "意味の近い順（上位20件）。関連の薄い原稿が含まれることもあります。" : "")}
         </p>
         {error && (
-          <p role="alert" className="mb-3 text-sm text-destructive">
+          <Alert variant="destructive" className="mb-3">
             {error}
-          </p>
+          </Alert>
         )}
         <TabsContent key={kind} value={kind}>
           {!library ? (
@@ -272,30 +296,29 @@ export function Dashboard({
               {visible.map((entry) => {
                 const Icon = entry.kind === "本" ? BookOpen : FileText;
                 return (
-                  <button
+                  <Button
                     key={entry.id}
+                    variant="outline"
                     data-dashboard-id={entry.id}
                     type="button"
                     disabled={disabled}
                     onClick={() => onSelect(entry.id)}
-                    className="group flex min-w-0 flex-col items-start rounded-xl border bg-background p-6 text-left transition-colors hover:border-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
+                    className="h-auto min-w-0 flex-col items-start justify-start gap-0 rounded-xl p-6 text-left whitespace-normal hover:border-primary hover:bg-accent"
                   >
                     <div className="mb-6 flex w-full items-center gap-2 text-sm text-muted-foreground">
                       <Icon className="size-5 text-primary" />
                       {entry.kind}
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
-                          library.publicationStatus?.[entry.id] === true
-                            ? "border-primary/30 bg-primary/10 text-primary"
-                            : "border-border bg-muted text-muted-foreground"
-                        }`}
+                      <Badge
+                        variant={
+                          library.publicationStatus?.[entry.id] === true ? "default" : "secondary"
+                        }
                       >
                         {library.publicationStatus?.[entry.id] === true
                           ? "公開済み"
                           : library.publicationStatus?.[entry.id] === false
                             ? "未公開"
                             : "公開状態不明"}
-                      </span>
+                      </Badge>
                       <ArrowUpRight className="ml-auto size-4" />
                     </div>
                     <h3 className="w-full break-words text-lg font-semibold">{entry.title}</h3>
@@ -303,7 +326,7 @@ export function Dashboard({
                       {entry.label}
                     </p>
                     <p className="mt-6 text-xs text-muted-foreground">{entry.detail} · 編集する</p>
-                  </button>
+                  </Button>
                 );
               })}
             </div>

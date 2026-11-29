@@ -1,3 +1,4 @@
+import { Alert } from "@/components/ui/alert";
 import { useState } from "react";
 import { RepositoryPicker } from "@/components/repository-picker";
 import { Button } from "@/components/ui/button";
@@ -72,11 +73,7 @@ export function RepositorySettings({
           ? "選んだリポジトリはPC内の専用フォルダーに取得します。既存の作業コピーは更新せず再利用します。保存はローカルのファイルへの書き込みです。GitHubへの反映には別途コミット・pushが必要です。"
           : "READMEなどを含む既存のブランチを指定してください。「保存」でGitHubにコミットされます。Zenn連携ブランチでは公開設定に応じてZennへの公開も実行されます。"}
       </p>
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
+      {error && <Alert variant="destructive">{error}</Alert>}
       <Button disabled={busy} type="submit">
         {busy ? "確認中…" : "開く"}
       </Button>
