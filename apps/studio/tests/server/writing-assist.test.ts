@@ -367,7 +367,8 @@ test.each([401, 500])("a provider %i error is not retried", async (status) => {
 test("a disconnect aborts the provider request", async () => {
   let sentSignal: AbortSignal | undefined;
   vi.stubGlobal("fetch", (input: string | Request | URL, init?: RequestInit) => {
-    sentSignal = new Request(input, init).signal;
+    sentSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    if (!sentSignal) throw new Error("Provider fetch did not receive an abort signal");
     return new Promise((_, reject) =>
       sentSignal!.addEventListener("abort", () => reject(sentSignal!.reason)),
     );
