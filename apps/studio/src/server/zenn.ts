@@ -12,3 +12,12 @@ export function startZennPreview(root: string, host: string, port: number) {
     stdio: "inherit",
   });
 }
+
+/** Reuses the preview port while switching only the manuscript working directory. */
+export async function stopZennPreview(child: ReturnType<typeof startZennPreview>) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  await new Promise<void>((resolve) => {
+    child.once("exit", () => resolve());
+    child.kill();
+  });
+}

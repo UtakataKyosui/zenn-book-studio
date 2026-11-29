@@ -11,21 +11,32 @@ export function studioDevServer(defaultRoot: () => string): Plugin {
     apply: (_config, env) => env.command === "serve" && !process.env.VITEST,
     async configureServer(server) {
       // Imported lazily so loading vite.config.ts does not require the built workspace packages.
-      const [{ openLibrary }, { createStudioHandler }, { startZennPreview }] = await Promise.all([
+      const [
+        { openLibrary },
+        { createStudioHandler },
+        { startZennPreview, stopZennPreview },
+        { localWorkspace },
+      ] = await Promise.all([
         import("@utakatakyosui/zenn-book-core"),
         import("./handler.ts"),
         import("./zenn.ts"),
+        import("./workspace.ts"),
       ]);
       const host = "127.0.0.1";
       const port = server.config.server.port ?? 5173;
       const zennPort = Number(process.env.ZENN_PORT || 4311);
       const library = openLibrary(process.env.STUDIO_ROOT || defaultRoot());
+      let zenn = startZennPreview(library.root, host, zennPort);
+      const workspace = localWorkspace(library, async (next) => {
+        await stopZennPreview(zenn);
+        zenn = startZennPreview(next.root, host, zennPort);
+      });
       const handle = createStudioHandler({
+        workspace,
         library,
         origin: "http://" + host + ":" + port,
         zennUrl: "http://" + host + ":" + zennPort,
       });
-      const zenn = startZennPreview(library.root, host, zennPort);
       server.httpServer?.once("close", () => zenn.kill());
       server.middlewares.use((req, res, next) => {
         handle(req, res).then((handled) => {

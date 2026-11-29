@@ -307,3 +307,37 @@ test("OAuthはstateとPKCEを使い、ユーザーを確認してHttpOnlyセッ�
   assert.equal(session?.token, "oauth-token");
   assert.ok(session!.expires <= Date.now() + 3600_000);
 });
+
+test("ログイン後は原稿選択前にもリポジトリ一覧を取得でき、秘密を返さない", async () => {
+  const cookie = await writeSession(
+    { token: "user-token", login: "author", expires: Date.now() + 60_000 },
+    env,
+  );
+  vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+    assert.equal(input, "https://api.github.com/user/repos?per_page=100&sort=pushed&page=2");
+    assert.equal(new Headers(init.headers).get("Authorization"), "Bearer user-token");
+    return Response.json([
+      {
+        full_name: "author/zenn",
+        description: "原稿",
+        private: true,
+        default_branch: "main",
+        permissions: { push: true },
+      },
+      { full_name: "author/archived", archived: true, permissions: { push: true } },
+      { full_name: "other/readonly", permissions: { push: false } },
+    ]);
+  });
+  const request = new Request(origin + "/api/repositories?page=2", {
+    headers: { Cookie: cookie.split(";")[0] },
+  });
+  const response = await worker.fetch(request, env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    repositories: [
+      { fullName: "author/zenn", description: "原稿", private: true, defaultBranch: "main" },
+    ],
+    nextPage: null,
+  });
+  assert.equal((await worker.fetch(new Request(origin + "/api/repositories"), env)).status, 401);
+});

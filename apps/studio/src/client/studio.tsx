@@ -1,3 +1,11 @@
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogClose,
+} from "@/components/ui/dialog";
 import { StudioMark } from "@/components/studio-mark";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -50,7 +58,7 @@ function setManuscriptBase(id: string) {
     ?.setAttribute("href", "/manuscripts/" + (book ? "books/" + book + "/" : "articles/"));
 }
 
-export function Studio() {
+export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {}) {
   const dialogs = useDialogs();
   const queryClient = useQueryClient();
   const library = useQuery({ queryKey: ["library"], queryFn: api.library });
@@ -375,14 +383,6 @@ export function Studio() {
             <Printer />
             技術書典向けPDF
           </Button>
-          {preview?.kind === "pdf" && (
-            <Button asChild variant="secondary">
-              <a id="download" href={preview.url} download={preview.name}>
-                <Download />
-                PDFをダウンロード
-              </a>
-            </Button>
-          )}
         </div>
       </header>
       <output
@@ -395,7 +395,7 @@ export function Studio() {
           "原稿を選んで執筆をはじめましょう。変更は「保存」で反映されます。"}
       </output>
 
-      <div className="workspace-grid grid flex-1 gap-5 p-5 lg:grid-cols-[14rem_minmax(0,1.2fr)_minmax(0,1fr)]">
+      <div className="workspace-grid grid flex-1 gap-5 p-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
         <aside className="manuscript-sidebar flex min-w-0 flex-col gap-5 rounded-lg border p-4">
           <div>
             <p className="eyebrow">LIBRARY</p>
@@ -427,6 +427,14 @@ export function Studio() {
             disabled={busy}
             onSelect={onSelect}
           />
+          {onOpenSettings && (
+            <div className="mt-auto border-t pt-3">
+              <Button variant="ghost" className="w-full justify-start" onClick={onOpenSettings}>
+                <Settings2 />
+                設定
+              </Button>
+            </div>
+          )}
         </aside>
 
         <main className="editor-column flex min-w-0 flex-col gap-3">
@@ -434,128 +442,167 @@ export function Studio() {
             <span className="eyebrow">WRITE</span>
             <h2>執筆</h2>
           </div>
-          {print.current.visible && (
-            <Collapsible id="print-options" className="rounded-lg border bg-background">
-              <CollapsibleTrigger asChild>
-                <Button variant="ghost" className="w-full justify-start">
-                  <Settings2 />
-                  紙の本の設定（Zennの設定と分けて保存）
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="grid gap-2 px-3 pb-3">
-                <p className="text-sm text-muted-foreground">
-                  判型、書名、著者、発行情報、奥付を指定できます。
-                </p>
-                <Label htmlFor="print-settings">print.yaml</Label>
-                <Textarea
-                  id="print-settings"
-                  spellCheck={false}
-                  className="h-56 font-mono"
-                  disabled={busy}
-                  defaultValue={print.current.value}
-                  key={active + ":print"}
-                  onChange={(event) => {
-                    print.current.value = event.target.value;
-                  }}
-                />
-              </CollapsibleContent>
-            </Collapsible>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Tabs value={mode} onValueChange={(next) => run(() => show(next as EditMode))}>
-              <TabsList aria-label="編集モード">
-                <TabsTrigger
-                  id="visual-mode"
-                  value="visual"
-                  disabled={busy || !markdown || !editorReady}
-                >
-                  WYSIWYG
-                </TabsTrigger>
-                <TabsTrigger id="source-mode" value="source" disabled={busy || !active}>
-                  Markdown
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-            <Button
-              id="insert-image"
-              size="sm"
-              variant="outline"
-              onClick={insertImage}
-              disabled={busy || !markdown}
-            >
-              <ImagePlus />
-              画像を挿入
-            </Button>
-          </div>
-
-          <div id="visual-pane" className={mode === "visual" ? "grid gap-3" : "hidden"}>
-            {markdown && (
-              <Collapsible className="rounded-lg border bg-background">
+          <div className="editor-surface">
+            {print.current.visible && (
+              <Collapsible id="print-options" className="rounded-lg border bg-background">
                 <CollapsibleTrigger asChild>
                   <Button variant="ghost" className="w-full justify-start">
-                    タイトル・公開設定（YAMLヘッダー）
+                    <Settings2 />
+                    紙の本の設定（Zennの設定と分けて保存）
                   </Button>
                 </CollapsibleTrigger>
                 <CollapsibleContent className="grid gap-2 px-3 pb-3">
-                  <Label htmlFor="metadata">先頭の --- から末尾の --- までを編集</Label>
+                  <p className="text-sm text-muted-foreground">
+                    判型、書名、著者、発行情報、奥付を指定できます。
+                  </p>
+                  <Label htmlFor="print-settings">print.yaml</Label>
                   <Textarea
-                    id="metadata"
+                    id="print-settings"
                     spellCheck={false}
-                    className="h-44 font-mono"
-                    disabled={busy || !active}
-                    value={metadata}
+                    className="h-56 font-mono"
+                    disabled={busy}
+                    defaultValue={print.current.value}
+                    key={active + ":print"}
                     onChange={(event) => {
-                      setMetadata(event.target.value);
-                      if (doc) doc.metadata = event.target.value;
+                      print.current.value = event.target.value;
                     }}
                   />
                 </CollapsibleContent>
               </Collapsible>
             )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Tabs value={mode} onValueChange={(next) => run(() => show(next as EditMode))}>
+                <TabsList aria-label="編集モード">
+                  <TabsTrigger
+                    id="visual-mode"
+                    value="visual"
+                    disabled={busy || !markdown || !editorReady}
+                  >
+                    WYSIWYG
+                  </TabsTrigger>
+                  <TabsTrigger id="source-mode" value="source" disabled={busy || !active}>
+                    Markdown
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+              <Button
+                id="insert-image"
+                size="sm"
+                variant="outline"
+                onClick={insertImage}
+                disabled={busy || !markdown}
+              >
+                <ImagePlus />
+                画像を挿入
+              </Button>
+            </div>
+
+            <div
+              id="visual-pane"
+              className={
+                mode === "visual" ? "editor-mode flex min-h-0 flex-1 flex-col gap-3" : "hidden"
+              }
+            >
+              {markdown && (
+                <Collapsible className="rounded-lg border bg-background">
+                  <CollapsibleTrigger asChild>
+                    <Button variant="ghost" className="w-full justify-start">
+                      タイトル・公開設定（YAMLヘッダー）
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="grid gap-2 px-3 pb-3">
+                    <Label htmlFor="metadata">先頭の --- から末尾の --- までを編集</Label>
+                    <Textarea
+                      id="metadata"
+                      spellCheck={false}
+                      className="h-44 font-mono"
+                      disabled={busy || !active}
+                      value={metadata}
+                      onChange={(event) => {
+                        setMetadata(event.target.value);
+                        if (doc) doc.metadata = event.target.value;
+                      }}
+                    />
+                  </CollapsibleContent>
+                </Collapsible>
+              )}
+              <div className="vditor-surface min-h-0 flex-1 overflow-hidden rounded-lg border bg-background">
+                <VditorEditor disabled={busy || !markdown || !active} onReady={onEditorReady} />
+              </div>
+            </div>
+
+            <div
+              id="source-pane"
+              className={
+                mode === "source" ? "editor-mode flex min-h-0 flex-1 flex-col gap-2" : "hidden"
+              }
+            >
+              <Label htmlFor="source">原稿ソース</Label>
+              <Textarea
+                id="source"
+                ref={sourceArea}
+                spellCheck={false}
+                className="min-h-0 flex-1 resize-none font-mono"
+                disabled={busy || !active}
+                value={source}
+                onChange={(event) => {
+                  session.current?.setSource(event.target.value);
+                  setSource(event.target.value);
+                }}
+              />
+            </div>
+          </div>
+          {mode === "visual" && (
             <p className="text-sm leading-relaxed text-muted-foreground">
               見出し・太字・リスト・リンク・画像・表を編集できます。zenn-preservedブロックはZenn記法を保持します。内容の編集や削除はMarkdownモードで行ってください。
             </p>
-            <div className="overflow-hidden rounded-lg border bg-background">
-              <VditorEditor disabled={busy || !markdown || !active} onReady={onEditorReady} />
-            </div>
-          </div>
-
-          <div id="source-pane" className={mode === "source" ? "grid gap-2" : "hidden"}>
-            <Label htmlFor="source">原稿ソース</Label>
-            <Textarea
-              id="source"
-              ref={sourceArea}
-              spellCheck={false}
-              className="h-[65vh] font-mono"
-              disabled={busy || !active}
-              value={source}
-              onChange={(event) => {
-                session.current?.setSource(event.target.value);
-                setSource(event.target.value);
-              }}
-            />
-          </div>
+          )}
         </main>
-
-        <section className="preview-column flex min-w-0 flex-col gap-3">
-          <div className="pane-heading">
-            <span className="eyebrow">PREVIEW</span>
-            <Label htmlFor="preview">仕上がりを確認</Label>
-          </div>
+      </div>
+      <Dialog
+        open={preview !== null}
+        onOpenChange={(open) => {
+          if (!open) clearPreview();
+        }}
+      >
+        <DialogContent className="preview-modal">
+          <DialogHeader className="pr-8">
+            <DialogTitle>
+              {preview?.kind === "pdf" ? "技術書典向け 本文PDF" : "Zennプレビュー"}
+            </DialogTitle>
+            <DialogDescription>{active} の仕上がりを確認します。</DialogDescription>
+          </DialogHeader>
           <iframe
             id="preview"
             title="Zennまたは本のPDFプレビュー"
             src={preview?.url ?? "about:blank"}
             srcDoc={preview?.kind === "zenn" ? preview.html : undefined}
             sandbox={preview?.kind === "zenn" && preview.html ? "allow-same-origin" : undefined}
-            className="h-[70vh] w-full rounded-lg border bg-background"
+            className="min-h-0 w-full flex-1 rounded-md border bg-white"
           />
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            同じMarkdownとconfig.yamlの章順を使います。PDFは扉・目次・本文・奥付を含みます。表紙・背幅・塗り足しなど印刷所ごとの入稿仕様は別途調整してください。
-          </p>
-        </section>
-      </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="max-w-3xl text-sm text-muted-foreground">
+              {preview?.kind === "pdf"
+                ? "PDFは扉・目次・本文・奥付を含みます。表紙・背幅・塗り足しなど、印刷所の入稿仕様は別途調整してください。"
+                : "表示を確認したら、閉じて執筆に戻れます。"}
+            </p>
+            <div className="ml-auto flex gap-2">
+              {preview?.kind === "pdf" && (
+                <Button asChild>
+                  <a id="download" href={preview.url} download={preview.name}>
+                    <Download />
+                    PDFをダウンロード
+                  </a>
+                </Button>
+              )}
+              <DialogClose asChild>
+                <Button variant="outline">閉じて執筆に戻る</Button>
+              </DialogClose>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

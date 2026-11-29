@@ -1,14 +1,21 @@
-import { useQuery } from "@tanstack/react-query";
+import { RepositorySettings } from "@/components/repository-settings";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { BookOpen, LogIn, Layers3, PenLine } from "lucide-react";
 import { StudioMark } from "@/components/studio-mark";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Studio } from "@/studio";
 
 interface OnlineSession {
-  online: true;
+  online: boolean;
+  local?: boolean;
   login: string | null;
   repo: string | null;
   branch: string | null;
@@ -24,9 +31,27 @@ async function getSession(): Promise<OnlineSession | null> {
 
 export function OnlineStudio() {
   const session = useQuery({ queryKey: ["session"], queryFn: getSession, retry: false });
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [choosing, setChoosing] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const queryClient = useQueryClient();
+  async function onRepositorySelected() {
+    // Unmount the old editor and its unload guard before loading the new workspace.
+    setResetting(true);
+    setSettingsOpen(false);
+    try {
+      await queryClient.cancelQueries({ queryKey: ["library"] });
+      queryClient.removeQueries({ queryKey: ["library"] });
+      await session.refetch();
+    } finally {
+      setResetting(false);
+    }
+  }
+  if (resetting)
+    return (
+      <p role="status" className="p-6">
+        リポジトリを切り替え中…
+      </p>
+    );
   if (session.isPending) return <p className="p-6">読み込み中…</p>;
   if (session.error)
     return (
@@ -38,43 +63,12 @@ export function OnlineStudio() {
   const user = session.data;
   return (
     <>
-      <div className="session-bar flex flex-wrap items-center gap-3 border-b px-5 py-3 text-sm">
-        <StudioMark />
-        <span className="min-w-0 break-words">
-          {user.login
-            ? `${user.login} · ${user.repo ?? "原稿リポジトリ未選択"}${user.branch ? " / " + user.branch : ""}`
-            : "オンライン原稿スタジオ"}
-        </span>
-        {user.repo && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              if (
-                window.confirm("未保存の変更がある場合は失われます。リポジトリを切り替えますか？")
-              )
-                setChoosing(true);
-            }}
-          >
-            リポジトリを切り替える
-          </Button>
-        )}
-        {user.login && (
-          <form
-            method="post"
-            action="/auth/logout"
-            className="ml-auto"
-            onSubmit={(event) => {
-              if (!window.confirm("未保存の変更がある場合は失われます。ログアウトしますか？"))
-                event.preventDefault();
-            }}
-          >
-            <Button size="sm" variant="ghost" type="submit">
-              ログアウト
-            </Button>
-          </form>
-        )}
-      </div>
+      {!user.repo && (
+        <div className="session-bar flex items-center gap-3 border-b px-5 py-3 text-sm">
+          <StudioMark />
+          <span>オンライン原稿スタジオ</span>
+        </div>
+      )}
       {!user.login ? (
         <main className="welcome-shell">
           <section className="welcome-intro">
@@ -139,62 +133,67 @@ export function OnlineStudio() {
             </p>
           </section>
         </main>
-      ) : !user.repo || choosing ? (
-        <form
-          className="repository-card mx-auto grid w-full max-w-xl gap-5 p-8"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            const data = new FormData(event.currentTarget);
-            setBusy(true);
-            setError("");
-            try {
-              const response = await fetch("/api/repository", {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ repo: data.get("repo"), branch: data.get("branch") }),
-              });
-              if (!response.ok) throw Error(await response.text());
-              window.location.assign("/");
-            } catch (cause) {
-              setError(cause instanceof Error ? cause.message : String(cause));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
+      ) : !user.repo ? (
+        <main className="repository-card mx-auto grid w-full max-w-xl gap-5 p-8">
           <div>
             <p className="eyebrow mb-3">WORKSPACE</p>
             <h1 className="text-2xl font-semibold">原稿リポジトリを開く</h1>
             <p className="mt-3 text-sm text-muted-foreground">
-              執筆する場所と、変更の保存先を選びます。
+              Zennの記事を管理するリポジトリを選んで、執筆をはじめましょう。
             </p>
           </div>
-          <Label htmlFor="repo">GitHubリポジトリ（owner/repo）</Label>
-          <Input
-            id="repo"
-            name="repo"
-            placeholder="owner/manuscripts"
-            defaultValue={user.repo ?? ""}
-            required
-            disabled={busy}
+          <RepositorySettings
+            local={!!user.local}
+            repo={user.repo}
+            branch={user.branch}
+            onSelected={onRepositorySelected}
           />
-          <Label htmlFor="branch">保存先ブランチ（空欄ならデフォルトブランチ）</Label>
-          <Input id="branch" name="branch" defaultValue={user.branch ?? ""} disabled={busy} />
-          <p className="text-sm text-muted-foreground">
-            READMEなどを含む既存のブランチを指定してください。「保存」でGitHubにコミットされます。Zenn連携ブランチでは公開設定に応じてZennへの公開も実行されます。
-          </p>
-          {error && <p role="alert">{error}</p>}
-          <Button disabled={busy} type="submit">
-            {busy ? "確認中…" : "開く"}
-          </Button>
-          {choosing && (
-            <Button variant="ghost" type="button" onClick={() => setChoosing(false)}>
-              キャンセル
-            </Button>
-          )}
-        </form>
+        </main>
       ) : (
-        <Studio key={user.repo + ":" + user.branch} />
+        <>
+          <Studio
+            key={user.repo + ":" + user.branch}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+          <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+            <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>ワークスペース設定</DialogTitle>
+                <DialogDescription>
+                  原稿の保存先を確認し、リポジトリを切り替えます。
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-2 border-b pb-4 text-sm">
+                <p>{user.local ? "ローカル編集" : `GitHub: ${user.login}`}</p>
+                <p className="break-all font-mono">
+                  {user.repo}
+                  {user.branch ? " / " + user.branch : ""}
+                </p>
+              </div>
+              <RepositorySettings
+                local={!!user.local}
+                repo={user.repo}
+                branch={user.branch}
+                confirmSwitch
+                onSelected={onRepositorySelected}
+              />
+              {!user.local && (
+                <form
+                  method="post"
+                  action="/auth/logout"
+                  onSubmit={(event) => {
+                    if (!window.confirm("未保存の変更がある場合は失われます。ログアウトしますか？"))
+                      event.preventDefault();
+                  }}
+                >
+                  <Button type="submit" variant="ghost">
+                    ログアウト
+                  </Button>
+                </form>
+              )}
+            </DialogContent>
+          </Dialog>
+        </>
       )}
     </>
   );

@@ -1,3 +1,4 @@
+import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
 import { parseDocument, stringify, validateSource } from "@utakatakyosui/zenn-book-core/config";
 import { browserBook } from "@utakatakyosui/zenn-book-core/browser";
 import { authRoute, readSession, writeSession, type CloudEnv, type Session } from "./auth.ts";
@@ -122,6 +123,33 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     url.pathname.startsWith("/manuscripts/");
   if (!privateRoute) return env.ASSETS.fetch(request);
   if (!session) return text("GitHubにログインしてください", 401);
+  if (url.pathname === "/api/repositories" && request.method === "GET") {
+    const page = Number(url.searchParams.get("page") ?? 1);
+    if (!Number.isInteger(page) || page < 1 || page > 1000)
+      throw new HttpError(400, "ページ番号が正しくありません");
+    const response = await fetch(
+      `https://api.github.com/user/repos?per_page=100&sort=pushed&page=${page}`,
+      {
+        headers: {
+          Authorization: "Bearer " + session.token,
+          Accept: "application/vnd.github+json",
+          "User-Agent": "zenn-book-studio",
+          "X-GitHub-Api-Version": "2022-11-28",
+        },
+        redirect: "error",
+      },
+    );
+    if (!response.ok)
+      throw new HttpError(
+        response.status === 401 ? 401 : 502,
+        "GitHubのリポジトリを取得できません。認証と権限を確認してください",
+      );
+    const repos = (await response.json()) as GithubRepositoryInfo[];
+    return json({
+      repositories: repositoryChoices(repos),
+      nextPage: repos.length === 100 ? page + 1 : null,
+    });
+  }
   if (url.pathname === "/api/repository" && request.method === "PUT") {
     const data = await body(request);
     const repo = required(data.repo, "リポジトリ");

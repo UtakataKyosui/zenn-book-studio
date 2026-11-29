@@ -334,10 +334,6 @@ textarea {
   font-size: 16px;
   line-height: 1.9;
 }
-.preview-column iframe {
-  background: #fff;
-  box-shadow: 0 4px 16px #19355f05;
-}
 @media (max-width: 1023px) {
   .manuscript-sidebar {
     min-height: auto;
@@ -381,5 +377,101 @@ textarea {
   *::after {
     scroll-behavior: auto !important;
     transition: none !important;
+  }
+}
+
+.repository-list {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 20rem;
+  overflow: auto;
+}
+.repository-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  text-align: left;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--card);
+}
+.repository-choice:hover {
+  background: var(--muted);
+}
+.repository-choice[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--accent);
+  box-shadow: inset 3px 0 var(--primary);
+}
+.repository-choice:disabled {
+  opacity: 0.6;
+}
+
+/* Keep both editing modes inside one writing surface. */
+.pane-heading {
+  height: 2.25rem;
+  min-height: 2.25rem;
+  flex-shrink: 0;
+}
+.pane-heading h2,
+.pane-heading label {
+  line-height: 1.25rem;
+}
+.editor-surface {
+  height: 70vh;
+  min-height: 32rem;
+}
+.editor-surface {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.editor-surface > :not(.editor-mode) {
+  flex-shrink: 0;
+}
+.editor-mode {
+  min-height: 16rem;
+}
+.editor-column .vditor-surface .vditor {
+  height: 100% !important;
+}
+.editor-column .vditor-surface > div {
+  height: 100%;
+}
+
+.manuscript-group summary::-webkit-details-marker {
+  display: none;
+}
+.manuscript-group[open] > summary .group-chevron {
+  transform: rotate(90deg);
+}
+.manuscript-group > summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.preview-modal {
+  display: flex;
+  flex-direction: column;
+  width: 94vw;
+  max-width: 100rem;
+  height: 92svh;
+  max-height: 92svh;
+  gap: 1rem;
+  padding: 1.25rem;
+}
+@media (max-width: 700px) {
+  .preview-modal {
+    width: 96vw;
+    max-width: 96vw;
+    height: 96svh;
+    max-height: 96svh;
+    padding: 0.75rem;
   }
 }
