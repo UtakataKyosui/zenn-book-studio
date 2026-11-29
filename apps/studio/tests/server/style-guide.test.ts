@@ -31,6 +31,9 @@ test("a style guide is capped at 4,000 characters without splitting surrogate pa
 test("the local style guide is read from the manuscript root without following links", () => {
   const root = workspace();
   expect(readStyleGuide(root)).toBeNull();
+  writeFileSync(join(root, ".zenn-studio"), "");
+  expect(readStyleGuide(root)).toBeNull();
+  rmSync(join(root, ".zenn-studio"));
   mkdirSync(join(root, ".zenn-studio"));
   expect(readStyleGuide(root)).toBeNull();
   writeFileSync(join(root, ".zenn-studio", "style.md"), "製品名は Zenn と書く");
