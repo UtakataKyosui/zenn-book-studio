@@ -133,6 +133,7 @@ test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存
   await page.getByRole("button", { name: "開く", exact: true }).click();
   await page.locator('[data-dashboard-id="articles/demo.md"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("articles/demo.md");
+  await expect(page.locator(".manuscript-sidebar")).toHaveCount(0);
   await page.locator("#source-mode").click();
   await page.locator("#source").fill(source + "オンラインで追記\n");
   await page.locator("#save").click();

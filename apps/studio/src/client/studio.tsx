@@ -411,6 +411,12 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               )}
             </>
           )}
+          {!dashboard && !book && onOpenSettings && (
+            <Button variant="ghost" onClick={onOpenSettings}>
+              <Settings2 />
+              設定
+            </Button>
+          )}
           <div className={dashboard ? "hidden" : "flex flex-wrap gap-2"}>
             <Button id="save" onClick={() => run(save)} disabled={busy || !active}>
               <Save />
@@ -458,60 +464,66 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
         className={
           dashboard
             ? "hidden"
-            : "workspace-grid grid flex-1 gap-5 p-5 lg:grid-cols-[14rem_minmax(0,1fr)]"
+            : book
+              ? "workspace-grid grid flex-1 gap-5 p-5 lg:grid-cols-[14rem_minmax(0,1fr)]"
+              : "workspace-grid grid flex-1 gap-5 p-5"
         }
       >
-        <aside className="manuscript-sidebar flex min-w-0 flex-col gap-5 rounded-lg border p-4">
-          <div>
-            <p className="eyebrow">LIBRARY</p>
-            <h2 className="mt-1 text-base font-semibold">原稿一覧</h2>
-          </div>
-          <div className="grid gap-2">
-            <Button id="add-book" size="sm" variant="outline" onClick={addBook} disabled={busy}>
-              <BookPlus />
-              本を作成
-            </Button>
-            <Button
-              id="add-chapter"
-              size="sm"
-              variant="outline"
-              onClick={addChapter}
-              disabled={busy || !book}
-            >
-              <FilePlus />
-              章を追加
-            </Button>
-            <Button
-              id="rename-book"
-              size="sm"
-              variant="outline"
-              onClick={renameBook}
-              disabled={busy || !book}
-            >
-              <Pencil />
-              本のIDを変更
-            </Button>
-            <Button id="add" size="sm" variant="outline" onClick={addFile} disabled={busy}>
-              <FilePlus />
-              ファイルを作成
-            </Button>
-          </div>
-          <FileTree
-            files={library.data?.files ?? []}
-            bookTitles={library.data?.bookTitles ?? {}}
-            active={active}
-            disabled={busy}
-            onSelect={onSelect}
-          />
-          {onOpenSettings && (
-            <div className="mt-auto border-t pt-3">
-              <Button variant="ghost" className="w-full justify-start" onClick={onOpenSettings}>
-                <Settings2 />
-                設定
+        {book && (
+          <aside className="manuscript-sidebar flex min-w-0 flex-col gap-5 rounded-lg border p-4">
+            <div>
+              <p className="eyebrow">LIBRARY</p>
+              <h2 className="mt-1 text-base font-semibold">
+                {library.data?.bookTitles?.[book] ?? book}
+              </h2>
+            </div>
+            <div className="grid gap-2">
+              <Button id="add-book" size="sm" variant="outline" onClick={addBook} disabled={busy}>
+                <BookPlus />
+                本を作成
+              </Button>
+              <Button
+                id="add-chapter"
+                size="sm"
+                variant="outline"
+                onClick={addChapter}
+                disabled={busy || !book}
+              >
+                <FilePlus />
+                章を追加
+              </Button>
+              <Button
+                id="rename-book"
+                size="sm"
+                variant="outline"
+                onClick={renameBook}
+                disabled={busy || !book}
+              >
+                <Pencil />
+                本のIDを変更
+              </Button>
+              <Button id="add" size="sm" variant="outline" onClick={addFile} disabled={busy}>
+                <FilePlus />
+                ファイルを作成
               </Button>
             </div>
-          )}
-        </aside>
+            <FileTree
+              files={(library.data?.files ?? []).filter((id) => bookOf(id) === book)}
+              bookTitles={library.data?.bookTitles ?? {}}
+              active={active}
+              disabled={busy}
+              onSelect={onSelect}
+            />
+            {onOpenSettings && (
+              <div className="mt-auto border-t pt-3">
+                <Button variant="ghost" className="w-full justify-start" onClick={onOpenSettings}>
+                  <Settings2 />
+                  設定
+                </Button>
+              </div>
+            )}
+          </aside>
+        )}
 
         <main className="editor-column flex min-w-0 flex-col gap-3">
           <div className="pane-heading">

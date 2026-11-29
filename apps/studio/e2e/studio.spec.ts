@@ -34,6 +34,7 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
   await page.goto("/");
   await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  await expect(page.locator(".manuscript-sidebar")).toBeVisible();
   const group = page
     .locator("details")
     .filter({ has: page.locator('[data-id="books/demo/intro.md"]') });
