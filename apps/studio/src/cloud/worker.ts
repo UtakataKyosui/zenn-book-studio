@@ -1,6 +1,10 @@
 import { githubJson, githubErrorResponse } from "./github-request.ts";
 import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
-import { parseDocument, stringify, validateSource } from "@utakatakyosui/zenn-book-core/config";
+import {
+  parseDocument,
+  stringify,
+  validateSource as validateManuscriptSource,
+} from "@utakatakyosui/zenn-book-core/config";
 import { browserBook } from "@utakatakyosui/zenn-book-core/browser";
 import { authRoute, readSession, writeSession, type CloudEnv, type Session } from "./auth.ts";
 import {
@@ -61,6 +65,17 @@ async function body(request: Request) {
   return data as Record<string, unknown>;
 }
 
+function validateSource(id: string, source: string) {
+  try {
+    validateManuscriptSource(id, source);
+  } catch {
+    throw new HttpError(
+      400,
+      `${id}の設定が正しくありません。config.yamlのtitle・chapters、print.yamlの判型・文字列設定を確認してください`,
+    );
+  }
+}
+
 async function bookSnapshot(request: Request, library: GithubLibrary, snapshot: Snapshot) {
   const book = slug(new URL(request.url).searchParams.get("book"));
   const files: Record<string, string> = {};
@@ -70,6 +85,12 @@ async function bookSnapshot(request: Request, library: GithubLibrary, snapshot: 
     size += new TextEncoder().encode(files[path]).length;
     if (size > maxBody / 2) throw new HttpError(413, "本が大きすぎます");
   }
+  const configId = `books/${book}/config.yaml`;
+  if (files[configId] === undefined)
+    throw new HttpError(400, "本のconfig.yamlが見つかりません。原稿リポジトリを確認してください");
+  validateSource(configId, files[configId]);
+  const printId = `books/${book}/print.yaml`;
+  if (files[printId] !== undefined) validateSource(printId, files[printId]);
   const document = browserBook(files, book);
   const images: Record<string, string> = {};
   for (const [path, shadow] of Object.entries(document.images)) {
@@ -228,14 +249,7 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
       (data.original !== null && typeof data.original !== "string")
     )
       throw new HttpError(400, "本文と保存前の原稿が必要です");
-    try {
-      validateSource(id, data.source);
-    } catch {
-      throw new HttpError(
-        400,
-        "原稿の設定が正しくありません。config.yamlのtitle・chapters、print.yamlの設定を確認してください",
-      );
-    }
+    validateSource(id, data.source);
     await library.commit(
       snapshot,
       [{ path: id, source: data.source, original: data.original }],

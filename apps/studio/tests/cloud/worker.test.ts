@@ -371,3 +371,28 @@ test("内部障害を入力ミスとして返さず、秘密を公開しない",
   assert.equal(response.status, 500);
   assert.match(await response.text(), /サーバー内部/);
 });
+
+for (const source of ["title: broken", "title: ["]) {
+  test(`不正なconfig.yamlはプレビュー・章追加・PDF取得で400になる: ${source}`, async () => {
+    const { call, current, commits } = await start();
+    current()["books/demo/config.yaml"] = source;
+    for (const response of [
+      await call("/api/preview?id=books/demo/config.yaml"),
+      await call("/api/chapters", "POST", { slug: "demo", chapter: "intro", title: "章" }),
+      await call("/api/book-snapshot?book=demo"),
+    ]) {
+      assert.equal(response.status, 400);
+      assert.match(await response.text(), /config.yaml.*設定/);
+    }
+    assert.equal(commits.length, 0);
+  });
+}
+
+test("不正なprint.yamlはPDF取得で400になる", async () => {
+  const { call, current } = await start();
+  current()["books/demo/config.yaml"] = "title: 本\nchapters: []\n";
+  current()["books/demo/print.yaml"] = "size: invalid\n";
+  const response = await call("/api/book-snapshot?book=demo");
+  assert.equal(response.status, 400);
+  assert.match(await response.text(), /print.yaml.*設定/);
+});
