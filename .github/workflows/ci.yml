@@ -253,7 +253,9 @@ jobs:
           name: pages-${{ github.sha }}
           path: apps/studio/dist/pages
       - name: Deploy
-        run: npx --yes wrangler@4.140.0 pages deploy apps/studio/dist/pages --project-name="$PAGES_PROJECT" --branch=main --commit-hash="$GITHUB_SHA"
+        # npm checks devEngines even for npx. Run outside the pnpm workspace.
+        working-directory: ${{ runner.temp }}
+        run: npx --yes wrangler@4.140.0 pages deploy "$GITHUB_WORKSPACE/apps/studio/dist/pages" --project-name="$PAGES_PROJECT" --branch=main --commit-hash="$GITHUB_SHA"
         env:
           PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
