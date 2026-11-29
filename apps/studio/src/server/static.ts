@@ -13,6 +13,8 @@ const types: Record<string, string> = {
   ".woff2": "font/woff2",
   ".woff": "font/woff",
   ".json": "application/json",
+  ".bin": "application/octet-stream",
+  ".otf": "font/otf",
 };
 
 /** Reads a file of the built client app. "/" serves index.html; anything outside the directory is rejected. */

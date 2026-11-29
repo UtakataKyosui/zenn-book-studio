@@ -1,0 +1,103 @@
+# Cloudflare PagesのオンラインCMS
+
+オンライン版は、各ユーザーがGitHubにログインし、原稿リポジトリと保存先ブランチを指定して使います。
+原稿はGitHubに保存し、PDF組版とZenn記法のプレビューはブラウザ内で実行します。別のPDFサーバーやDocker環境は不要です。
+ローカルCLIは従来どおり利用できます。
+
+## 構成
+
+- Cloudflare Pages: Reactの編集画面、Typst Wasm、日本語フォントを配信します。
+- Pages Functions: GitHub OAuthと、原稿・画像の読み書きを担当します。保存時にコミットし、章と目次は一度に更新します。
+- ブラウザ: ZennのMarkdown変換でプレビューし、Typst Wasmで本をPDFへ組版します。組版はWeb Workerで実行し、終了・失敗・タイムアウト時に破棄します。
+
+PDF用の原稿と画像は同じGitコミットのスナップショットから取得します。
+ブラウザへGitHubのアクセストークンは返しません。ローカルファイルへのアクセスも必要ありません。
+
+## GitHub OAuth App
+
+[GitHubのOAuth Apps設定](https://github.com/settings/developers)でアプリを登録します。
+
+| 項目                       | 値                              |
+| -------------------------- | ------------------------------- |
+| Homepage URL               | 公開するPagesのHTTPSオリジン    |
+| Authorization callback URL | 同じオリジンの `/auth/callback` |
+
+Client IDとClient secretをPagesの環境変数へ設定します。秘密情報を `VITE_` 変数に入れないでください。
+ログインにはstateとPKCEを使います。スコープは `repo offline_access` です。
+`repo` は非公開リポジトリも含む広い権限なので、利用者が認可画面で確認します。組織のリポジトリでは管理者の承認が必要になる場合があります。
+
+セッションは最長8時間です。更新トークンは保持せず、期限が切れたら再ログインします。
+ログアウトはブラウザのセッションCookieを削除します。GitHub側の認可を取り消す場合は、GitHubのSettings → Applicationsからアプリの認可を取り消します。
+
+## Pagesの設定
+
+Production環境に次を設定します。
+
+| 変数                   | 種類   | 内容                                         |
+| ---------------------- | ------ | -------------------------------------------- |
+| `APP_ORIGIN`           | Text   | 公開先のHTTPSオリジン。末尾の `/` は付けない |
+| `GITHUB_CLIENT_ID`     | Text   | OAuth AppのClient ID                         |
+| `GITHUB_CLIENT_SECRET` | Secret | OAuth AppのClient secret                     |
+| `SESSION_SECRET`       | Secret | 32文字以上のランダムな暗号化鍵               |
+
+`RENDER_URL` や `RENDER_TOKEN` は不要です。
+`SESSION_SECRET` を変更すると既存セッションは無効になります。
+CookieはSecure・HttpOnly・SameSite=Laxで、GitHubトークンはAES-GCMで暗号化します。
+書き込みAPIは同一OriginのJSONリクエストだけを受け付けます。
+
+Productionと別ホストのプレビューデプロイは拒否します。プレビューも動かす場合は別のOAuth Appと環境変数を用意し、`APP_ORIGIN` をその固定ホストに合わせます。
+Pages Functionsの互換日付は `2026-11-29` を指定してください。WorkerはWeb標準APIを使用し、`nodejs_compat` は不要です。
+原稿・画像を配信するすべてのルートをWorkerが認証します。生成する `_routes.json` の `/*` を除外設定に変えないでください。
+
+## ビルドと配信
+
+Node.js 22.18以上とVite+を用意し、リポジトリルートから実行します。
+
+```sh
+vp install
+vp run @utakatakyosui/zenn-book-studio#build:pages
+```
+
+デプロイ対象は `apps/studio/dist/pages` です。`dist/client` や `dist/server` をアップロードしないでください。
+Git連携ではルートディレクトリをリポジトリルート、ビルド出力を `apps/studio/dist/pages` に設定します。
+ビルド環境でVite+を使えるようにしてから、上記コマンドを実行してください。
+[Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)またはGit連携を選んでデプロイします。
+Workerの形式は[Advanced mode](https://developers.cloudflare.com/pages/functions/advanced-mode/)です。
+
+### Wasmと日本語フォント
+
+Typstのブラウザ用パッケージは、Node版と同じ0.7.0に固定しています。
+日本語フォントはNoto Serif JPのRegularとBoldを同梱します。
+フォントはNoto CJKの固定コミットからビルド時に取得し、SHA-256を照合してからコピーします。
+ライセンスも配信ディレクトリへコピーします。フォントのバイナリやキャッシュはGitへ追加しません。
+
+Wasm本体は約27MiBで、Pagesの1ファイル25MiB上限を超えるため、ビルド時に2分割します。
+ブラウザが同一オリジンから両方を取得し、結合して初期化します。日本語フォントは2書体で約12MiBです。
+初回のPDF生成時にこれらを読み込み、バージョン付きURLでブラウザにキャッシュします。
+編集画面の初回表示ではWasm・日本語フォントを読み込みません。
+
+Typst・typst.tsはApache-2.0、NotoフォントはSIL Open Font License 1.1です。販売する本の組版にも利用できます。
+オンライン版は同梱フォントを使用します。`print.yaml` の `fontDir` を使う原稿は、その設定を削除して開いてください。
+
+## 動作確認
+
+1. 未ログインで `/api/library` と `/api/book-snapshot` が401を返すことを確認します。
+2. GitHubでログインし、テスト用の原稿リポジトリとブランチを開きます。READMEなどがコミット済みのブランチが必要です。
+3. 本と章を作り、GitHubで章と目次が同じコミットにあることを確認します。
+4. Markdownを保存し、別の画面で同じ原稿を書き換えた場合は古い内容で上書きできないことを確認します。
+5. Zenn記法プレビューと、日本語・画像・複数章を含むPDFの生成・ダウンロードを確認します。
+6. ログアウト後、原稿APIと原稿画像を閲覧できないことを確認します。
+
+保存すると指定ブランチへ直接コミットします。Zenn連携ブランチの場合、公開設定に応じてZennの公開にも反映されます。
+保護ブランチに直接コミットできない場合は編集用ブランチを指定し、GitHubでPull Requestを作成してください。
+ブラウザへ取得済みの原稿やダウンロード済みPDFは、ログアウト後も利用者の端末に残ります。
+
+## 制約
+
+- モダンブラウザのWebAssembly・Web Workerが必要です。組版速度と扱える本の大きさは利用端末に依存します。2分以内に終わらない場合はWorkerを終了してエラーを表示します。
+- Zennプレビューは静的HTMLです。CLIの画面やJavaScriptを使う埋め込みの完全再現には対応しません。プレビューはsandboxとCSPでスクリプトを禁止します。
+- 画像は既存リポジトリから読み込みます。アップロードUIはありません。PNG・JPEG・GIF・WebPに対応します。
+- PDFにはMarkdownの画像参照（参照形式を含む）を収集して組み込みます。外部画像は既存のPDF変換と同じく代替テキストになります。
+- 原稿は1ファイル4MiB以下、PDF用の原稿・画像は合計約4MiB以下です。GitHubのファイル一覧が途中で打ち切られる巨大リポジトリは拒否します。
+- GitHub APIとPages Functionsのリクエスト制限が適用されます。大きな本では[Functionsの料金・制限](https://developers.cloudflare.com/pages/functions/pricing/)を確認してください。
+- ブランチ名は英数字・`_`・`.`・`/`・`-` に対応します。空リポジトリの初期コミットは作成しません。

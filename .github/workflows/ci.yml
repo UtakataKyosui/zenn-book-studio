@@ -86,6 +86,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       # Type-aware checks resolve workspace packages through their built dist.
       - run: vp run -r build
+      - run: vp run @utakatakyosui/zenn-book-studio#build:pages
       - run: vp check
       - run: vp run -r test
   e2e:

@@ -24,7 +24,10 @@ import { VditorEditor } from "@/components/vditor-editor";
 import { api, bookOf, defaultPrintSettings, newFilePattern, templateFor } from "@/lib/api";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
 
-type Preview = { kind: "zenn"; url: string } | { kind: "pdf"; url: string; name: string } | null;
+type Preview =
+  | { kind: "zenn"; url: string; html?: string }
+  | { kind: "pdf"; url: string; name: string }
+  | null;
 interface PrintSettings {
   original: string | null;
   baseline: string;
@@ -163,7 +166,7 @@ export function Studio() {
     }
     await refresh();
     rerender();
-    setStatus("保存しました");
+    setStatus(library.data?.online ? "GitHubに保存しました" : "保存しました");
   }
 
   async function showPreview(pdf: boolean) {
@@ -179,17 +182,27 @@ export function Studio() {
     const s = session.current!;
     if (pdf) {
       setStatus("組版中…");
-      const blob = await api.bookPdf(bookOf(s.id));
+      const blob = await api.bookPdf(bookOf(s.id), !!library.data?.online);
       clearPreview();
       setPreview({ kind: "pdf", url: URL.createObjectURL(blob), name: bookOf(s.id) + ".pdf" });
       setStatus("技術書典向け 本文PDF");
     } else {
+      if (library.data!.online) {
+        setStatus("プレビュー生成中…");
+        const input = await api.preview(s.id);
+        const { browserPreview } = await import("@/lib/browser-preview");
+        const html = await browserPreview(input.id, input.source);
+        clearPreview();
+        setPreview({ kind: "zenn", url: "about:blank", html });
+        setStatus("Zenn記法プレビュー（オンライン版）");
+        return;
+      }
       const path = s.id.endsWith(".yaml")
         ? s.id.split("/").slice(0, 2).join("/")
         : s.id.slice(0, -3);
       clearPreview();
       setPreview({ kind: "zenn", url: library.data!.zenn + "/" + path });
-      setStatus("Zenn公式プレビュー");
+      setStatus(library.data!.online ? "Zenn記法プレビュー（オンライン版）" : "Zenn公式プレビュー");
     }
   }
 
@@ -347,7 +360,7 @@ export function Studio() {
             id="print"
             variant="outline"
             onClick={() => run(() => showPreview(true))}
-            disabled={busy || !book}
+            disabled={busy || !book || library.data?.pdf === false}
           >
             <Printer />
             技術書典向けPDF
@@ -367,7 +380,7 @@ export function Studio() {
         aria-live="polite"
         className="block min-h-6 border-b bg-background px-4 py-1 text-sm text-muted-foreground"
       >
-        {status}
+        {status || library.error?.message}
       </output>
 
       <div className="grid flex-1 gap-4 p-4 lg:grid-cols-[16rem_minmax(0,1.2fr)_minmax(0,1fr)]">
@@ -511,6 +524,8 @@ export function Studio() {
             id="preview"
             title="Zennまたは本のPDFプレビュー"
             src={preview?.url ?? "about:blank"}
+            srcDoc={preview?.kind === "zenn" ? preview.html : undefined}
+            sandbox={preview?.kind === "zenn" && preview.html ? "allow-same-origin" : undefined}
             className="h-[70vh] w-full rounded-lg border bg-background"
           />
           <p className="text-xs text-muted-foreground">

@@ -13,7 +13,10 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.mjs",
+    "./browser": "./dist/browser.mjs",
+    "./config": "./dist/config.mjs",
     "./github": "./dist/github.mjs",
+    "./render": "./dist/render.mjs",
     "./package.json": "./package.json"
   },
   "publishConfig": {

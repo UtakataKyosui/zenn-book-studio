@@ -34,6 +34,13 @@ vp run dev        # CMSの開発サーバー http://127.0.0.1:5173
 
 shadcn/uiの部品は `apps/studio` で `vp dlx shadcn@latest add <component>` を実行して `src/client/components/ui` に追加します。
 
+## Cloudflare Pagesで使う
+
+GitHubログイン、原稿リポジトリの選択、保存時のコミットに対応したオンライン版をビルドできます。
+Pages FunctionsがGitHub APIを呼び、Zenn記法のプレビューとPDF組版はブラウザ内で実行します。
+PDFにはTypstのWebAssembly版を使用します。別のPDFサーバーは不要です。
+設定・デプロイ方法は [Cloudflare Pagesの運用手順](docs/cloudflare-pages.md) を参照してください。
+
 ## CI
 
 CIはmainへのpushとPull Requestで実行します。変更されたファイルから必要なジョブを選びます。

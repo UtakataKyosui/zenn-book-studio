@@ -11,7 +11,9 @@
     "zenn-book-studio": "./dist/server/cli.mjs"
   },
   "files": [
-    "dist",
+    "dist/client",
+    "!dist/client/vendor/typst",
+    "dist/server",
     "README.md"
   ],
   "type": "module",
@@ -23,6 +25,8 @@
     "prepublishOnly": "vp run build"
   },
   "dependencies": {
+    "@myriaddreamin/typst-ts-web-compiler": "catalog:",
+    "@myriaddreamin/typst.ts": "catalog:",
     "@utakatakyosui/zenn-book-core": "workspace:*",
     "vditor": "4.0.1",
     "zenn-cli": "0.5.15"

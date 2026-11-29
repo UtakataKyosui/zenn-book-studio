@@ -1,0 +1,122 @@
+import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { browserBook } from "@utakatakyosui/zenn-book-core/browser";
+
+test("オンライン版の未ログイン画面にGitHubログインを表示する", async ({ page }) => {
+  await page.route("**/api/session", (route) =>
+    route.fulfill({ json: { online: true, login: null, repo: null, branch: null } }),
+  );
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "GitHubでログイン" })).toHaveAttribute(
+    "href",
+    "/auth/login",
+  );
+  await expect(page.locator("#save")).toHaveCount(0);
+});
+
+test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Zenn記法をプレビューする", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const files: Record<string, string> = {
+    "books/demo/config.yaml": "title: ブラウザで作る本\nchapters: [intro, next]\n",
+    "books/demo/print.yaml": "size: A5\nauthor: テスト著者\ncolophon: テスト発行元\n",
+    "books/demo/intro.md":
+      "---\ntitle: はじめに\n---\n\n# 執筆テスト\n\n日本語の本文です。\n\n:::message alert\nZennの注意書き\n:::\n\n![画像](/images/sample.png)\n",
+    "books/demo/next.md": "---\ntitle: 続きの章\n---\n\n二つ目の章です。\n",
+  };
+  const image = await readFile(
+    new URL("../node_modules/vditor/dist/images/emoji/b3log.png", import.meta.url),
+  );
+  const input = browserBook(files, "demo");
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      json: { online: true, login: "author", repo: "author/manuscripts", branch: "main" },
+    }),
+  );
+  await page.route("**/api/library", (route) =>
+    route.fulfill({ json: { files: Object.keys(files), online: true, zenn: "", pdf: true } }),
+  );
+  await page.route("**/api/source?*", (route) =>
+    route.fulfill({ body: files[new URL(route.request().url()).searchParams.get("id")!] }),
+  );
+  await page.route("**/api/book-snapshot?*", (route) =>
+    route.fulfill({
+      json: { source: input.source, images: { "/images/0.png": image.toString("base64") } },
+    }),
+  );
+  await page.route("**/api/preview?*", (route) =>
+    route.fulfill({ json: { id: "books/demo/intro.md", source: files["books/demo/intro.md"] } }),
+  );
+  await page.route("**/images/sample.png", (route) =>
+    route.fulfill({ body: image, contentType: "image/png" }),
+  );
+  const external: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().startsWith("http") && !request.url().startsWith("http://127.0.0.1:44310/"))
+      external.push(request.url());
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  await page.locator("#web").click();
+  await expect(page.locator("#status")).toHaveText("Zenn記法プレビュー（オンライン版）");
+  await expect(page.frameLocator("#preview").locator("body")).toContainText("Zennの注意書き");
+  await expect(page.frameLocator("#preview").locator("img")).toBeVisible();
+  await page.locator("#print").click();
+  await expect(page.locator("#status")).toHaveText("技術書典向け 本文PDF", { timeout: 60_000 });
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#download").click();
+  const download = await downloadPromise;
+  const path = testInfo.outputPath("online.pdf");
+  await download.saveAs(path);
+  const pdf = await readFile(path);
+  expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+  expect(pdf.length).toBeGreaterThan(10_000);
+  expect(errors).toEqual([]);
+  expect(external).toEqual([]);
+});
+
+test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存する", async ({ page }) => {
+  let selected = false;
+  let source = "---\ntitle: オンライン記事\n---\n\n本文\n";
+  let saved = "";
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      json: {
+        online: true,
+        login: "author",
+        repo: selected ? "author/manuscripts" : null,
+        branch: selected ? "main" : null,
+      },
+    }),
+  );
+  await page.route("**/api/repository", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ repo: "author/manuscripts", branch: "" });
+    selected = true;
+    await route.fulfill({ body: "opened" });
+  });
+  await page.route("**/api/library", (route) =>
+    route.fulfill({
+      json: { files: ["articles/demo.md"], zenn: "/preview", online: true, pdf: true },
+    }),
+  );
+  await page.route("**/api/source?*", async (route) => {
+    if (route.request().method() === "PUT") {
+      const data = route.request().postDataJSON();
+      expect(data.original).toBe(source);
+      saved = source = data.source;
+      await route.fulfill({ body: "saved" });
+    } else await route.fulfill({ body: source });
+  });
+  await page.goto("/");
+  await page.getByLabel("GitHubリポジトリ（owner/repo）").fill("author/manuscripts");
+  await page.getByRole("button", { name: "開く", exact: true }).click();
+  await expect(page.getByTestId("active-file")).toHaveText("articles/demo.md");
+  await page.locator("#source-mode").click();
+  await page.locator("#source").fill(source + "オンラインで追記\n");
+  await page.locator("#save").click();
+  await expect(page.locator("#status")).toHaveText("GitHubに保存しました");
+  expect(saved).toContain("オンラインで追記");
+});

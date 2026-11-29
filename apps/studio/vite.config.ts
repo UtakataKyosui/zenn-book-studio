@@ -18,6 +18,7 @@ export default defineConfig({
   resolve: { alias: { "@": dir("./src/client") } },
   plugins: lazyPlugins(() => [react(), tailwindcss(), studioDevServer(devManuscripts)]),
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
+  worker: { format: "es" },
   build: { outDir: "dist/client", emptyOutDir: true },
   pack: {
     entry: ["src/server/cli.ts"],
@@ -43,6 +44,11 @@ export default defineConfig({
       build: {
         command: "vp build && vp pack",
         dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
+      },
+      "build:pages": {
+        command: "node scripts/build-pages.ts",
+        dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
+        cache: false,
       },
       test: {
         command: "vp test",

@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openLibrary } from "@utakatakyosui/zenn-book-core";
+import { copyTypstAssets } from "../scripts/typst-assets.ts";
 
 const root = mkdtempSync(join(tmpdir(), "studio-e2e-"));
 process.on("exit", () => rmSync(root, { recursive: true, force: true }));
@@ -24,4 +25,5 @@ library.save(
 process.argv = [process.execPath, "dist/server/cli.mjs", root];
 process.env.PORT = "44310";
 process.env.ZENN_PORT = "44311";
+await copyTypstAssets(new URL("../dist/client", import.meta.url).pathname);
 await import(new URL("../dist/server/cli.mjs", import.meta.url).href);
