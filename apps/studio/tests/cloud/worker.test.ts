@@ -97,7 +97,7 @@ test("校正は Accept に application/json があれば指摘の配列を、な
       env,
     )
   ).split(";")[0];
-  const send = (accept?: string) =>
+  const send = (accept?: string, compareRewrite?: boolean) =>
     worker.fetch(
       new Request(origin + "/api/writing-assist", {
         method: "POST",
@@ -113,10 +113,12 @@ test("校正は Accept に application/json があれば指摘の配列を、な
           task: "review",
           body: "原稿",
           instruction: "",
+          compareRewrite,
         }),
       }),
       env,
     );
+  assert.equal((await send("application/json", true)).status, 400);
   const structured = await send("application/json");
   assert.match(structured.headers.get("Content-Type")!, /^application\/json/);
   assert.deepEqual(await structured.json(), { findings: [finding] });

@@ -169,11 +169,13 @@ interface WritingRun {
 
 /** Sets up the agent and the session, and maps failures to the errors shown to the user. */
 async function writing<T>(
-  { model, apiKey, task, body, effort, researchLinks: research }: WritingRequest,
+  { model, apiKey, task, body, effort, compareRewrite, researchLinks: research }: WritingRequest,
   disconnected: AbortSignal,
   run: (run: WritingRun) => Promise<T>,
 ) {
   if (!body.trim()) throw new WritingGenerationError("原稿の本文を入力してください", 400);
+  if (compareRewrite && task !== "rewrite")
+    throw new WritingGenerationError("独立レビューは本文の推敲で利用できます", 400);
   const timeout = AbortSignal.timeout(180_000);
   const signal = AbortSignal.any([timeout, disconnected]);
   try {
@@ -250,8 +252,6 @@ export async function generateWritingSuggestion(
   onStage?: (stage: WritingStage) => void,
 ) {
   const { task, instruction, compareRewrite } = input;
-  if (compareRewrite && task !== "rewrite")
-    throw new WritingGenerationError("独立レビューは本文の推敲で利用できます", 400);
   return writing(input, disconnected, async (run) => {
     if (task === "review") return reviewMarkdown(await review(run, instruction, onStage));
     if (task === "rewrite") {
