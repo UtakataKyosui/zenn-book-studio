@@ -59,6 +59,14 @@ export default defineConfig({
         dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
         cache: false,
       },
+      "generate:api": {
+        command: "orval",
+        cache: false,
+      },
+      "check:api": {
+        command: "orval && git diff --exit-code -- src/shared/api.zod.ts",
+        cache: false,
+      },
       "test:e2e": {
         command: "playwright test",
         dependsOn: ["build"],
