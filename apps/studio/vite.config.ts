@@ -1,12 +1,27 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { cpSync, existsSync } from "node:fs";
+import { cpSync, existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, lazyPlugins } from "vite-plus";
+import { nodePolyfills } from "vite-plugin-node-polyfills";
 import { studioDevServer } from "./src/server/dev-plugin.ts";
 import { pwa } from "./src/server/pwa.ts";
 
 const dir = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+// Both Markdown parsers select DOM-based entity decoders for "browser".
+// Workers have no document; use the packages' equivalent table-based decoders.
+function workerEntityDecoders() {
+  return {
+    name: "worker-entity-decoders",
+    load(id: string) {
+      if (id.endsWith("/parse-entities/decode-entity.browser.js"))
+        return readFileSync(id.replace("decode-entity.browser.js", "decode-entity.js"), "utf8");
+      if (id.endsWith("/decode-named-character-reference/index.dom.js"))
+        return readFileSync(id.replace("index.dom.js", "index.js"), "utf8");
+    },
+  };
+}
 
 // Dev edits go to an ignored copy so the fixtures stay clean.
 function devManuscripts() {
@@ -17,9 +32,27 @@ function devManuscripts() {
 
 export default defineConfig({
   resolve: { alias: { "@": dir("./src/client") } },
-  plugins: lazyPlugins(() => [react(), tailwindcss(), studioDevServer(devManuscripts), pwa()]),
+  plugins: lazyPlugins(() => [
+    react(),
+    tailwindcss(),
+    nodePolyfills({
+      include: ["path", "os", "process", "buffer", "assert", "util", "events"],
+      globals: { process: true, Buffer: true, global: true },
+    }),
+    studioDevServer(devManuscripts),
+    pwa(),
+  ]),
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
-  worker: { format: "es" },
+  worker: {
+    format: "es",
+    plugins: () => [
+      workerEntityDecoders(),
+      nodePolyfills({
+        include: ["path", "os", "process", "buffer", "assert", "util", "events"],
+        globals: { process: true, Buffer: true, global: true },
+      }),
+    ],
+  },
   build: { outDir: "dist/client", emptyOutDir: true },
   pack: {
     entry: ["src/server/cli.ts"],

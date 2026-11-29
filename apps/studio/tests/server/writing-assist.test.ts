@@ -85,6 +85,8 @@ test.each([
     expect(JSON.stringify(request)).not.toMatch(/effort|thinking/);
     // Models are told about Zenn-specific Markdown.
     expect(JSON.stringify(request)).toContain(":::message alert");
+    expect(JSON.stringify(request)).not.toContain("yomiyasu の校正方針");
+    expect(JSON.stringify(request)).not.toContain("tsuzuri の既存原稿レビュー方針");
   }
 });
 
@@ -750,6 +752,12 @@ test.each([
       expect(request.output_config).not.toHaveProperty("effort");
     }
     expect(JSON.stringify(request.system)).toContain("一字も変えずに写して");
+    expect(JSON.stringify(request.system)).toContain("yomiyasu の校正方針");
+    expect(JSON.stringify(request.system)).toContain("tsuzuri の既存原稿レビュー方針");
+    expect(JSON.stringify(request.system)).toContain("推測であることを明示");
+    expect(JSON.stringify(request.system)).toContain("意味の保持");
+    expect(JSON.stringify(request.system)).toContain("機械的な Lint を実行したと報告しない");
+    expect(JSON.stringify(request.system)).toContain("指定された JSON スキーマ");
   },
 );
 

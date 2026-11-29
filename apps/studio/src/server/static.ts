@@ -15,6 +15,7 @@ const types: Record<string, string> = {
   ".json": "application/json",
   ".webmanifest": "application/manifest+json",
   ".bin": "application/octet-stream",
+  ".dict": "application/octet-stream",
   ".otf": "font/otf",
 };
 

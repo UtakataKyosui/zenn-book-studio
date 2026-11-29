@@ -1,0 +1,6 @@
+{
+  "markdownItPlugins": [["markdown-it-footnote"]],
+  // workspaceの配下には依存パッケージの node_modules が入るため、
+  // glob 展開する lint:md:all が依存の README を拾わないよう除外する。
+  "ignores": ["**/node_modules/**"],
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -80,11 +80,13 @@ export function WritingAssist({
   online,
   onClose,
   onApply,
+  saveCheck,
 }: {
   body: string;
   online: boolean;
   onClose: () => void;
   onApply: (task: Exclude<Task, "review">, suggestion: string) => void;
+  saveCheck?: { content: ReactNode; ready: boolean; onSave: () => Promise<void> };
 }) {
   const [model, setModel] = useState<Model>("anthropic/claude-sonnet-5-5");
   const [apiKey, setApiKey] = useState("");
@@ -104,6 +106,8 @@ export function WritingAssist({
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const [updatingKey, setUpdatingKey] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const autoChecked = useRef(false);
   const request = useRef<AbortController>(null);
   const queryClient = useQueryClient();
   const keys = useQuery({
@@ -116,7 +120,7 @@ export function WritingAssist({
   const applyingStyleGuide = styleGuide.data?.available === true && !skipStyleGuide;
   const provider = writingProvider(model);
   const saved = online && keys.data?.[provider] === true;
-  const busy = pending || updatingKey;
+  const busy = pending || updatingKey || saving;
   const suggestion = comparison?.[variant].text ?? draftText;
   const activeStep = steps.findLastIndex((step) => step.stage === stage);
 
@@ -205,22 +209,50 @@ export function WritingAssist({
     }
   }
 
+  useEffect(() => {
+    if (
+      saveCheck &&
+      saved &&
+      !styleGuide.isPending &&
+      body.trim() &&
+      body.length <= 60_000 &&
+      !autoChecked.current
+    ) {
+      autoChecked.current = true;
+      void generate();
+    }
+  }, [saved, saveCheck, styleGuide.isPending]);
+
+  async function confirmSave() {
+    if (!saveCheck || !saveCheck.ready || busy) return;
+    setSaving(true);
+    setMessage("");
+    try {
+      await saveCheck.onSave();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !saving) onClose();
       }}
     >
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>AI 執筆補助</DialogTitle>
+          <DialogTitle>{saveCheck ? "保存前チェック" : "AI 執筆補助"}</DialogTitle>
           <DialogDescription>
             本文と追加の要望を選んだモデルの提供元へ送信します。API
             の利用料はサブスクとは別に計算されます。
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
+          {saveCheck?.content}
           <div className="flex flex-wrap gap-4">
             <div className="flex items-center gap-2">
               <Label htmlFor="writing-model">モデル</Label>
@@ -259,7 +291,7 @@ export function WritingAssist({
                 id="writing-task"
                 className="rounded-md border bg-background px-2 py-1"
                 value={task}
-                disabled={busy}
+                disabled={busy || !!saveCheck}
                 onChange={(event) => {
                   setTask(event.target.value as Task);
                   setDraftText("");
@@ -269,8 +301,8 @@ export function WritingAssist({
                   setMessage("");
                 }}
               >
-                <option value="review">校正・改善点</option>
-                <option value="rewrite">本文の推敲</option>
+                <option value="review">校正・改善点（yomiyasu・tsuzuri）</option>
+                <option value="rewrite">本文の推敲（yomiyasu・tsuzuri）</option>
                 <option value="continue">続きを書く</option>
               </select>
             </div>
@@ -391,7 +423,7 @@ export function WritingAssist({
             onClick={generate}
             disabled={busy || (!saved && !apiKey.trim()) || body.length > 60_000}
           >
-            {pending ? "生成中…" : "提案を生成"}
+            {pending ? "生成中…" : saveCheck ? "yomiyasu・tsuzuriでチェック" : "提案を生成"}
           </Button>
           {((pending && task === "rewrite") || stage) && (
             <div role="status" aria-label="推敲の進捗" className="rounded-md border p-3">
@@ -524,6 +556,31 @@ export function WritingAssist({
             >
               {task === "rewrite" ? "提案で本文を置き換える" : "本文の末尾に追加"}
             </Button>
+          )}
+          {saveCheck && (
+            <div className="grid gap-2 border-t pt-3">
+              <p className="text-sm text-muted-foreground">
+                指摘があっても、内容を確認して保存できます。修正案を反映した場合は、もう一度保存前チェックを行います。
+              </p>
+              {findings !== null ? (
+                <Button disabled={busy || !saveCheck.ready} onClick={confirmSave}>
+                  {saving ? "保存中…" : "確認して保存"}
+                </Button>
+              ) : (
+                <>
+                  <p className="text-sm">
+                    AIチェックは未完了です。キー未設定・実行失敗などで省略する場合は、下のボタンから保存できます。
+                  </p>
+                  <Button
+                    variant="outline"
+                    disabled={busy || !saveCheck.ready}
+                    onClick={confirmSave}
+                  >
+                    {saving ? "保存中…" : "AIチェックを省略して保存"}
+                  </Button>
+                </>
+              )}
+            </div>
           )}
         </div>
       </DialogContent>

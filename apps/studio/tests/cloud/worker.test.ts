@@ -1,3 +1,4 @@
+import { GetLibraryResponse } from "../../src/shared/api.zod.ts";
 import assert from "node:assert/strict";
 import { test, vi, afterEach } from "vite-plus/test";
 import worker from "../../src/cloud/worker.ts";
@@ -288,6 +289,24 @@ async function start() {
     },
   };
 }
+
+test("the online library detects lint dependencies from the connected repository", async () => {
+  const { call, current } = await start();
+  assert.deepEqual(GetLibraryResponse.parse(await (await call("/api/library")).json()).lint, {
+    markdownlint: false,
+    textlint: false,
+  });
+  current()["package.json"] = JSON.stringify({ devDependencies: { "markdownlint-cli2": "*" } });
+  assert.deepEqual(GetLibraryResponse.parse(await (await call("/api/library")).json()).lint, {
+    markdownlint: true,
+    textlint: false,
+  });
+  current()["package.json"] = "{";
+  assert.deepEqual(GetLibraryResponse.parse(await (await call("/api/library")).json()).lint, {
+    markdownlint: false,
+    textlint: false,
+  });
+});
 
 test("暗号化セッションは改ざん・用途変更・期限切れを拒否する", async () => {
   const session = { token: "private-token", login: "author", expires: Date.now() + 60_000 };

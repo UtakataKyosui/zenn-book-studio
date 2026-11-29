@@ -1,0 +1,83 @@
+version: 1
+rules:
+  - expected: JavaScript
+    patterns: ["/(?<![\\w-])javascript(?![\\w-])/i"]
+  - expected: TypeScript
+    patterns: ["/(?<![\\w-])typescript(?![\\w-])/i"]
+  - expected: GitHub
+    patterns: [Github, github]
+  - expected: Docker
+    patterns: [docker]
+  - expected: VSCode
+    patterns: ["/(?<![\\w-])vs ?code(?![\\w-])/i"]
+    specs:
+      - from: VS Code
+        to: VSCode
+      - from: vscode
+        to: VSCode
+      - from: vscode-extension
+        to: vscode-extension
+  - expected: specta
+    patterns: ["/(?<![\\w-])specta(?![\\w-])/i"]
+    specs:
+      - from: Specta v1
+        to: specta v1
+      - from: SPECTA
+        to: specta
+      - from: specta
+        to: specta
+      - from: Spectacular
+        to: Spectacular
+      - from: tauri-specta
+        to: tauri-specta
+  - expected: npm
+    patterns: [NPM, Npm]
+  - expected: AI
+    patterns: ["A.I."]
+  - expected: CLI
+    patterns: ["/(?<![\\w-])cli(?![\\w-])/i"]
+  - expected: API
+    patterns: [api]
+  - expected: URL
+    patterns: [url]
+  # 以下は writing-style-ja.md 禁則18（頻出語を開く）の一部。
+  # 「事」「様に」「為」は記事・工事・行為・敬称などこのリポジトリ自身の語彙と衝突するため対象外。
+  - expected: ください
+    patterns: [下さい]
+  - expected: いただく
+    patterns: [頂く]
+  - expected: いただき
+    patterns: [頂き]
+  - expected: いただいた
+    patterns: [頂いた]
+  - expected: いただいて
+    patterns: [頂いて]
+  - expected: いただければ
+    patterns: [頂ければ]
+  - expected: いただけます
+    patterns: [頂けます]
+  - expected: すでに
+    patterns: [既に]
+  - expected: さらに
+    patterns: [更に]
+  - expected: できる
+    patterns: [出来る]
+  - expected: できます
+    patterns: [出来ます]
+  - expected: できません
+    patterns: [出来ません]
+  - expected: できない
+    patterns: [出来ない]
+  - expected: できた
+    patterns: [出来た]
+  - expected: できなかった
+    patterns: [出来なかった]
+  # 以下の4語は漢字表記に統一する。
+  - expected: 例えば
+    patterns: [たとえば]
+  - expected: 様々
+    patterns: [さまざま, 様ざま]
+  - expected: 色々
+    patterns: [いろいろ, 色いろ]
+  - expected: 全て
+    patterns: [すべて]

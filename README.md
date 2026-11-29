@@ -32,6 +32,23 @@ vp run dev        # CMSの開発サーバー http://127.0.0.1:5173
 | `vp run @utakatakyosui/zenn-book-studio#test:e2e` | CMSをビルドしてPlaywrightで画面を検証。事前に `apps/studio` で `vp exec playwright install chromium` を実行                 |
 | `./scripts/verify-packages.sh`                    | ビルド後に3パッケージを `pnpm pack` し、空のnpmプロジェクトへインストールしてCLIの配信とPDF出力を確認                       |
 
+### Markdown と日本語の校正
+
+変更した Markdown を保存すると「保存前チェック」を開きます。導入済みの Lint を実行し、yomiyasu・tsuzuri の方針を組み込んだ AI 校正で確認します。指摘があっても「確認して保存」で保存できます。AI キー未設定時や実行失敗時は、明示的に省略して保存できます。保存済みキーのあるオンライン版では AI 校正が自動実行され、API 利用料が発生します。
+
+連携先の原稿ルートの `package.json` に Textlint または MarkdownLint が宣言されていると、編集画面の「原稿チェック」が有効になります。未保存の原稿を、導入されている Lint だけで検査できます。ローカル版・オンライン版ともにブラウザ内の Worker で処理し、検査ルールと日本語辞書はアプリに同梱します。指摘の行番号を押すと Markdown の該当箇所へ移動します。「yomiyasu・tsuzuri で AI 校正」からは Mastra 経由の校正を開けます。
+
+`.markdownlint.json`、`.markdownlint-cli2.jsonc`、`.textlintrc.json`、`prh.yml` を共通設定として同梱しています。Textlint は日本語の技術文書・スペース・表記辞書に加え、`preset-ai-words-ja` で AI 特有の表現を検出します。開発用には CLI でも実行できます。
+
+```sh
+pnpm lint:md "apps/studio/fixtures/manuscripts/**/*.md"
+pnpm lint:text "apps/studio/fixtures/manuscripts/**/*.md"
+pnpm lint:md:fix path/to/article.md
+pnpm lint:text:fix path/to/article.md
+```
+
+導入判定には、原稿ルートの `package.json` の `dependencies`・`devDependencies`・`optionalDependencies` を使います。Textlint は `textlint`、MarkdownLint は `markdownlint`・`markdownlint-cli`・`markdownlint-cli2` のいずれかが対象です。どちらもなければチェックは無効になります。依存を変更したら画面を再読み込みしてください。子パッケージの探索や、連携先の設定・プラグインの実行は行わず、検査ルールはアプリの共通設定を使います。
+
 ### 原稿API
 
 画面とサーバー（ローカルCLIの `src/server/handler.ts`、オンライン版の `src/cloud/worker.ts`）の間の `/api/*` は、`apps/studio/openapi.yaml` に定義しています。[Orval](https://orval.dev/) がこの定義から `apps/studio/src/shared/api.zod.ts` にZodスキーマを生成し、両サーバーはリクエストを、画面（`src/client/lib/api.ts`）はレスポンスをこのスキーマで検証します。

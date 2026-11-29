@@ -37,6 +37,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { VditorEditor } from "@/components/vditor-editor";
 import { WritingAssist } from "@/components/writing-assist";
+import { SaveCheck } from "@/components/save-check";
+import { ManuscriptCheck } from "@/components/manuscript-check";
 import { api, bookOf, defaultPrintSettings, templateFor } from "@/lib/api";
 import { savedLibraryChange } from "@/lib/library-refresh";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
@@ -87,11 +89,22 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   const [writing, setWriting] = useState<{ session: ManuscriptSession; source: string } | null>(
     null,
   );
+  const [checking, setChecking] = useState<{ session: ManuscriptSession; source: string } | null>(
+    null,
+  );
+
+  const [savePending, setSavePending] = useState<{
+    session: ManuscriptSession;
+    source: string;
+    afterSave?: () => Promise<void>;
+  } | null>(null);
 
   const doc = session.current;
   const active = doc?.id ?? "";
   const book = bookOf(active);
   const markdown = active.endsWith(".md");
+  const lint = library.data?.lint ?? { markdownlint: false, textlint: false };
+  const lintAvailable = lint.markdownlint || lint.textlint;
 
   const dirty = useCallback(() => {
     const s = session.current;
@@ -140,6 +153,8 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
 
   function open(next: ManuscriptSession | null, settings: PrintSettings) {
     setWriting(null);
+    setChecking(null);
+    setSavePending(null);
     setDashboard(!next);
     session.current = next;
     print.current = settings;
@@ -195,7 +210,44 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
     setStatus(library.data?.online ? "GitHubに保存しました" : "保存しました");
   }
 
+  function requestSave(afterSave?: () => Promise<void>) {
+    const current = session.current;
+    if (busyRef.current || !current) return;
+    const source = current.current();
+    if (current.markdown && (current.original === null || source !== current.original)) {
+      setSavePending({ session: current, source, afterSave });
+      return;
+    }
+    void run(async () => {
+      await save();
+      await afterSave?.();
+    });
+  }
+
+  async function saveChecked() {
+    if (!savePending || busyRef.current) return;
+    if (
+      session.current !== savePending.session ||
+      savePending.session.current() !== savePending.source
+    )
+      throw Error("原稿が変更されました。保存前チェックをやり直してください");
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await save();
+      setSavePending(null);
+      await savePending.afterSave?.();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error));
+      throw error;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
   async function showPreview(pdf: boolean) {
+    if (busyRef.current) return;
     if (
       dirty() &&
       !(await dialogs.confirm({
@@ -204,7 +256,10 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       }))
     )
       return;
-    await save();
+    requestSave(() => renderPreview(pdf));
+  }
+
+  async function renderPreview(pdf: boolean) {
     const s = session.current!;
     if (pdf) {
       setStatus("組版中…");
@@ -354,6 +409,30 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       setStatus(id + "（未保存）");
     });
 
+  function applyWriting(
+    snapshot: { session: ManuscriptSession; source: string },
+    task: "rewrite" | "continue",
+    suggestion: string,
+  ) {
+    const current = snapshot.session;
+    if (busyRef.current || session.current !== current || current.current() !== snapshot.source) {
+      throw Error("原稿が変更されました。ダイアログを開き直してください");
+    }
+    const { metadata, body } = splitManuscript(snapshot.source);
+    const proposed = suggestion.trim() + "\n";
+    const separator = /\r?\n\r?\n$/.test(body) ? "" : body.endsWith("\n") ? "\n" : "\n\n";
+    const nextBody = task === "rewrite" ? proposed : body + separator + proposed;
+    const next = metadata + nextBody;
+    if (splitManuscript(proposed).metadata || splitManuscript(next).metadata !== metadata) {
+      throw Error("提案の先頭にある YAML ヘッダーを取り除いてください");
+    }
+    const previousMode = current.mode;
+    show("source");
+    current.setSource(next);
+    show(previousMode);
+    setStatus("提案を本文に反映しました（未保存）");
+  }
+
   const insertImage = () =>
     run(async () => {
       const values = await dialogs.ask({
@@ -446,14 +525,14 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
             </Button>
           )}
           <div className={dashboard ? "hidden" : "flex flex-wrap gap-2"}>
-            <Button id="save" onClick={() => run(save)} disabled={busy || !active}>
+            <Button id="save" onClick={() => requestSave()} disabled={busy || !active}>
               <Save />
               保存
             </Button>
             <Button
               id="web"
               variant="outline"
-              onClick={() => run(() => showPreview(false))}
+              onClick={() => showPreview(false)}
               disabled={busy || !active}
             >
               <Eye />
@@ -463,7 +542,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               <Button
                 id="print"
                 variant="outline"
-                onClick={() => run(() => showPreview(true))}
+                onClick={() => showPreview(true)}
                 disabled={busy || !book || library.data?.pdf === false}
               >
                 <Printer />
@@ -639,7 +718,77 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 <Sparkles />
                 AI 執筆補助
               </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || !markdown || !lintAvailable}
+                title={
+                  lintAvailable
+                    ? undefined
+                    : "原稿ルートの package.json に Textlint または MarkdownLint の依存を追加すると利用できます"
+                }
+                onClick={() => {
+                  const current = session.current;
+                  if (current?.markdown && lintAvailable)
+                    setChecking({ session: current, source: current.current() });
+                }}
+              >
+                原稿チェック
+              </Button>
             </div>
+
+            {checking && (
+              <ManuscriptCheck
+                source={checking.source}
+                enabled={lint}
+                onClose={() => setChecking(null)}
+                onAI={() => {
+                  setWriting(checking);
+                  setChecking(null);
+                }}
+                onLocate={(issue) => {
+                  if (
+                    session.current !== checking.session ||
+                    checking.session.current() !== checking.source
+                  ) {
+                    setChecking(null);
+                    setStatus("原稿が変更されました。もう一度チェックしてください");
+                    return;
+                  }
+                  show("source");
+                  const normalized = checking.source.replace(/\r\n?/g, "\n");
+                  const lines = normalized.split("\n");
+                  const offset =
+                    lines
+                      .slice(0, issue.line - 1)
+                      .reduce((total, line) => total + line.length + 1, 0) +
+                    issue.column -
+                    1;
+                  setChecking(null);
+                  requestAnimationFrame(() => {
+                    sourceArea.current?.focus();
+                    sourceArea.current?.setSelectionRange(
+                      offset,
+                      Math.min(normalized.length, offset + 1),
+                    );
+                  });
+                }}
+              />
+            )}
+
+            {savePending && (
+              <SaveCheck
+                source={savePending.source}
+                enabled={lint}
+                online={library.data?.online === true}
+                onClose={() => setSavePending(null)}
+                onSave={saveChecked}
+                onApply={(task, suggestion) => {
+                  applyWriting(savePending, task, suggestion);
+                  setSavePending(null);
+                }}
+              />
+            )}
 
             {writing && (
               <WritingAssist
@@ -647,35 +796,8 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 body={splitManuscript(writing.source).body}
                 onClose={() => setWriting(null)}
                 onApply={(task, suggestion) => {
-                  const current = writing.session;
-                  if (
-                    busyRef.current ||
-                    session.current !== current ||
-                    current.current() !== writing.source
-                  ) {
-                    throw Error("原稿が変更されました。ダイアログを開き直してください");
-                  }
-                  const { metadata, body } = splitManuscript(writing.source);
-                  const proposed = suggestion.trim() + "\n";
-                  const separator = /\r?\n\r?\n$/.test(body)
-                    ? ""
-                    : body.endsWith("\n")
-                      ? "\n"
-                      : "\n\n";
-                  const nextBody = task === "rewrite" ? proposed : body + separator + proposed;
-                  const next = metadata + nextBody;
-                  if (
-                    splitManuscript(proposed).metadata ||
-                    splitManuscript(next).metadata !== metadata
-                  ) {
-                    throw Error("提案の先頭にある YAML ヘッダーを取り除いてください");
-                  }
-                  const previousMode = current.mode;
-                  show("source");
-                  current.setSource(next);
-                  show(previousMode);
+                  applyWriting(writing, task, suggestion);
                   setWriting(null);
-                  setStatus("提案を本文に反映しました（未保存）");
                 }}
               />
             )}

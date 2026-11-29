@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, mkdirSync, copyFileSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, copyFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,10 @@ import { copyTypstAssets } from "../scripts/typst-assets.ts";
 const root = mkdtempSync(join(tmpdir(), "studio-e2e-"));
 process.on("exit", () => rmSync(root, { recursive: true, force: true }));
 const library = openLibrary(root);
+writeFileSync(
+  join(root, "package.json"),
+  JSON.stringify({ devDependencies: { textlint: "*", "markdownlint-cli2": "*" } }),
+);
 mkdirSync(join(root, "images"));
 const require = createRequire(import.meta.url);
 copyFileSync(

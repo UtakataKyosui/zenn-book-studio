@@ -31,11 +31,13 @@ test("ビルド済み画面のファイルだけを配信する", () => {
   mkdirSync(join(root, "client", "assets"), { recursive: true });
   writeFileSync(join(root, "client", "index.html"), "<!doctype html>");
   writeFileSync(join(root, "client", "assets", "app.js"), "");
+  writeFileSync(join(root, "client", "assets", "kuromojin.dict"), "dictionary");
   writeFileSync(join(root, "client", "manifest.webmanifest"), "{}");
   writeFileSync(join(root, "secret.js"), "");
   const client = join(root, "client");
   assert.equal(readClientFile("/", client)?.type, "text/html; charset=utf-8");
   assert.equal(readClientFile("/assets/app.js", client)?.type, "text/javascript");
+  assert.equal(readClientFile("/assets/kuromojin.dict", client)?.type, "application/octet-stream");
   assert.equal(readClientFile("/manifest.webmanifest", client)?.type, "application/manifest+json");
   assert.equal(readClientFile("/../secret.js", client), null);
   assert.equal(readClientFile("/assets", client), null);

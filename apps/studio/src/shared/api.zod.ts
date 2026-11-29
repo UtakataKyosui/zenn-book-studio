@@ -229,6 +229,13 @@ export const SelectRepositoryResponse = zod.string();
  * @summary Manuscript files in the open repository.
  */
 export const GetLibraryResponse = zod.object({
+  lint: zod
+    .object({
+      markdownlint: zod.boolean(),
+      textlint: zod.boolean(),
+    })
+    .optional()
+    .describe("Tools declared in the manuscript root package.json dependencies."),
   files: zod.array(zod.string()),
   articleTitles: zod
     .record(zod.string(), zod.string())
