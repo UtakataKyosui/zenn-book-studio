@@ -10,7 +10,7 @@ export function splitManuscript(source: string): { metadata: string; body: strin
 }
 
 function fence(line: string) {
-  return /^[ \t]{0,3}(`{3,}|~{3,})(.*)$/.exec(line.replace(/\r?\n$/, ""));
+  return /^[ \t]{0,3}(`{3,}|~{3,})(.*)$/.exec(line.replace(/\r?\n$|\r$/, ""));
 }
 
 // Keep non-standard Zenn blocks out of the WYSIWYG conversion pipeline.
@@ -39,7 +39,7 @@ export function protectMarkdown(
       i = Math.min(i, lines.length - 1);
       special = /:/.test(opening[2]); // Zenn's code filename notation.
     } else if (/^\s*:::/.test(lines[i])) {
-      let depth = 1;
+      const containers = [/^\s*(:{3,})/.exec(lines[i])![1].length];
       let code: RegExpExecArray | null | undefined;
       for (i++; i < lines.length; i++) {
         const f = fence(lines[i]);
@@ -49,9 +49,12 @@ export function protectMarkdown(
             code = null;
         }
         if (code || f) continue;
-        if (/^\s*:::\s*$/.test(lines[i])) depth--;
-        else if (/^\s*:::\S/.test(lines[i]) || /^\s*:::\s+\S/.test(lines[i])) depth++;
-        if (!depth) break;
+        const container = /^\s*(:{3,})(.*)$/.exec(lines[i].replace(/\r?\n$|\r$/, ""));
+        if (container) {
+          if (container[2].trim()) containers.push(container[1].length);
+          else if (container[1].length === containers.at(-1)) containers.pop();
+        }
+        if (!containers.length) break;
       }
       i = Math.min(i, lines.length - 1);
       special = true;
@@ -103,8 +106,10 @@ export function printMarkdown(source: string): string {
       return line;
     }
     if (code) return line;
-    if (/^\s*:::\s*$/.test(line)) return "";
-    const container = /^\s*:::\s*(message(?:\s+alert)?|details)(?:\s+(.*))?$/.exec(line);
+    if (/^\s*:{3,}\s*$/.test(line)) return "";
+    const container = /^\s*:{3,}\s*(message(?:\s+alert)?|details)(?:\s+(.*))?$/.exec(
+      line.replace(/\r$/, ""),
+    );
     if (container) return container[2] ? "**" + container[2] + "**" : "";
     return line.replace(/@\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, "$1: $2");
   });

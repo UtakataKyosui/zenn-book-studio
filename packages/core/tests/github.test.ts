@@ -74,3 +74,27 @@ test("既存のGitHub作業コピーはoriginを検証して再利用する", ()
   mkdirSync(join(dir, "nested"));
   assert.throws(() => openGithubLibrary("owner/repo", join(dir, "nested")), /ルート/);
 });
+
+test("originのSSH URLとユーザー名付きHTTPSを照合し、ホスト別名は説明する", () => {
+  const dir = mkdtempSync(join(tmpdir(), "studio-origin-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  execFileSync("git", ["init", dir]);
+  execFileSync("git", [
+    "-C",
+    dir,
+    "remote",
+    "add",
+    "origin",
+    "ssh://git@github.com/owner/repo.git",
+  ]);
+  for (const url of [
+    "ssh://git@github.com/owner/repo.git",
+    "https://user@github.com/owner/repo.git",
+  ]) {
+    execFileSync("git", ["-C", dir, "remote", "set-url", "origin", url]);
+    assert.equal(openGithubLibrary("owner/repo", dir).root, realpathSync(dir));
+    assert.throws(() => openGithubLibrary("other/repo", dir), /異なります/);
+  }
+  execFileSync("git", ["-C", dir, "remote", "set-url", "origin", "git@github-work:owner/repo.git"]);
+  assert.throws(() => openGithubLibrary("owner/repo", dir), /SSHホスト別名/);
+});

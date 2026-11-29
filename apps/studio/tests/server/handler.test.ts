@@ -108,3 +108,15 @@ test("別オリジン・JSON以外・別ホストからの要求を拒否し、A
   });
   assert.equal(response, 403);
 });
+
+test("存在しない原稿画像は絶対パスを含まない404を返す", async () => {
+  const { call, library } = await start();
+  for (const path of ["/images/missing.png", "/manuscripts/books/demo/missing.png"]) {
+    const response = await call(path);
+    assert.equal(response.status, 404);
+    const body = await response.text();
+    assert.equal(body, "ファイルが見つかりません");
+    assert.ok(!body.includes(library.root));
+  }
+  assert.equal((await call("/manuscripts/secret.txt")).status, 400);
+});

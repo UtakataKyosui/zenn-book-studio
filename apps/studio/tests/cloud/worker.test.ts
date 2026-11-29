@@ -128,7 +128,11 @@ test("暗号化セッションは改ざん・用途変更・期限切れを拒�
     session.token,
   );
   assert.equal(
-    await unseal(sealed.slice(0, 5) + "z" + sealed.slice(6), env.SESSION_SECRET, sessionCookie),
+    await unseal(
+      sealed.slice(0, 5) + (sealed[5] === "z" ? "y" : "z") + sealed.slice(6),
+      env.SESSION_SECRET,
+      sessionCookie,
+    ),
     null,
   );
   assert.equal(await unseal(sealed, env.SESSION_SECRET, "other"), null);

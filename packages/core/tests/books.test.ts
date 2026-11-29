@@ -151,3 +151,20 @@ test("同じ脚注を複数回参照する本もTypstで組版できる", async 
   const pdf = Buffer.from(await renderBookPdf(library, "demo"));
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
 });
+
+test("既存の本と目次にない章を上書きせず、日本語のエラーを返す", () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-existing-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const library = openLibrary(root);
+  library.createBook("b", "B");
+  const config = library.read("books/b/config.yaml");
+  writeFileSync(join(root, "books/b/x.md"), "既存原稿");
+  for (const create of [
+    () => library.createBook("b", "変更"),
+    () => library.createChapter("b", "x", "変更"),
+  ]) {
+    assert.throws(create, { message: "同じ名前のファイルが既にあります" });
+  }
+  assert.equal(library.read("books/b/x.md"), "既存原稿");
+  assert.equal(library.read("books/b/config.yaml"), config);
+});
