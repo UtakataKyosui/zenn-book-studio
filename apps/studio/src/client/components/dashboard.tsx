@@ -161,7 +161,7 @@ export function Dashboard({
           setTopic("");
         }}
       >
-        <div className="my-8 flex flex-wrap items-center justify-between gap-4">
+        <div className="my-8 flex flex-wrap items-center gap-4">
           <TabsList aria-label="原稿の種類">
             <TabsTrigger value="本">
               <BookOpen />本 ({books.length})
