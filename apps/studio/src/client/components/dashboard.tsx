@@ -296,13 +296,14 @@ export function Dashboard({
               {visible.map((entry) => {
                 const Icon = entry.kind === "本" ? BookOpen : FileText;
                 return (
-                  <button
+                  <Button
                     key={entry.id}
+                    variant="outline"
                     data-dashboard-id={entry.id}
                     type="button"
                     disabled={disabled}
                     onClick={() => onSelect(entry.id)}
-                    className="group flex min-w-0 flex-col items-start rounded-xl border bg-background p-6 text-left transition-colors hover:border-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
+                    className="h-auto min-w-0 flex-col items-start justify-start gap-0 rounded-xl p-6 text-left whitespace-normal hover:border-primary hover:bg-accent"
                   >
                     <div className="mb-6 flex w-full items-center gap-2 text-sm text-muted-foreground">
                       <Icon className="size-5 text-primary" />
@@ -325,7 +326,7 @@ export function Dashboard({
                       {entry.label}
                     </p>
                     <p className="mt-6 text-xs text-muted-foreground">{entry.detail} · 編集する</p>
-                  </button>
+                  </Button>
                 );
               })}
             </div>

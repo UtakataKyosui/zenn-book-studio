@@ -64,13 +64,14 @@ export function RepositoryPicker({
       )}
       <div className="repository-list" role="group" aria-label="GitHubリポジトリ">
         {filtered.map((repo) => (
-          <button
+          <Button
             type="button"
+            variant="outline"
             key={repo.fullName}
             aria-pressed={value === repo.fullName}
             disabled={disabled}
             onClick={() => onChange(repo.fullName)}
-            className="repository-choice"
+            className="h-auto items-start justify-start gap-3 p-4 text-left whitespace-normal aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:shadow-[inset_3px_0_var(--primary)]"
           >
             <BookOpen className="size-5 shrink-0" />
             <span className="min-w-0">
@@ -82,7 +83,7 @@ export function RepositoryPicker({
             {repo.private && (
               <LockKeyhole className="ml-auto size-4 shrink-0" aria-label="非公開" />
             )}
-          </button>
+          </Button>
         ))}
       </div>
       {!query.isPending && !query.error && filtered.length === 0 && (

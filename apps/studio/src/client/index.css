@@ -386,27 +386,6 @@ textarea {
   max-height: 20rem;
   overflow: auto;
 }
-.repository-choice {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  text-align: left;
-  padding: 1rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--card);
-}
-.repository-choice:hover {
-  background: var(--muted);
-}
-.repository-choice[aria-pressed="true"] {
-  border-color: var(--primary);
-  background: var(--accent);
-  box-shadow: inset 3px 0 var(--primary);
-}
-.repository-choice:disabled {
-  opacity: 0.6;
-}
 
 /* Keep both editing modes inside one writing surface. */
 .pane-heading {
