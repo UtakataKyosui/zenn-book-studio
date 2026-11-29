@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -11,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { api, type WritingComparison } from "@/lib/api";
+import { api, type WritingComparison, type WritingFinding } from "@/lib/api";
 import type { z } from "zod";
 import type { GenerateWritingSuggestionBody } from "../../shared/api.zod";
 import { writingProvider } from "../../shared/writing-assist";
@@ -49,12 +50,30 @@ const efforts: Record<Effort | "", string> = {
   high: "深い（時間がかかる）",
 };
 
-const researchStep = { stage: "research", label: "リンク先を取得" } as const;
-const reviewSteps = [
+type Step = { stage: WritingStage; label: string };
+const researchStep: Step = { stage: "research", label: "リンク先を取得" };
+const validateStep: Step = { stage: "validate", label: "YAML・Zenn 記法を確認" };
+const rewriteSteps: Step[] = [{ stage: "draft", label: "推敲案を生成" }, validateStep];
+const reviewSteps: Step[] = [
   { stage: "draft", label: "通常案を生成" },
   { stage: "review", label: "原文と照合して独立レビュー" },
-  { stage: "validate", label: "YAML・Zenn 記法を確認" },
-] as const;
+  validateStep,
+];
+const repairStep: Step = { stage: "repair", label: "Zenn 記法の修正を依頼中" };
+
+const severities = {
+  high: { label: "重要度: 高", variant: "destructive" },
+  medium: { label: "重要度: 中", variant: "secondary" },
+  low: { label: "重要度: 低", variant: "outline" },
+} as const;
+
+/** The body with the finding's suggestion in place of its quote, when the quote occurs exactly once. */
+function appliedFinding(body: string, { quote, suggestion, needsVerification }: WritingFinding) {
+  if (needsVerification || !suggestion.trim() || suggestion === quote) return null;
+  const at = body.indexOf(quote);
+  if (at < 0 || body.indexOf(quote, at + 1) >= 0) return null;
+  return body.slice(0, at) + suggestion + body.slice(at + quote.length);
+}
 
 export function WritingAssist({
   body,
@@ -75,10 +94,12 @@ export function WritingAssist({
   const [compare, setCompare] = useState(false);
   const [effort, setEffort] = useState<Effort | "">("");
   const [research, setResearch] = useState(false);
-  const [steps, setSteps] =
-    useState<readonly { stage: WritingStage; label: string }[]>(reviewSteps);
+  const [skipStyleGuide, setSkipStyleGuide] = useState(false);
+  const [steps, setSteps] = useState<Step[]>(reviewSteps);
   const [comparison, setComparison] = useState<WritingComparison | null>(null);
+  const [findings, setFindings] = useState<WritingFinding[] | null>(null);
   const [stage, setStage] = useState<WritingStage | null>(null);
+  const [finished, setFinished] = useState(false);
   const [variant, setVariant] = useState<keyof WritingComparison>("draft");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
@@ -91,11 +112,13 @@ export function WritingAssist({
     enabled: online,
     retry: false,
   });
+  const styleGuide = useQuery({ queryKey: ["style-guide"], queryFn: api.styleGuide, retry: false });
+  const applyingStyleGuide = styleGuide.data?.available === true && !skipStyleGuide;
   const provider = writingProvider(model);
   const saved = online && keys.data?.[provider] === true;
   const busy = pending || updatingKey;
   const suggestion = comparison?.[variant].text ?? draftText;
-  const activeStep = steps.findIndex((step) => step.stage === stage);
+  const activeStep = steps.findLastIndex((step) => step.stage === stage);
 
   async function updateKey(value: string | null) {
     setUpdatingKey(true);
@@ -121,7 +144,9 @@ export function WritingAssist({
     setPending(true);
     setDraftText("");
     setComparison(null);
+    setFindings(null);
     setStage(null);
+    setFinished(false);
     setMessage("");
     try {
       const input = {
@@ -132,16 +157,41 @@ export function WritingAssist({
         instruction,
         ...(effort && { effort }),
         ...(research && { researchLinks: true }),
+        ...(applyingStyleGuide && { styleGuide: true }),
       };
-      if (task === "rewrite" && compare) {
-        setSteps(research ? [researchStep, ...reviewSteps] : reviewSteps);
-        const result = await api.compareWritingSuggestion(input, controller.signal, (next) => {
-          if (!controller.signal.aborted) setStage(next);
-        });
-        if (!controller.signal.aborted) {
-          setComparison(result);
-          setVariant("draft");
+      if (task === "rewrite") {
+        const planned = compare ? reviewSteps : rewriteSteps;
+        setSteps(research ? [researchStep, ...planned] : planned);
+        let current: WritingStage | null = null;
+        const onStage = (next: WritingStage) => {
+          if (controller.signal.aborted) return;
+          // A repair is only listed once it happens, right after the step that failed.
+          if (next === "repair") {
+            const after = current;
+            setSteps((listed) => {
+              const failed = listed.findLastIndex((step) => step.stage === after);
+              return listed[failed + 1] === repairStep
+                ? listed
+                : listed.toSpliced(failed + 1, 0, repairStep);
+            });
+          }
+          current = next;
+          setStage(next);
+        };
+        if (compare) {
+          const result = await api.compareWritingSuggestion(input, controller.signal, onStage);
+          if (!controller.signal.aborted) {
+            setComparison(result);
+            setVariant("draft");
+          }
+        } else {
+          const result = await api.rewriteWritingSuggestion(input, controller.signal, onStage);
+          if (!controller.signal.aborted) setDraftText(result);
         }
+        if (!controller.signal.aborted) setFinished(true);
+      } else if (task === "review") {
+        const result = await api.reviewWriting(input, controller.signal);
+        if (!controller.signal.aborted) setFindings(result);
       } else {
         const result = await api.writingSuggestion(input, controller.signal);
         if (!controller.signal.aborted) setDraftText(result);
@@ -185,6 +235,7 @@ export function WritingAssist({
                   setModel(nextModel);
                   setDraftText("");
                   setComparison(null);
+                  setFindings(null);
                   setStage(null);
                   setMessage("");
                 }}
@@ -213,6 +264,7 @@ export function WritingAssist({
                   setTask(event.target.value as Task);
                   setDraftText("");
                   setComparison(null);
+                  setFindings(null);
                   setStage(null);
                   setMessage("");
                 }}
@@ -301,6 +353,29 @@ export function WritingAssist({
               公開ページの本文の抜粋もモデルの提供元へ送信します。
             </p>
           )}
+          {styleGuide.data?.available && (
+            <>
+              <Label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={skipStyleGuide}
+                  disabled={busy}
+                  onChange={(event) => setSkipStyleGuide(event.target.checked)}
+                />
+                スタイルガイド（.zenn-studio/style.md）を使わない
+              </Label>
+              {applyingStyleGuide && (
+                <p className="text-sm text-muted-foreground">
+                  スタイルガイドを適用中です。内容もモデルの提供元へ送信します。
+                  {styleGuide.data.truncated &&
+                    `${styleGuide.data.length.toLocaleString()}文字のうち、先頭の4,000文字だけを使います。`}
+                </p>
+              )}
+            </>
+          )}
+          {styleGuide.error && (
+            <p className="text-sm text-muted-foreground">{styleGuide.error.message}</p>
+          )}
           {task === "rewrite" && (
             <Label className="flex items-center gap-2">
               <input
@@ -318,12 +393,12 @@ export function WritingAssist({
           >
             {pending ? "生成中…" : "提案を生成"}
           </Button>
-          {((pending && task === "rewrite" && compare) || stage || comparison) && (
-            <div role="status" aria-label="独立レビューの進捗" className="rounded-md border p-3">
+          {((pending && task === "rewrite") || stage) && (
+            <div role="status" aria-label="推敲の進捗" className="rounded-md border p-3">
               <ol className="grid gap-2 text-sm">
                 {steps.map(({ stage: step, label }, index) => {
                   const status =
-                    comparison || index < activeStep
+                    finished || index < activeStep
                       ? "完了"
                       : index === activeStep
                         ? pending
@@ -332,7 +407,7 @@ export function WritingAssist({
                         : "待機中";
                   return (
                     <li
-                      key={step}
+                      key={step + index}
                       aria-current={status === "実行中" ? "step" : undefined}
                       className={
                         status === "実行中"
@@ -378,6 +453,48 @@ export function WritingAssist({
               </p>
             </div>
           )}
+          {findings &&
+            (findings.length ? (
+              <ol aria-label="校正の指摘" className="grid gap-2">
+                {findings.map((finding, index) => {
+                  const applied = appliedFinding(body, finding);
+                  const severity = severities[finding.severity];
+                  return (
+                    <li key={index} className="grid gap-2 rounded-md border p-3 text-sm">
+                      <div className="flex flex-wrap gap-2">
+                        <Badge variant={severity.variant}>{severity.label}</Badge>
+                        {finding.needsVerification && <Badge variant="outline">要確認</Badge>}
+                      </div>
+                      <blockquote className="border-l-2 pl-2 whitespace-pre-wrap text-muted-foreground">
+                        {finding.quote}
+                      </blockquote>
+                      <p>{finding.reason}</p>
+                      <p className="whitespace-pre-wrap">修正案: {finding.suggestion}</p>
+                      {applied !== null && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="justify-self-start"
+                          onClick={() => {
+                            try {
+                              onApply("rewrite", applied);
+                            } catch (error) {
+                              setMessage(error instanceof Error ? error.message : String(error));
+                            }
+                          }}
+                        >
+                          この修正案を本文に反映
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <p role="status" className="text-sm">
+                指摘なし
+              </p>
+            ))}
           {(comparison || suggestion) && (
             <>
               <Label htmlFor="writing-suggestion">提案</Label>

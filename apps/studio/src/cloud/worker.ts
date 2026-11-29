@@ -14,12 +14,21 @@ import { articleTitles } from "../shared/article-titles.ts";
 import { bookTitles } from "../shared/book-titles.ts";
 import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
+import {
+  maxStyleGuideBytes,
+  styleGuide,
+  styleGuideLink,
+  styleGuidePath,
+  styleGuideStatus,
+  styleGuideTooLarge,
+} from "../shared/style-guide.ts";
 import { decode } from "../shared/validate.ts";
 import { writingProvider } from "../shared/writing-assist.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
-import { streamWritingComparison } from "../server/writing-progress.ts";
+import { streamWritingSuggestion } from "../server/writing-progress.ts";
 import { readWritingKey, writeWritingKey } from "./writing-keys.ts";
 import {
+  generateWritingReview,
   generateWritingSuggestion,
   invalidWritingRequest,
   WritingGenerationError,
@@ -140,6 +149,21 @@ async function previewSource(request: Request, library: GithubLibrary, snapshot:
   }
   return json({ id, source: await library.read(snapshot, id) });
 }
+/** Reads the style guide from the snapshot's tree, so a missing file is not confused with a missing branch. */
+async function readStyleGuide(library: GithubLibrary, snapshot: Snapshot) {
+  const entry = snapshot.entries.find((e) => e.path === styleGuidePath);
+  if (!entry || entry.type !== "blob") return null;
+  if (entry.mode === "120000") throw new HttpError(400, styleGuideLink);
+  if (entry.mode !== "100644") return null;
+  if ((entry.size ?? 0) > maxStyleGuideBytes) throw new HttpError(413, styleGuideTooLarge);
+  const bytes = await library.blob(snapshot, styleGuidePath);
+  try {
+    return styleGuide(bytes);
+  } catch (error) {
+    throw new HttpError(400, error instanceof Error ? error.message : String(error));
+  }
+}
+
 async function handle(request: Request, env: CloudEnv): Promise<Response> {
   const url = new URL(request.url);
   if (
@@ -267,10 +291,19 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     const apiKey =
       input.apiKey ?? (await readWritingKey(request, env, session, writingProvider(input.model)));
     if (!apiKey) throw new HttpError(400, "選んだ提供元の API キーを入力してください");
-    if (input.compareRewrite && request.headers.get("Accept") === writingProgressType) {
-      return streamWritingComparison({ ...input, apiKey }, request.signal);
+    let styleRules: string | undefined;
+    if (input.styleGuide) {
+      const library = new GithubLibrary(session.token, session.repo, session.branch);
+      styleRules = (await readStyleGuide(library, await library.snapshot()))?.text;
     }
-    const suggestion = await generateWritingSuggestion({ ...input, apiKey }, request.signal);
+    const writing = { ...input, apiKey, styleRules };
+    if (input.task === "rewrite" && request.headers.get("Accept") === writingProgressType) {
+      return streamWritingSuggestion(writing, request.signal);
+    }
+    if (input.task === "review" && request.headers.get("Accept")?.includes("application/json")) {
+      return json(await generateWritingReview({ ...writing, task: "review" }, request.signal));
+    }
+    const suggestion = await generateWritingSuggestion(writing, request.signal);
     return typeof suggestion === "string" ? text(suggestion) : json(suggestion);
   }
   return repositoryRoute(request, env, session);
@@ -296,6 +329,8 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
     }
     if (url.pathname === "/api/source")
       return text(await library.read(snapshot, url.searchParams.get("id") ?? ""));
+    if (url.pathname === "/api/style-guide")
+      return json(styleGuideStatus(await readStyleGuide(library, snapshot)));
     if (url.pathname === "/api/book-snapshot") return bookSnapshot(request, library, snapshot);
     if (url.pathname === "/api/preview") return previewSource(request, library, snapshot);
     if (url.pathname.startsWith("/images/") || url.pathname.startsWith("/manuscripts/")) {
