@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { generateWritingSuggestion } from "../../src/server/generate-writing.ts";
 import { GenerateWritingSuggestionResponse } from "../../src/shared/api.zod.ts";
 import { WritingProgressEvent } from "../../src/shared/writing-progress.ts";
-import { streamWritingComparison } from "../../src/server/writing-progress.ts";
+import { streamWritingSuggestion } from "../../src/server/writing-progress.ts";
 
 const draft = { task: "review", body: "編集中の原稿", instruction: "用語を統一する" } as const;
 const signal = new AbortController().signal;
@@ -183,7 +183,7 @@ test("推敲の比較は同じ原文を使い、通常案と独立レビュー�
     });
   });
   vi.stubGlobal("fetch", fetchModel);
-  const response = streamWritingComparison(
+  const response = streamWritingSuggestion(
     {
       task: "rewrite",
       body: manuscript,
@@ -210,22 +210,29 @@ test("推敲の比較は同じ原文を使い、通常案と独立レビュー�
     { manuscript, draft: draftText },
   ]);
   expect(GenerateWritingSuggestionResponse.parse(event.result)).toEqual({
-    draft: { text: draftText, tokens: 16, elapsedMs: expect.any(Number) },
-    reviewed: { text: reviewedText, tokens: 24, elapsedMs: expect.any(Number) },
+    draft: { text: draftText, tokens: 16, elapsedMs: expect.any(Number), repairs: 0 },
+    reviewed: { text: reviewedText, tokens: 24, elapsedMs: expect.any(Number), repairs: 0 },
   });
 });
 
 test.each([
   { task: "rewrite", suggestion: "導入を推敲しました。\n\n:::message\n注意点\n:::", status: 200 },
   { task: "rewrite", suggestion: "導入を推敲しました。\n\nMARKER", status: 200 },
-  { task: "rewrite", suggestion: "導入を推敲しました。\n\nMARKER\n\nMARKER", status: 422 },
-  { task: "rewrite", suggestion: "注意点を削除した本文。", status: 422 },
-  { task: "rewrite", suggestion: ":::message\n違う注意点\n:::", status: 422 },
+  // A rewrite that loses notation is repaired once, here with the same answer.
+  {
+    task: "rewrite",
+    suggestion: "導入を推敲しました。\n\nMARKER\n\nMARKER",
+    status: 422,
+    calls: 2,
+  },
+  { task: "rewrite", suggestion: "注意点を削除した本文。", status: 422, calls: 2 },
+  { task: "rewrite", suggestion: ":::message\n違う注意点\n:::", status: 422, calls: 2 },
+  { task: "rewrite", suggestion: "---\ntitle: 新しいタイトル\n---\nMARKER", status: 422 },
   { task: "continue", suggestion: "---\ntitle: 新しいタイトル\n---\n続き", status: 422 },
   { task: "continue", suggestion: "続きの段落です。", status: 200 },
 ] as const)(
   "$task validates generated Markdown ($status)",
-  async ({ task, suggestion, status }) => {
+  async ({ task, suggestion, status, ...expected }) => {
     const body = "導入です。\n\n:::message\n注意点\n:::\n";
     const fetchModel = vi.fn(async (input: string | Request | URL, init?: RequestInit) => {
       const request = (await new Request(input, init).json()) as {
@@ -233,7 +240,12 @@ test.each([
         system: unknown;
       };
       const sentInput = JSON.parse(request.messages[0].content[0].text);
-      if (task === "rewrite") {
+      if (fetchModel.mock.calls.length > 1) {
+        expect(sentInput).toMatchObject({
+          rejected: expect.any(String),
+          problem: expect.any(String),
+        });
+      } else if (task === "rewrite") {
         // Zenn blocks are replaced with markers and restored from the original afterwards.
         const [{ id, raw }] = sentInput.preservedBlocks;
         expect(raw).toBe(":::message\n注意点\n:::\n");
@@ -273,7 +285,7 @@ test.each([
     if (status === 200)
       await expect(result).resolves.toBe(suggestion.replace("MARKER", ":::message\n注意点\n:::"));
     else await expect(result).rejects.toMatchObject({ status });
-    expect(fetchModel).toHaveBeenCalledTimes(1);
+    expect(fetchModel).toHaveBeenCalledTimes(("calls" in expected && expected.calls) || 1);
   },
 );
 
@@ -435,4 +447,185 @@ test("a comparison researches links once and shares them and the markers with th
   expect(result).toMatchObject({
     draft: { text: "[仕様](https://spec.example.com/) でした。\n\n\n:::message\n注意\n:::" },
   });
+});
+
+const notationBody = "導入です。\n\n:::message\n注意点\n:::\n";
+const markerOf = (id: string) => "```zenn-preserved\n" + id + "\n```";
+
+type SentRequest = {
+  system: unknown;
+  payload: Record<string, unknown> & { preservedBlocks?: { id: string }[] };
+};
+
+/** Stubs Claude with one reply per call, built from the markers it was sent. */
+function scriptedClaude(...replies: ((marker: string, sent: SentRequest) => string | Error)[]) {
+  const sent: SentRequest[] = [];
+  const fetchModel = vi.fn(async (input: string | Request | URL, init?: RequestInit) => {
+    const request = (await new Request(input, init).json()) as {
+      messages: { content: { text: string }[] }[];
+      system: unknown;
+    };
+    const payload = JSON.parse(request.messages[0].content[0].text) as SentRequest["payload"];
+    sent.push({ system: request.system, payload });
+    const reply = replies[sent.length - 1](markerOf(payload.preservedBlocks?.[0]?.id ?? ""), {
+      system: request.system,
+      payload,
+    });
+    if (reply instanceof Error) throw reply;
+    return claudeReply(reply);
+  });
+  vi.stubGlobal("fetch", fetchModel);
+  return { sent, fetchModel };
+}
+
+const rewriteWith = (
+  options: { compareRewrite?: boolean; body?: string },
+  progress: string[] = [],
+) =>
+  generateWritingSuggestion(
+    {
+      task: "rewrite",
+      body: options.body ?? notationBody,
+      instruction: "",
+      compareRewrite: options.compareRewrite,
+      model: "anthropic/claude-sonnet-5-5",
+      apiKey: "test-key",
+    },
+    signal,
+    (stage) => progress.push(stage),
+  );
+
+test("a rewrite that loses Zenn notation is repaired once with the reason and the failed draft", async () => {
+  const doubled = (marker: string) => "推敲した導入。\n\n" + marker + "\n\n" + marker;
+  const { sent } = scriptedClaude(doubled, (marker) => "推敲した導入。\n\n" + marker);
+  const progress: string[] = [];
+  await expect(rewriteWith({}, progress)).resolves.toBe(
+    "推敲した導入。\n\n:::message\n注意点\n:::",
+  );
+  expect(progress).toEqual(["draft", "validate", "repair"]);
+  const [draft, repair] = sent;
+  const [{ id }] = draft.payload.preservedBlocks!;
+  expect(repair.payload).toEqual({
+    ...draft.payload,
+    rejected: doubled(markerOf(id)),
+    problem: `目印 ${id} が2回出てきます。`,
+  });
+  expect(JSON.stringify(repair.system)).toContain("rejected は前回の回答");
+  expect(JSON.stringify(draft.system)).not.toContain("rejected");
+});
+
+test("a repair that fails again is rejected without a second repair and without logging", async () => {
+  const lost = () => "注意点を削除した本文。";
+  const { sent, fetchModel } = scriptedClaude(lost, lost);
+  const logged = vi.spyOn(console, "error");
+  const progress: string[] = [];
+  await expect(rewriteWith({}, progress)).rejects.toMatchObject({
+    name: "ZennNotationError",
+    status: 422,
+    suggestion: "注意点を削除した本文。",
+  });
+  expect(fetchModel).toHaveBeenCalledTimes(2);
+  expect(sent[1].payload.problem).toMatch(/がありません/);
+  expect(progress).toEqual(["draft", "validate", "repair"]);
+  expect(logged).not.toHaveBeenCalled();
+  logged.mockRestore();
+});
+
+test("a comparison repairs the draft before the review sees it", async () => {
+  const { sent } = scriptedClaude(
+    () => "目印のない案。",
+    (marker) => "修正した案。\n\n" + marker,
+    (marker) => "レビュー済みの案。\n\n" + marker,
+  );
+  const progress: string[] = [];
+  const result = await rewriteWith({ compareRewrite: true }, progress);
+  expect(progress).toEqual(["draft", "repair", "review", "validate"]);
+  const marker = markerOf(sent[0].payload.preservedBlocks![0].id);
+  expect(sent[2].payload.draft).toBe("修正した案。\n\n" + marker);
+  expect(result).toEqual({
+    draft: {
+      text: "修正した案。\n\n:::message\n注意点\n:::",
+      elapsedMs: expect.any(Number),
+      tokens: 32,
+      repairs: 1,
+    },
+    reviewed: {
+      text: "レビュー済みの案。\n\n:::message\n注意点\n:::",
+      elapsedMs: expect.any(Number),
+      tokens: 16,
+      repairs: 0,
+    },
+  });
+});
+
+test("a comparison repairs the reviewed suggestion after validating it", async () => {
+  const { sent } = scriptedClaude(
+    (marker) => "推敲した案。\n\n" + marker,
+    () => "目印を消したレビュー。",
+    (marker) => "レビューを修正した案。\n\n" + marker,
+  );
+  const progress: string[] = [];
+  const result = await rewriteWith({ compareRewrite: true }, progress);
+  expect(progress).toEqual(["draft", "review", "validate", "repair"]);
+  expect(sent[2].payload).toMatchObject({
+    draft: sent[1].payload.draft,
+    rejected: "目印を消したレビュー。",
+  });
+  expect(JSON.stringify(sent[2].system)).toContain("独立に比較");
+  expect(result).toMatchObject({
+    draft: { repairs: 0 },
+    reviewed: { text: "レビューを修正した案。\n\n:::message\n注意点\n:::", repairs: 1 },
+  });
+});
+
+test("a network failure is retried once, a provider answer is not", async () => {
+  const { fetchModel } = scriptedClaude(
+    () => new TypeError("fetch failed"),
+    () => "推敲した本文です。",
+  );
+  const progress: string[] = [];
+  await expect(rewriteWith({ body: "本文です。" }, progress)).resolves.toBe("推敲した本文です。");
+  expect(fetchModel).toHaveBeenCalledTimes(2);
+  expect(progress).toEqual(["draft", "validate"]);
+
+  const failing = scriptedClaude(
+    () => new TypeError("fetch failed"),
+    () => new TypeError("fetch failed"),
+  );
+  await expect(rewriteWith({ body: "本文です。" })).rejects.toMatchObject({ status: 502 });
+  expect(failing.fetchModel).toHaveBeenCalledTimes(2);
+
+  for (const status of [401, 403]) {
+    const denied = vi.fn(async () => Response.json({ error: { message: "x" } }, { status }));
+    vi.stubGlobal("fetch", denied);
+    await expect(rewriteWith({ compareRewrite: true })).rejects.toMatchObject({ status: 502 });
+    expect(denied).toHaveBeenCalledTimes(1);
+  }
+});
+
+test("a plain rewrite streams its progress and ends with the text", async () => {
+  scriptedClaude(
+    () => "目印のない案。",
+    (marker) => "修正した案。\n\n" + marker,
+  );
+  const response = streamWritingSuggestion(
+    {
+      task: "rewrite",
+      body: notationBody,
+      instruction: "",
+      model: "anthropic/claude-sonnet-5-5",
+      apiKey: "test-key",
+    },
+    signal,
+  );
+  const events = (await response.text())
+    .trim()
+    .split("\n")
+    .map((line) => WritingProgressEvent.parse(JSON.parse(line)));
+  expect(events).toEqual([
+    { type: "progress", stage: "draft" },
+    { type: "progress", stage: "validate" },
+    { type: "progress", stage: "repair" },
+    { type: "result", result: "修正した案。\n\n:::message\n注意点\n:::" },
+  ]);
 });

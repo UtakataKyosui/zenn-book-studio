@@ -119,32 +119,39 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
         ? { compareRewrite: true, effort: "high", researchLinks: true }
         : {}),
     });
-    if (input.compareRewrite) {
+    if (rewrite) {
       expect(route.request().headers().accept).toBe("application/x-ndjson");
       await route.fulfill({
         contentType: "application/x-ndjson",
-        body: [
-          { type: "progress", stage: "research" },
-          { type: "progress", stage: "draft" },
-          { type: "progress", stage: "review" },
-          { type: "progress", stage: "validate" },
-          {
-            type: "result",
-            result: {
-              draft: { text: "推敲した本文", elapsedMs: 1200, tokens: 100 },
-              reviewed: { text: "レビュー済みの本文", elapsedMs: 800, tokens: 150 },
-            },
-          },
-        ]
+        body: (input.compareRewrite
+          ? [
+              { type: "progress", stage: "research" },
+              { type: "progress", stage: "draft" },
+              { type: "progress", stage: "repair" },
+              { type: "progress", stage: "review" },
+              { type: "progress", stage: "validate" },
+              { type: "progress", stage: "repair" },
+              {
+                type: "result",
+                result: {
+                  draft: { text: "推敲した本文", elapsedMs: 1200, tokens: 100, repairs: 1 },
+                  reviewed: { text: "レビュー済みの本文", elapsedMs: 800, tokens: 150, repairs: 1 },
+                },
+              },
+            ]
+          : [
+              { type: "progress", stage: "draft" },
+              { type: "progress", stage: "validate" },
+              { type: "progress", stage: "repair" },
+              { type: "result", result: "推敲した本文" },
+            ]
+        )
           .map((event) => JSON.stringify(event) + "\n")
           .join(""),
       });
       return;
     }
-    await route.fulfill({
-      contentType: "text/plain",
-      body: rewrite ? "推敲した本文" : "続きの本文",
-    });
+    await route.fulfill({ contentType: "text/plain", body: "続きの本文" });
   });
   await page.goto("/");
   await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
@@ -166,14 +173,24 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   await generate.click();
   const proposal = dialog.getByLabel("提案", { exact: true });
   await expect(proposal).toHaveValue("推敲した本文");
+  const progress = dialog.getByRole("status", { name: "推敲の進捗" });
+  await expect(progress.getByText("Zenn 記法の修正を依頼中")).toBeVisible();
+  await expect(progress.getByText("完了")).toHaveCount(3);
   await dialog.getByRole("checkbox", { name: /独立レビュー付き/ }).check();
   await dialog.getByLabel("思考深度").selectOption("high");
   await dialog.getByRole("checkbox", { name: /リンク先/ }).check();
   await generate.click();
   const comparison = dialog.getByLabel("比較する提案");
-  await expect(
-    dialog.getByRole("status", { name: "独立レビューの進捗" }).getByText("完了"),
-  ).toHaveCount(4);
+  // The draft and the review were each repaired once.
+  await expect(progress.getByText("完了")).toHaveCount(6);
+  await expect(progress.getByRole("listitem")).toHaveText([
+    /リンク先を取得/,
+    /通常案を生成/,
+    /Zenn 記法の修正を依頼中/,
+    /独立レビュー/,
+    /YAML・Zenn 記法を確認/,
+    /Zenn 記法の修正を依頼中/,
+  ]);
   await expect(dialog.getByText("リンク先を取得")).toBeVisible();
   await expect(dialog.getByText(/追加レビュー 0.8 秒、150 トークン/)).toBeVisible();
   await comparison.selectOption("reviewed");

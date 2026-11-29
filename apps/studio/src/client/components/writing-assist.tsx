@@ -49,12 +49,16 @@ const efforts: Record<Effort | "", string> = {
   high: "深い（時間がかかる）",
 };
 
-const researchStep = { stage: "research", label: "リンク先を取得" } as const;
-const reviewSteps = [
+type Step = { stage: WritingStage; label: string };
+const researchStep: Step = { stage: "research", label: "リンク先を取得" };
+const validateStep: Step = { stage: "validate", label: "YAML・Zenn 記法を確認" };
+const rewriteSteps: Step[] = [{ stage: "draft", label: "推敲案を生成" }, validateStep];
+const reviewSteps: Step[] = [
   { stage: "draft", label: "通常案を生成" },
   { stage: "review", label: "原文と照合して独立レビュー" },
-  { stage: "validate", label: "YAML・Zenn 記法を確認" },
-] as const;
+  validateStep,
+];
+const repairStep: Step = { stage: "repair", label: "Zenn 記法の修正を依頼中" };
 
 export function WritingAssist({
   body,
@@ -75,10 +79,10 @@ export function WritingAssist({
   const [compare, setCompare] = useState(false);
   const [effort, setEffort] = useState<Effort | "">("");
   const [research, setResearch] = useState(false);
-  const [steps, setSteps] =
-    useState<readonly { stage: WritingStage; label: string }[]>(reviewSteps);
+  const [steps, setSteps] = useState<Step[]>(reviewSteps);
   const [comparison, setComparison] = useState<WritingComparison | null>(null);
   const [stage, setStage] = useState<WritingStage | null>(null);
+  const [finished, setFinished] = useState(false);
   const [variant, setVariant] = useState<keyof WritingComparison>("draft");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
@@ -95,7 +99,7 @@ export function WritingAssist({
   const saved = online && keys.data?.[provider] === true;
   const busy = pending || updatingKey;
   const suggestion = comparison?.[variant].text ?? draftText;
-  const activeStep = steps.findIndex((step) => step.stage === stage);
+  const activeStep = steps.findLastIndex((step) => step.stage === stage);
 
   async function updateKey(value: string | null) {
     setUpdatingKey(true);
@@ -122,6 +126,7 @@ export function WritingAssist({
     setDraftText("");
     setComparison(null);
     setStage(null);
+    setFinished(false);
     setMessage("");
     try {
       const input = {
@@ -133,15 +138,36 @@ export function WritingAssist({
         ...(effort && { effort }),
         ...(research && { researchLinks: true }),
       };
-      if (task === "rewrite" && compare) {
-        setSteps(research ? [researchStep, ...reviewSteps] : reviewSteps);
-        const result = await api.compareWritingSuggestion(input, controller.signal, (next) => {
-          if (!controller.signal.aborted) setStage(next);
-        });
-        if (!controller.signal.aborted) {
-          setComparison(result);
-          setVariant("draft");
+      if (task === "rewrite") {
+        const planned = compare ? reviewSteps : rewriteSteps;
+        setSteps(research ? [researchStep, ...planned] : planned);
+        let current: WritingStage | null = null;
+        const onStage = (next: WritingStage) => {
+          if (controller.signal.aborted) return;
+          // A repair is only listed once it happens, right after the step that failed.
+          if (next === "repair") {
+            const after = current;
+            setSteps((listed) => {
+              const failed = listed.findLastIndex((step) => step.stage === after);
+              return listed[failed + 1] === repairStep
+                ? listed
+                : listed.toSpliced(failed + 1, 0, repairStep);
+            });
+          }
+          current = next;
+          setStage(next);
+        };
+        if (compare) {
+          const result = await api.compareWritingSuggestion(input, controller.signal, onStage);
+          if (!controller.signal.aborted) {
+            setComparison(result);
+            setVariant("draft");
+          }
+        } else {
+          const result = await api.rewriteWritingSuggestion(input, controller.signal, onStage);
+          if (!controller.signal.aborted) setDraftText(result);
         }
+        if (!controller.signal.aborted) setFinished(true);
       } else {
         const result = await api.writingSuggestion(input, controller.signal);
         if (!controller.signal.aborted) setDraftText(result);
@@ -318,12 +344,12 @@ export function WritingAssist({
           >
             {pending ? "生成中…" : "提案を生成"}
           </Button>
-          {((pending && task === "rewrite" && compare) || stage || comparison) && (
-            <div role="status" aria-label="独立レビューの進捗" className="rounded-md border p-3">
+          {((pending && task === "rewrite") || stage) && (
+            <div role="status" aria-label="推敲の進捗" className="rounded-md border p-3">
               <ol className="grid gap-2 text-sm">
                 {steps.map(({ stage: step, label }, index) => {
                   const status =
-                    comparison || index < activeStep
+                    finished || index < activeStep
                       ? "完了"
                       : index === activeStep
                         ? pending
@@ -332,7 +358,7 @@ export function WritingAssist({
                         : "待機中";
                   return (
                     <li
-                      key={step}
+                      key={step + index}
                       aria-current={status === "実行中" ? "step" : undefined}
                       className={
                         status === "実行中"

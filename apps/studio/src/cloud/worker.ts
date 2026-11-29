@@ -17,7 +17,7 @@ import { libraryMetadata } from "../shared/publication-status.ts";
 import { decode } from "../shared/validate.ts";
 import { writingProvider } from "../shared/writing-assist.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
-import { streamWritingComparison } from "../server/writing-progress.ts";
+import { streamWritingSuggestion } from "../server/writing-progress.ts";
 import { readWritingKey, writeWritingKey } from "./writing-keys.ts";
 import {
   generateWritingSuggestion,
@@ -267,8 +267,8 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     const apiKey =
       input.apiKey ?? (await readWritingKey(request, env, session, writingProvider(input.model)));
     if (!apiKey) throw new HttpError(400, "選んだ提供元の API キーを入力してください");
-    if (input.compareRewrite && request.headers.get("Accept") === writingProgressType) {
-      return streamWritingComparison({ ...input, apiKey }, request.signal);
+    if (input.task === "rewrite" && request.headers.get("Accept") === writingProgressType) {
+      return streamWritingSuggestion({ ...input, apiKey }, request.signal);
     }
     const suggestion = await generateWritingSuggestion({ ...input, apiKey }, request.signal);
     return typeof suggestion === "string" ? text(suggestion) : json(suggestion);

@@ -112,7 +112,7 @@ paths:
             application/x-ndjson:
               schema:
                 type: string
-                description: When compareRewrite is enabled and requested with Accept, newline-delimited progress, result, or error events.
+                description: For rewrite requested with Accept, newline-delimited progress, result, or error events. The result is the application/json object when compareRewrite is enabled, otherwise the text/plain string.
             application/json:
               schema:
                 type: object
@@ -426,6 +426,7 @@ components:
     WritingVariant:
       type: object
       required: [text, elapsedMs]
+      description: elapsedMs and tokens include the repair, if any.
       properties:
         text:
           type: string
@@ -435,6 +436,11 @@ components:
         tokens:
           type: integer
           minimum: 0
+        repairs:
+          type: integer
+          minimum: 0
+          maximum: 1
+          description: Times the model was asked to repair a suggestion that failed the Zenn notation check.
     Session:
       type: object
       required: [online, login, repo, branch]

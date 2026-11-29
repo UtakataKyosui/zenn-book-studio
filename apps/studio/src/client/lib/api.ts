@@ -91,17 +91,19 @@ const send = (method: string, body: unknown): RequestInit => ({
 const query = (name: string, value: string | number) =>
   "?" + name + "=" + encodeURIComponent(value);
 
-async function readWritingComparison(response: Response, onStage: (stage: WritingStage) => void) {
-  if (response.headers.get("Content-Type")?.split(";")[0] !== writingProgressType) {
+/** Reads a rewrite result, from NDJSON progress events when the server streams them. */
+async function readWritingProgress(response: Response, onStage: (stage: WritingStage) => void) {
+  const type = response.headers.get("Content-Type")?.split(";")[0];
+  if (type === "application/json")
     return GenerateWritingSuggestionResponse.parse(await response.json());
-  }
-  if (!response.body) throw Error("Missing comparison response");
+  if (type !== writingProgressType) return response.text();
+  if (!response.body) throw Error("Missing rewrite response");
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let pending = "";
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) throw Error("Incomplete comparison response");
+      if (done) throw Error("Incomplete rewrite response");
       pending += value;
       const lines = pending.split("\n");
       pending = lines.pop() ?? "";
@@ -118,6 +120,29 @@ async function readWritingComparison(response: Response, onStage: (stage: Writin
   }
 }
 
+const rewriteError = new ApiPayloadError({
+  message: "推敲の結果を受信できませんでした。もう一度生成してください",
+});
+
+const writingProgress = (
+  body: z.input<typeof GenerateWritingSuggestionBody>,
+  signal: AbortSignal,
+  onStage: (stage: WritingStage) => void,
+) =>
+  request("/api/writing-assist", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: writingProgressType },
+    body: JSON.stringify(body),
+    signal,
+  }).pipe(
+    Effect.flatMap((response) =>
+      Effect.tryPromise({
+        try: () => readWritingProgress(response, onStage),
+        catch: (error) => (error instanceof ApiResponseError ? error : rewriteError),
+      }),
+    ),
+  );
+
 /** Studio API calls as Effects. Responses are validated with schemas generated from openapi.yaml. */
 export const apiEffect = {
   writingKeys: () => json(GetWritingKeysResponse, "/api/writing-keys"),
@@ -125,27 +150,24 @@ export const apiEffect = {
     request("/api/writing-keys", send("PUT", body)).pipe(Effect.asVoid),
   writingSuggestion: (body: z.input<typeof GenerateWritingSuggestionBody>, signal: AbortSignal) =>
     text("/api/writing-assist", { ...send("POST", body), signal }),
+  rewriteWritingSuggestion: (
+    body: z.input<typeof GenerateWritingSuggestionBody>,
+    signal: AbortSignal,
+    onStage: (stage: WritingStage) => void,
+  ) =>
+    writingProgress(body, signal, onStage).pipe(
+      Effect.flatMap((result) =>
+        typeof result === "string" ? Effect.succeed(result) : Effect.fail(rewriteError),
+      ),
+    ),
   compareWritingSuggestion: (
     body: z.input<typeof GenerateWritingSuggestionBody>,
     signal: AbortSignal,
     onStage: (stage: WritingStage) => void,
   ) =>
-    request("/api/writing-assist", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: writingProgressType },
-      body: JSON.stringify({ ...body, compareRewrite: true }),
-      signal,
-    }).pipe(
-      Effect.flatMap((response) =>
-        Effect.tryPromise({
-          try: () => readWritingComparison(response, onStage),
-          catch: (error) =>
-            error instanceof ApiResponseError
-              ? error
-              : new ApiPayloadError({
-                  message: "独立レビューの結果を受信できませんでした。もう一度生成してください",
-                }),
-        }),
+    writingProgress({ ...body, compareRewrite: true }, signal, onStage).pipe(
+      Effect.flatMap((result) =>
+        typeof result === "string" ? Effect.fail(rewriteError) : Effect.succeed(result),
       ),
     ),
   /** Null when the local CLI runs without a workspace and has no session API. */

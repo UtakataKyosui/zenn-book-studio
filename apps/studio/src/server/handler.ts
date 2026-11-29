@@ -19,7 +19,7 @@ import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
 import { decode } from "../shared/validate.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
-import { streamWritingComparison } from "./writing-progress.ts";
+import { streamWritingSuggestion } from "./writing-progress.ts";
 import {
   generateWritingSuggestion,
   invalidWritingRequest,
@@ -172,8 +172,8 @@ export function createStudioHandler({
           res.once("close", disconnect);
           writing = true;
           try {
-            if (input.compareRewrite && req.headers.accept === writingProgressType) {
-              const stream = streamWritingComparison(
+            if (input.task === "rewrite" && req.headers.accept === writingProgressType) {
+              const stream = streamWritingSuggestion(
                 { ...input, apiKey: input.apiKey },
                 controller.signal,
               );

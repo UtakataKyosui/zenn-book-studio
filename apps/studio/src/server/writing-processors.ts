@@ -6,8 +6,8 @@ import {
   splitManuscript,
   type ProtectedBlock,
 } from "@utakatakyosui/zenn-manuscript";
-import type { WritingStage } from "../shared/writing-progress.ts";
 import { researchLinks, type LinkedPage } from "./link-research.ts";
+import type { WritingFailure } from "./writing-errors.ts";
 
 /** Per-request state. A Worker isolate serves concurrent requests, so processors keep nothing themselves. */
 export interface WritingSession {
@@ -15,7 +15,6 @@ export interface WritingSession {
   body: string;
   research: boolean;
   signal: AbortSignal;
-  onStage?: (stage: WritingStage) => void;
   linkedPages?: Promise<LinkedPage[]>;
   protected?: { markdown: string; blocks: ProtectedBlock[] };
 }
@@ -23,15 +22,8 @@ export interface WritingSession {
 /** One model call within a session. */
 export interface WritingCall {
   session: WritingSession;
-  stage: "draft" | "review";
+  stage: "draft" | "review" | "repair";
   started?: number;
-  /** The suggestion before Zenn blocks are restored, as the model wrote it. */
-  marked?: string;
-}
-
-export type WritingFailure = "zenn-notation" | "yaml-header";
-export interface WritingTripwire {
-  reason: WritingFailure;
 }
 
 const callKey = "writing-call";
@@ -98,9 +90,23 @@ export function finishSuggestion(
   return { text: suggestion };
 }
 
+/** Describes, for the model, which markers a suggestion that failed the Zenn notation check got wrong. */
+export function notationProblem(session: WritingSession, marked: string) {
+  const lines = marked.split("\n").map((line) => line.trim());
+  const problems = (session.protected?.blocks ?? []).flatMap(({ id }) => {
+    const count = lines.filter((line) => line === id).length;
+    if (count === 0) return [`目印 ${id} がありません。`];
+    if (count > 1) return [`目印 ${id} が${count}回出てきます。`];
+    return [];
+  });
+  return problems.length
+    ? problems.join("\n")
+    : "目印の順序が原稿と違うか、目印の中身が本文に展開されています。";
+}
+
 /**
  * Rewrites only show the model markers for Zenn blocks, so it cannot alter them.
- * The draft and review calls share one set of markers.
+ * Every call in a session shares one set of markers.
  */
 export const zennNotationProcessor = {
   id: "zenn-notation",
@@ -114,21 +120,7 @@ export const zennNotationProcessor = {
       if (blocks.length) payload.preservedBlocks = blocks;
     });
   },
-  processOutputResult({ messages, result, requestContext, abort }) {
-    const call = writingCall(requestContext);
-    // Unfinished output is reported by the caller, not as lost notation.
-    if (call.session.task === "review" || result.finishReason !== "stop") return messages;
-    if (call.stage === "review") call.session.onStage?.("validate");
-    call.marked = result.text.trim();
-    const finished = finishSuggestion(call.session, call.marked);
-    if ("failure" in finished)
-      return abort(`Suggestion failed the ${finished.failure} check`, {
-        metadata: { reason: finished.failure },
-      });
-    const index = messages.findLastIndex((message) => message.role === "assistant");
-    return index < 0 ? messages : messages.with(index, replaceText(messages[index], finished.text));
-  },
-} satisfies Processor<"zenn-notation", WritingTripwire>;
+} satisfies Processor<"zenn-notation">;
 
 /** Fetches linked pages once per session, from the original manuscript, and passes them as reference data. */
 export const linkResearchProcessor = {
@@ -136,10 +128,7 @@ export const linkResearchProcessor = {
   async processInput({ messages, systemMessages, requestContext }) {
     const { session } = writingCall(requestContext);
     if (!session.research) return messages;
-    if (!session.linkedPages) {
-      session.onStage?.("research");
-      session.linkedPages = researchLinks(session.body, session.signal);
-    }
+    session.linkedPages ??= researchLinks(session.body, session.signal);
     const linkedPages = await session.linkedPages;
     if (!linkedPages.length) return messages;
     return {
@@ -151,12 +140,10 @@ export const linkResearchProcessor = {
   },
 } satisfies Processor<"link-research">;
 
-/** Reports the stage and starts the clock right before the model request, after research. */
-export const writingProgressProcessor = {
-  id: "writing-progress",
+/** Starts the clock right before the model request, after research. */
+export const writingClockProcessor = {
+  id: "writing-clock",
   processInputStep({ requestContext }) {
-    const call = writingCall(requestContext);
-    call.started ??= performance.now();
-    call.session.onStage?.(call.stage);
+    writingCall(requestContext).started ??= performance.now();
   },
-} satisfies Processor<"writing-progress">;
+} satisfies Processor<"writing-clock">;

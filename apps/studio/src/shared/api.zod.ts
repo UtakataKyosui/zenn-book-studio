@@ -90,21 +90,47 @@ export const generateWritingSuggestionResponseDraftElapsedMsMin = 0;
 
 export const generateWritingSuggestionResponseDraftTokensMin = 0;
 
+export const generateWritingSuggestionResponseDraftRepairsMin = 0;
+export const generateWritingSuggestionResponseDraftRepairsMax = 1;
+
 export const generateWritingSuggestionResponseReviewedElapsedMsMin = 0;
 
 export const generateWritingSuggestionResponseReviewedTokensMin = 0;
 
+export const generateWritingSuggestionResponseReviewedRepairsMin = 0;
+export const generateWritingSuggestionResponseReviewedRepairsMax = 1;
+
 export const GenerateWritingSuggestionResponse = zod.object({
-  draft: zod.object({
-    text: zod.string(),
-    elapsedMs: zod.int().min(generateWritingSuggestionResponseDraftElapsedMsMin),
-    tokens: zod.int().min(generateWritingSuggestionResponseDraftTokensMin).optional(),
-  }),
-  reviewed: zod.object({
-    text: zod.string(),
-    elapsedMs: zod.int().min(generateWritingSuggestionResponseReviewedElapsedMsMin),
-    tokens: zod.int().min(generateWritingSuggestionResponseReviewedTokensMin).optional(),
-  }),
+  draft: zod
+    .object({
+      text: zod.string(),
+      elapsedMs: zod.int().min(generateWritingSuggestionResponseDraftElapsedMsMin),
+      tokens: zod.int().min(generateWritingSuggestionResponseDraftTokensMin).optional(),
+      repairs: zod
+        .int()
+        .min(generateWritingSuggestionResponseDraftRepairsMin)
+        .max(generateWritingSuggestionResponseDraftRepairsMax)
+        .optional()
+        .describe(
+          "Times the model was asked to repair a suggestion that failed the Zenn notation check.",
+        ),
+    })
+    .describe("elapsedMs and tokens include the repair, if any."),
+  reviewed: zod
+    .object({
+      text: zod.string(),
+      elapsedMs: zod.int().min(generateWritingSuggestionResponseReviewedElapsedMsMin),
+      tokens: zod.int().min(generateWritingSuggestionResponseReviewedTokensMin).optional(),
+      repairs: zod
+        .int()
+        .min(generateWritingSuggestionResponseReviewedRepairsMin)
+        .max(generateWritingSuggestionResponseReviewedRepairsMax)
+        .optional()
+        .describe(
+          "Times the model was asked to repair a suggestion that failed the Zenn notation check.",
+        ),
+    })
+    .describe("elapsedMs and tokens include the repair, if any."),
 });
 
 /**
