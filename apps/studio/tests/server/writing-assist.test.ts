@@ -1,10 +1,13 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import { generateWritingSuggestion } from "../../src/server/generate-writing.ts";
-import { GenerateWritingSuggestionResponse } from "../../src/shared/api.zod.ts";
+import {
+  generateWritingReview,
+  generateWritingSuggestion,
+} from "../../src/server/generate-writing.ts";
+import { WritingComparison } from "../../src/shared/writing-assist.ts";
 import { WritingProgressEvent } from "../../src/shared/writing-progress.ts";
 import { streamWritingSuggestion } from "../../src/server/writing-progress.ts";
 
-const draft = { task: "review", body: "編集中の原稿", instruction: "用語を統一する" } as const;
+const draft = { task: "continue", body: "編集中の原稿", instruction: "用語を統一する" } as const;
 const signal = new AbortController().signal;
 
 afterEach(() => {
@@ -209,7 +212,7 @@ test("推敲の比較は同じ原文を使い、通常案と独立レビュー�
     { manuscript, instruction: "" },
     { manuscript, draft: draftText },
   ]);
-  expect(GenerateWritingSuggestionResponse.parse(event.result)).toEqual({
+  expect(WritingComparison.parse(event.result)).toEqual({
     draft: { text: draftText, tokens: 16, elapsedMs: expect.any(Number), repairs: 0 },
     reviewed: { text: reviewedText, tokens: 24, elapsedMs: expect.any(Number), repairs: 0 },
   });
@@ -628,4 +631,179 @@ test("a plain rewrite streams its progress and ends with the text", async () => 
     { type: "progress", stage: "repair" },
     { type: "result", result: "修正した案。\n\n:::message\n注意点\n:::" },
   ]);
+});
+
+const manuscript = "Node.js 20 以降を\r\n用意して  ください。\n\n設定はかんたんです。";
+const findings = [
+  {
+    quote: "Node.js 20 以降を\n用意して ください。",
+    reason: "必要なバージョンが README と異なる可能性があります",
+    suggestion: "Node.js 22 以降を用意してください。",
+    severity: "high",
+    needsVerification: true,
+  },
+  {
+    quote: "かんたん",
+    reason: "表記を漢字に揃えます",
+    suggestion: "簡単",
+    severity: "low",
+    needsVerification: false,
+  },
+  {
+    quote: "原稿にない文",
+    reason: "存在しない引用",
+    suggestion: "なし",
+    severity: "medium",
+    needsVerification: false,
+  },
+  { quote: " ", reason: "空の引用", suggestion: "なし", severity: "low", needsVerification: false },
+];
+
+function answerWith(text: string, stop = "end_turn") {
+  const sent: Record<string, unknown>[] = [];
+  vi.stubGlobal("fetch", async (input: string | Request | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    sent.push((await request.json()) as Record<string, unknown>);
+    if (request.url.includes("anthropic")) {
+      return Response.json({
+        id: "msg_test",
+        type: "message",
+        role: "assistant",
+        model: "claude-sonnet-5-5",
+        content: [
+          { type: "thinking", thinking: "確認中", signature: "sig" },
+          { type: "text", text },
+        ],
+        stop_reason: stop,
+        stop_sequence: null,
+        usage: { input_tokens: 12, output_tokens: 4 },
+      });
+    }
+    return Response.json({
+      id: "resp_test",
+      object: "response",
+      created_at: 1,
+      model: "gpt-6.2-sol",
+      status: "completed",
+      output: [
+        {
+          id: "msg_test",
+          type: "message",
+          role: "assistant",
+          status: "completed",
+          content: [{ type: "output_text", text, annotations: [], logprobs: [] }],
+        },
+      ],
+      usage: { input_tokens: 12, output_tokens: 4, total_tokens: 16 },
+    });
+  });
+  return sent;
+}
+
+const review = {
+  task: "review",
+  body: manuscript,
+  instruction: "",
+  model: "anthropic/claude-sonnet-5-5",
+  apiKey: "test-key",
+} as const;
+
+const findingsSchema = {
+  type: "object",
+  required: ["findings"],
+  properties: {
+    findings: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["quote", "reason", "suggestion", "severity", "needsVerification"],
+        properties: { severity: { type: "string", enum: ["high", "medium", "low"] } },
+      },
+    },
+  },
+};
+
+test.each([
+  ["Claude with a thinking depth", { model: "anthropic/claude-sonnet-5-5", effort: "high" }],
+  ["Claude", { model: "anthropic/claude-sonnet-4-6" }],
+] as const)(
+  "%s gets the findings schema as a native output format, not a forced tool",
+  async (_, options) => {
+    const sent = answerWith(JSON.stringify({ findings }));
+    const result = await generateWritingReview({ ...review, ...options }, signal);
+    expect(result).toEqual({ findings: findings.slice(0, 2) });
+    expect(sent).toHaveLength(1);
+    const [request] = sent;
+    expect(request).toMatchObject({
+      output_config: { format: { type: "json_schema", schema: findingsSchema } },
+    });
+    expect(request).not.toHaveProperty("tools");
+    expect(request).not.toHaveProperty("tool_choice");
+    if ("effort" in options) {
+      expect(request).toMatchObject({
+        thinking: { type: "adaptive" },
+        output_config: { effort: "high" },
+      });
+    } else {
+      expect(request).not.toHaveProperty("thinking");
+      expect(request.output_config).not.toHaveProperty("effort");
+    }
+    expect(JSON.stringify(request.system)).toContain("一字も変えずに写して");
+  },
+);
+
+test("OpenAI gets the findings schema as a strict JSON schema text format", async () => {
+  const sent = answerWith(JSON.stringify({ findings }));
+  const result = await generateWritingReview(
+    { ...review, model: "openai/gpt-6.2-sol", effort: "low" },
+    signal,
+  );
+  expect(result).toEqual({ findings: findings.slice(0, 2) });
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    store: false,
+    reasoning: { effort: "low" },
+    text: { format: { type: "json_schema", strict: true, schema: findingsSchema } },
+  });
+  expect(sent[0]).not.toHaveProperty("tools");
+});
+
+test("a review without the JSON opt-in returns the findings as Markdown", async () => {
+  answerWith(JSON.stringify({ findings }));
+  const text = await generateWritingSuggestion(review, signal);
+  expect(text).toBe(
+    [
+      "1. **重要度: 高**（要確認）",
+      "   > Node.js 20 以降を",
+      "   > 用意して ください。",
+      "   - 理由: 必要なバージョンが README と異なる可能性があります",
+      "   - 修正案: Node.js 22 以降を用意してください。",
+      "",
+      "2. **重要度: 低**",
+      "   > かんたん",
+      "   - 理由: 表記を漢字に揃えます",
+      "   - 修正案: 簡単",
+    ].join("\n"),
+  );
+  answerWith(JSON.stringify({ findings: findings.slice(2) }));
+  await expect(generateWritingSuggestion(review, signal)).resolves.toBe("指摘なし");
+});
+
+test.each([
+  ["invalid JSON", '{"findings": ['],
+  ["a schema mismatch", JSON.stringify({ findings: [{ quote: 1 }] })],
+])("%s from the model is reported as an unreadable review", async (_, text) => {
+  answerWith(text);
+  await expect(generateWritingReview(review, signal)).rejects.toMatchObject({
+    status: 502,
+    message: "校正結果を読み取れませんでした。もう一度生成してください",
+  });
+});
+
+test("a truncated review is reported as too long", async () => {
+  answerWith('{"findings": [{"quote": "Node', "max_tokens");
+  await expect(generateWritingReview(review, signal)).rejects.toMatchObject({
+    status: 422,
+    reason: "length",
+  });
 });

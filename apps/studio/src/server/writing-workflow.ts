@@ -3,8 +3,7 @@ import { noopLogger } from "@mastra/core/logger";
 import { RequestContext } from "@mastra/core/request-context";
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
-import { GenerateWritingSuggestionResponse } from "../shared/api.zod.ts";
-import { writingInstructions } from "../shared/writing-assist.ts";
+import { WritingComparison, writingInstructions } from "../shared/writing-assist.ts";
 import type { WritingStage } from "../shared/writing-progress.ts";
 import { researchLinks } from "./link-research.ts";
 import { fromWorkflowError, rejected, ZennNotationError } from "./writing-errors.ts";
@@ -43,7 +42,7 @@ export interface RewriteRun {
 const RewriteInput = z.object({ instruction: z.string(), compare: z.boolean() });
 type RewriteInput = z.infer<typeof RewriteInput>;
 
-const Attempt = GenerateWritingSuggestionResponse.shape.draft.extend({
+const Attempt = WritingComparison.shape.draft.extend({
   repairs: z.int().min(0),
   /** The suggestion as the model wrote it, with markers in place of Zenn blocks. */
   marked: z.string(),

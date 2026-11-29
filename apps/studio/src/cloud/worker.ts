@@ -20,6 +20,7 @@ import { writingProgressType } from "../shared/writing-progress.ts";
 import { streamWritingSuggestion } from "../server/writing-progress.ts";
 import { readWritingKey, writeWritingKey } from "./writing-keys.ts";
 import {
+  generateWritingReview,
   generateWritingSuggestion,
   invalidWritingRequest,
   WritingGenerationError,
@@ -269,6 +270,11 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     if (!apiKey) throw new HttpError(400, "選んだ提供元の API キーを入力してください");
     if (input.task === "rewrite" && request.headers.get("Accept") === writingProgressType) {
       return streamWritingSuggestion({ ...input, apiKey }, request.signal);
+    }
+    if (input.task === "review" && request.headers.get("Accept")?.includes("application/json")) {
+      return json(
+        await generateWritingReview({ ...input, task: "review", apiKey }, request.signal),
+      );
     }
     const suggestion = await generateWritingSuggestion({ ...input, apiKey }, request.signal);
     return typeof suggestion === "string" ? text(suggestion) : json(suggestion);

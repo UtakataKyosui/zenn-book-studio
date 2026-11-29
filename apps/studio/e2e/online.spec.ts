@@ -43,9 +43,25 @@ test("オンライン版でキーを保存し、入力なしで提案を生成�
     saved = !saved;
     await route.fulfill({ status: 204 });
   });
+  let reviews = 0;
   await page.route("**/api/writing-assist", async (route) => {
     expect(route.request().postDataJSON()).not.toHaveProperty("apiKey");
-    await route.fulfill({ body: "校正の提案" });
+    expect(route.request().headers().accept).toBe("application/json");
+    await route.fulfill({
+      json: {
+        findings: reviews++
+          ? []
+          : [
+              {
+                quote: "Zennの注意書き",
+                reason: "表記が揺れています",
+                suggestion: "Zenn の注意書き",
+                severity: "low",
+                needsVerification: true,
+              },
+            ],
+      },
+    });
   });
   await page.goto("/");
   await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
@@ -59,7 +75,14 @@ test("オンライン版でキーを保存し、入力なしで提案を生成�
   await dialog.getByRole("button", { name: "このブラウザに保存" }).click();
   await expect(key).toHaveValue("");
   await dialog.getByRole("button", { name: "提案を生成" }).click();
-  await expect(dialog.getByLabel("提案", { exact: true })).toHaveValue("校正の提案");
+  const finding = dialog.getByRole("list", { name: "校正の指摘" }).getByRole("listitem");
+  await expect(finding).toHaveCount(1);
+  await expect(finding).toContainText("重要度: 低");
+  await expect(finding).toContainText("要確認");
+  await expect(finding).toContainText("表記が揺れています");
+  await expect(finding).toContainText("修正案: Zenn の注意書き");
+  await dialog.getByRole("button", { name: "提案を生成" }).click();
+  await expect(dialog.getByText("指摘なし")).toBeVisible();
   await dialog.getByRole("button", { name: "保存済みキーを削除" }).click();
   await expect(dialog.getByRole("button", { name: "このブラウザに保存" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "提案を生成" })).toBeDisabled();

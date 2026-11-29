@@ -5,10 +5,10 @@ import {
   writingProgressType,
   type WritingStage,
 } from "../../shared/writing-progress.ts";
+import { WritingComparison, WritingReview } from "../../shared/writing-assist.ts";
 import {
   CreateChapterResponse,
   type GenerateWritingSuggestionBody,
-  GenerateWritingSuggestionResponse,
   GetBookSnapshotResponse,
   GetLibraryResponse,
   GetPreviewResponse,
@@ -21,7 +21,8 @@ import {
 export type LibraryIndex = z.output<typeof GetLibraryResponse>;
 export type Session = z.output<typeof GetSessionResponse>;
 export type RepositoryPage = z.output<typeof ListRepositoriesResponse>;
-export type WritingComparison = z.output<typeof GenerateWritingSuggestionResponse>;
+export type WritingComparison = z.output<typeof WritingComparison>;
+export type WritingFinding = z.output<typeof WritingReview>["findings"][number];
 
 /** The server rejected the request; `message` is its text/plain body, written for the user. */
 export class ApiResponseError extends Data.TaggedError("ApiResponseError")<{
@@ -94,8 +95,7 @@ const query = (name: string, value: string | number) =>
 /** Reads a rewrite result, from NDJSON progress events when the server streams them. */
 async function readWritingProgress(response: Response, onStage: (stage: WritingStage) => void) {
   const type = response.headers.get("Content-Type")?.split(";")[0];
-  if (type === "application/json")
-    return GenerateWritingSuggestionResponse.parse(await response.json());
+  if (type === "application/json") return WritingComparison.parse(await response.json());
   if (type !== writingProgressType) return response.text();
   if (!response.body) throw Error("Missing rewrite response");
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -150,6 +150,14 @@ export const apiEffect = {
     request("/api/writing-keys", send("PUT", body)).pipe(Effect.asVoid),
   writingSuggestion: (body: z.input<typeof GenerateWritingSuggestionBody>, signal: AbortSignal) =>
     text("/api/writing-assist", { ...send("POST", body), signal }),
+  /** Review findings; without this Accept header the server answers with Markdown. */
+  reviewWriting: (body: z.input<typeof GenerateWritingSuggestionBody>, signal: AbortSignal) =>
+    json(WritingReview, "/api/writing-assist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    }).pipe(Effect.map(({ findings }) => findings)),
   rewriteWritingSuggestion: (
     body: z.input<typeof GenerateWritingSuggestionBody>,
     signal: AbortSignal,

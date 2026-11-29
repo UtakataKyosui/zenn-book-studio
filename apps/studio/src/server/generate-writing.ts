@@ -2,6 +2,7 @@ import { Agent, type AgentExecutionOptions } from "@mastra/core/agent";
 import { ModelRouterLanguageModel, ModelsDevGateway } from "@mastra/core/llm";
 import { noopLogger } from "@mastra/core/logger";
 import { createSkill } from "@mastra/core/skills";
+import { MastraError } from "@mastra/core/error";
 import type { z } from "zod";
 import type { GenerateWritingSuggestionBody } from "../shared/api.zod.ts";
 import { writingInstructions } from "../shared/writing-assist.ts";
@@ -17,6 +18,13 @@ import {
   type WritingCall,
   type WritingSession,
 } from "./writing-processors.ts";
+import {
+  quotedFindings,
+  ReviewOutput,
+  reviewMarkdown,
+  unreadableReview,
+  type WritingReview,
+} from "./writing-review.ts";
 import { runRewrite, type Attempt, type Generated } from "./writing-workflow.ts";
 
 export { WritingGenerationError, ZennNotationError } from "./writing-errors.ts";
@@ -90,28 +98,39 @@ function writingAgent(model: ModelRouterLanguageModel) {
   return agent;
 }
 
+const tooLong = () =>
+  new WritingGenerationError("提案が長すぎます。原稿を短くして再試行してください", 422, "length");
+
 async function generateText(
   agent: Agent,
   call: WritingCall,
   instructions: string,
   input: object,
   effort: Effort,
+  schema?: typeof ReviewOutput,
 ): Promise<Generated> {
-  const result = await agent.generate(JSON.stringify(input), {
+  const options = {
     instructions,
     requestContext: writingRequestContext(call),
     abortSignal: call.session.signal,
     // Thinking and reasoning tokens count toward this limit.
     modelSettings: { maxOutputTokens: 32_000 },
     providerOptions: providerOptions(effort),
-  });
+  };
+  let result;
+  try {
+    // Both providers constrain the output to the schema natively, without forcing a tool call.
+    result = schema
+      ? await agent.generate(JSON.stringify(input), { ...options, structuredOutput: { schema } })
+      : await agent.generate(JSON.stringify(input), options);
+  } catch (error) {
+    if (error instanceof MastraError && error.id === "STRUCTURED_OUTPUT_TRUNCATED") throw tooLong();
+    if (error instanceof MastraError && error.id.startsWith("STRUCTURED_OUTPUT_"))
+      throw unreadableReview();
+    throw error;
+  }
   if (result.error) throw result.error;
-  if (result.finishReason === "length")
-    throw new WritingGenerationError(
-      "提案が長すぎます。原稿を短くして再試行してください",
-      422,
-      "length",
-    );
+  if (result.finishReason === "length") throw tooLong();
   const text = result.text.trim();
   if (result.finishReason !== "stop" || !text)
     throw Error("Model did not finish generating a suggestion");
@@ -136,23 +155,25 @@ const variant = ({ text, elapsedMs, tokens, repairs }: Attempt) => ({
   repairs,
 });
 
-export async function generateWritingSuggestion(
-  {
-    model,
-    apiKey,
-    task,
-    body,
-    instruction,
-    compareRewrite,
-    effort,
-    researchLinks: research,
-  }: WritingInput & { apiKey: string },
+type WritingRequest = WritingInput & { apiKey: string };
+
+interface WritingRun {
+  session: WritingSession;
+  generate: (
+    stage: WritingCall["stage"],
+    base: string,
+    input: object,
+    schema?: typeof ReviewOutput,
+  ) => Promise<Generated>;
+}
+
+/** Sets up the agent and the session, and maps failures to the errors shown to the user. */
+async function writing<T>(
+  { model, apiKey, task, body, effort, researchLinks: research }: WritingRequest,
   disconnected: AbortSignal,
-  onStage?: (stage: WritingStage) => void,
+  run: (run: WritingRun) => Promise<T>,
 ) {
   if (!body.trim()) throw new WritingGenerationError("原稿の本文を入力してください", 400);
-  if (compareRewrite && task !== "rewrite")
-    throw new WritingGenerationError("独立レビューは本文の推敲で利用できます", 400);
   const timeout = AbortSignal.timeout(180_000);
   const signal = AbortSignal.any([timeout, disconnected]);
   try {
@@ -160,37 +181,18 @@ export async function generateWritingSuggestion(
       new ModelRouterLanguageModel({ id: model, apiKey }, [writingGateway]),
     );
     const session: WritingSession = { task, body, research: !!research, signal };
-    const generate = (stage: WritingCall["stage"], base: string, input: object) =>
-      generateText(
-        agent,
-        { session, stage },
-        [base, editingSkill.instructions, zennNotationSkill.instructions].join("\n"),
-        input,
-        effort,
-      );
-    if (task === "rewrite") {
-      const { draft, reviewed } = await runRewrite(
-        { session, generate },
-        { instruction: instruction.trim(), compare: !!compareRewrite },
-        onStage,
-      );
-      if (!compareRewrite) return draft.text;
-      if (!reviewed) throw Error("Rewrite workflow skipped the review");
-      return { draft: variant(draft), reviewed: variant(reviewed) };
-    }
-    if (research) {
-      onStage?.("research");
-      await (session.linkedPages = researchLinks(body, signal));
-    }
-    onStage?.("draft");
-    const { text } = await generate("draft", writingInstructions(task), {
-      manuscript: body,
-      instruction: instruction.trim(),
+    return await run({
+      session,
+      generate: (stage, base, input, schema) =>
+        generateText(
+          agent,
+          { session, stage },
+          [base, editingSkill.instructions, zennNotationSkill.instructions].join("\n"),
+          input,
+          effort,
+          schema,
+        ),
     });
-    if (task === "review") return text;
-    const finished = finishSuggestion(session, text);
-    if ("failure" in finished) throw rejected(finished.failure, text);
-    return finished.text;
   } catch (error) {
     if (error instanceof WritingGenerationError) throw error;
     if (timeout.aborted)
@@ -200,4 +202,71 @@ export async function generateWritingSuggestion(
     "提案を取得できませんでした。API キー、モデルへのアクセス権、API の利用枠を確認してください",
     502,
   );
+}
+
+/** Link research, then the draft call, for tasks without a workflow. */
+async function generateOnce(
+  { session, generate }: WritingRun,
+  instruction: string,
+  onStage?: (stage: WritingStage) => void,
+  schema?: typeof ReviewOutput,
+) {
+  if (session.research) {
+    onStage?.("research");
+    await (session.linkedPages = researchLinks(session.body, session.signal));
+  }
+  onStage?.("draft");
+  return generate(
+    "draft",
+    writingInstructions(session.task),
+    { manuscript: session.body, instruction: instruction.trim() },
+    schema,
+  );
+}
+
+const review = async (
+  run: WritingRun,
+  instruction: string,
+  onStage?: (stage: WritingStage) => void,
+) =>
+  quotedFindings(
+    run.session.body,
+    (await generateOnce(run, instruction, onStage, ReviewOutput)).text,
+  );
+
+/** Review findings whose quotes occur in the body. */
+export async function generateWritingReview(
+  input: WritingRequest & { task: "review" },
+  disconnected: AbortSignal,
+  onStage?: (stage: WritingStage) => void,
+): Promise<WritingReview> {
+  return writing(input, disconnected, (run) => review(run, input.instruction, onStage));
+}
+
+/** The suggestion as text, review findings as Markdown, or both variants of a compared rewrite. */
+export async function generateWritingSuggestion(
+  input: WritingRequest,
+  disconnected: AbortSignal,
+  onStage?: (stage: WritingStage) => void,
+) {
+  const { task, instruction, compareRewrite } = input;
+  if (compareRewrite && task !== "rewrite")
+    throw new WritingGenerationError("独立レビューは本文の推敲で利用できます", 400);
+  return writing(input, disconnected, async (run) => {
+    if (task === "review") return reviewMarkdown(await review(run, instruction, onStage));
+    if (task === "rewrite") {
+      const { draft, reviewed } = await runRewrite(
+        run,
+        { instruction: instruction.trim(), compare: !!compareRewrite },
+        onStage,
+      );
+      if (!compareRewrite) return draft.text;
+      if (!reviewed) throw Error("Rewrite workflow skipped the review");
+      return { draft: variant(draft), reviewed: variant(reviewed) };
+    }
+    const { text } = await generateOnce(run, instruction, onStage);
+    const finished = finishSuggestion(run.session, text);
+    if ("failure" in finished) throw rejected(finished.failure, text);
+    return finished.text;
+  });
 }

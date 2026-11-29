@@ -65,6 +65,66 @@ test("執筆補助は同一オリジンの認証済みリクエストだけを�
   assert.equal(upstream.mock.calls.length, 1);
 });
 
+test("校正は Accept に application/json があれば指摘の配列を、なければ Markdown を返す", async () => {
+  const finding = {
+    quote: "原稿",
+    reason: "理由",
+    suggestion: "修正案",
+    severity: "medium",
+    needsVerification: false,
+  };
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      id: "msg_test",
+      type: "message",
+      role: "assistant",
+      model: "claude-sonnet-5-5",
+      content: [{ type: "text", text: JSON.stringify({ findings: [finding] }) }],
+      stop_reason: "end_turn",
+      stop_sequence: null,
+      usage: { input_tokens: 12, output_tokens: 4 },
+    }),
+  );
+  const cookie = (
+    await writeSession(
+      {
+        token: "user-token",
+        login: "author",
+        repo: "author/manuscripts",
+        branch: "main",
+        expires: Date.now() + 600_000,
+      },
+      env,
+    )
+  ).split(";")[0];
+  const send = (accept?: string) =>
+    worker.fetch(
+      new Request(origin + "/api/writing-assist", {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          Cookie: cookie,
+          ...(accept ? { Accept: accept } : {}),
+        },
+        body: JSON.stringify({
+          model: "anthropic/claude-sonnet-5-5",
+          apiKey: "test-claude",
+          task: "review",
+          body: "原稿",
+          instruction: "",
+        }),
+      }),
+      env,
+    );
+  const structured = await send("application/json");
+  assert.match(structured.headers.get("Content-Type")!, /^application\/json/);
+  assert.deepEqual(await structured.json(), { findings: [finding] });
+  const markdown = await send();
+  assert.match(markdown.headers.get("Content-Type")!, /^text\/plain/);
+  assert.match(await markdown.text(), /^1\. \*\*重要度: 中\*\*\n   > 原稿/);
+});
+
 test("保存した API キーは同じ GitHub アカウントだけが再ログイン後も利用できる", async () => {
   const account = {
     token: "user-token",

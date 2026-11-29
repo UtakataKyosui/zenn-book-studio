@@ -115,16 +115,13 @@ paths:
                 description: For rewrite requested with Accept, newline-delimited progress, result, or error events. The result is the application/json object when compareRewrite is enabled, otherwise the text/plain string.
             application/json:
               schema:
-                type: object
-                required: [draft, reviewed]
-                properties:
-                  draft:
-                    $ref: "#/components/schemas/WritingVariant"
-                  reviewed:
-                    $ref: "#/components/schemas/WritingVariant"
+                oneOf:
+                  - $ref: "#/components/schemas/WritingComparison"
+                  - $ref: "#/components/schemas/WritingReview"
             text/plain:
               schema:
                 type: string
+                description: The suggestion. For review, the findings as Markdown.
         default:
           $ref: "#/components/responses/Error"
   /api/session:
@@ -423,6 +420,42 @@ components:
           schema:
             type: string
   schemas:
+    WritingComparison:
+      type: object
+      description: For rewrite with compareRewrite.
+      required: [draft, reviewed]
+      properties:
+        draft:
+          $ref: "#/components/schemas/WritingVariant"
+        reviewed:
+          $ref: "#/components/schemas/WritingVariant"
+    WritingReview:
+      type: object
+      description: For review requested with Accept application/json. Findings whose quote is not in the body are dropped.
+      required: [findings]
+      properties:
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/WritingFinding"
+    WritingFinding:
+      type: object
+      required: [quote, reason, suggestion, severity, needsVerification]
+      properties:
+        quote:
+          type: string
+          description: Text copied from the body.
+        reason:
+          type: string
+        suggestion:
+          type: string
+          description: Replacement for quote.
+        severity:
+          type: string
+          enum: [high, medium, low]
+        needsVerification:
+          type: boolean
+          description: The finding rests on a technical fact the model could not confirm.
     WritingVariant:
       type: object
       required: [text, elapsedMs]

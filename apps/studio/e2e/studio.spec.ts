@@ -108,6 +108,31 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   const metadata = "---\ntitle: 非公開の設定\n---\n";
   await page.route("/api/writing-assist", async (route) => {
     const input = route.request().postDataJSON();
+    if (input.task === "review") {
+      expect(input.body).toBe("レビュー済みの本文\n\n続きの本文\n");
+      expect(route.request().headers().accept).toBe("application/json");
+      await route.fulfill({
+        json: {
+          findings: [
+            {
+              quote: "続きの本文",
+              reason: "表現が曖昧です",
+              suggestion: "続きの文章",
+              severity: "high",
+              needsVerification: false,
+            },
+            {
+              quote: "本文",
+              reason: "原稿に2か所あります",
+              suggestion: "文章",
+              severity: "medium",
+              needsVerification: false,
+            },
+          ],
+        },
+      });
+      return;
+    }
     const rewrite = input.task === "rewrite";
     expect(input).toEqual({
       model: rewrite ? "anthropic/claude-opus-5-5" : "openai/gpt-6.2-sol",
@@ -213,6 +238,20 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   await expect(dialog.getByLabel("提案", { exact: true })).toHaveValue("続きの本文");
   await dialog.getByRole("button", { name: "本文の末尾に追加" }).click();
   await expect(source).toHaveValue(metadata + "レビュー済みの本文\n\n続きの本文\n");
+
+  await page.getByRole("button", { name: "AI 執筆補助" }).click();
+  await dialog.getByLabel("Claude Console の API キー").fill("test-claude-key");
+  await generate.click();
+  const findings = dialog.getByRole("list", { name: "校正の指摘" }).getByRole("listitem");
+  await expect(findings).toHaveCount(2);
+  await expect(findings.first()).toContainText("重要度: 高");
+  await expect(findings.last()).toContainText("重要度: 中");
+  await expect(findings.getByText("要確認")).toHaveCount(0);
+  // A quote that occurs twice cannot be placed, so only the first finding can be applied.
+  const apply = dialog.getByRole("button", { name: "この修正案を本文に反映" });
+  await expect(apply).toHaveCount(1);
+  await apply.click();
+  await expect(source).toHaveValue(metadata + "レビュー済みの本文\n\n続きの文章\n");
   expect(await (await request.get(sourceUrl)).text()).toBe(original);
 });
 

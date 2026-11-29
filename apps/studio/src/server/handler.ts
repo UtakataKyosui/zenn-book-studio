@@ -21,6 +21,7 @@ import { decode } from "../shared/validate.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
 import { streamWritingSuggestion } from "./writing-progress.ts";
 import {
+  generateWritingReview,
   generateWritingSuggestion,
   invalidWritingRequest,
   WritingGenerationError,
@@ -181,10 +182,16 @@ export function createStudioHandler({
               await pipeline(stream.body!, res);
               return true;
             }
-            const suggestion = await generateWritingSuggestion(
-              { ...input, apiKey: input.apiKey },
-              controller.signal,
-            );
+            const suggestion =
+              input.task === "review" && req.headers.accept?.includes("application/json")
+                ? await generateWritingReview(
+                    { ...input, task: "review", apiKey: input.apiKey },
+                    controller.signal,
+                  )
+                : await generateWritingSuggestion(
+                    { ...input, apiKey: input.apiKey },
+                    controller.signal,
+                  );
             if (!res.destroyed) {
               if (typeof suggestion === "string")
                 send(res, "text/plain; charset=utf-8", suggestion);

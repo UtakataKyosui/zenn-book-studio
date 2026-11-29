@@ -86,52 +86,73 @@ export const GenerateWritingSuggestionBody = zod.object({
   instruction: zod.string().max(generateWritingSuggestionBodyInstructionMax),
 });
 
-export const generateWritingSuggestionResponseDraftElapsedMsMin = 0;
+export const generateWritingSuggestionResponseOneDraftElapsedMsMin = 0;
 
-export const generateWritingSuggestionResponseDraftTokensMin = 0;
+export const generateWritingSuggestionResponseOneDraftTokensMin = 0;
 
-export const generateWritingSuggestionResponseDraftRepairsMin = 0;
-export const generateWritingSuggestionResponseDraftRepairsMax = 1;
+export const generateWritingSuggestionResponseOneDraftRepairsMin = 0;
+export const generateWritingSuggestionResponseOneDraftRepairsMax = 1;
 
-export const generateWritingSuggestionResponseReviewedElapsedMsMin = 0;
+export const generateWritingSuggestionResponseOneReviewedElapsedMsMin = 0;
 
-export const generateWritingSuggestionResponseReviewedTokensMin = 0;
+export const generateWritingSuggestionResponseOneReviewedTokensMin = 0;
 
-export const generateWritingSuggestionResponseReviewedRepairsMin = 0;
-export const generateWritingSuggestionResponseReviewedRepairsMax = 1;
+export const generateWritingSuggestionResponseOneReviewedRepairsMin = 0;
+export const generateWritingSuggestionResponseOneReviewedRepairsMax = 1;
 
-export const GenerateWritingSuggestionResponse = zod.object({
-  draft: zod
+export const GenerateWritingSuggestionResponse = zod.union([
+  zod
     .object({
-      text: zod.string(),
-      elapsedMs: zod.int().min(generateWritingSuggestionResponseDraftElapsedMsMin),
-      tokens: zod.int().min(generateWritingSuggestionResponseDraftTokensMin).optional(),
-      repairs: zod
-        .int()
-        .min(generateWritingSuggestionResponseDraftRepairsMin)
-        .max(generateWritingSuggestionResponseDraftRepairsMax)
-        .optional()
-        .describe(
-          "Times the model was asked to repair a suggestion that failed the Zenn notation check.",
-        ),
+      draft: zod
+        .object({
+          text: zod.string(),
+          elapsedMs: zod.int().min(generateWritingSuggestionResponseOneDraftElapsedMsMin),
+          tokens: zod.int().min(generateWritingSuggestionResponseOneDraftTokensMin).optional(),
+          repairs: zod
+            .int()
+            .min(generateWritingSuggestionResponseOneDraftRepairsMin)
+            .max(generateWritingSuggestionResponseOneDraftRepairsMax)
+            .optional()
+            .describe(
+              "Times the model was asked to repair a suggestion that failed the Zenn notation check.",
+            ),
+        })
+        .describe("elapsedMs and tokens include the repair, if any."),
+      reviewed: zod
+        .object({
+          text: zod.string(),
+          elapsedMs: zod.int().min(generateWritingSuggestionResponseOneReviewedElapsedMsMin),
+          tokens: zod.int().min(generateWritingSuggestionResponseOneReviewedTokensMin).optional(),
+          repairs: zod
+            .int()
+            .min(generateWritingSuggestionResponseOneReviewedRepairsMin)
+            .max(generateWritingSuggestionResponseOneReviewedRepairsMax)
+            .optional()
+            .describe(
+              "Times the model was asked to repair a suggestion that failed the Zenn notation check.",
+            ),
+        })
+        .describe("elapsedMs and tokens include the repair, if any."),
     })
-    .describe("elapsedMs and tokens include the repair, if any."),
-  reviewed: zod
+    .describe("For rewrite with compareRewrite."),
+  zod
     .object({
-      text: zod.string(),
-      elapsedMs: zod.int().min(generateWritingSuggestionResponseReviewedElapsedMsMin),
-      tokens: zod.int().min(generateWritingSuggestionResponseReviewedTokensMin).optional(),
-      repairs: zod
-        .int()
-        .min(generateWritingSuggestionResponseReviewedRepairsMin)
-        .max(generateWritingSuggestionResponseReviewedRepairsMax)
-        .optional()
-        .describe(
-          "Times the model was asked to repair a suggestion that failed the Zenn notation check.",
-        ),
+      findings: zod.array(
+        zod.object({
+          quote: zod.string().describe("Text copied from the body."),
+          reason: zod.string(),
+          suggestion: zod.string().describe("Replacement for quote."),
+          severity: zod.enum(["high", "medium", "low"]),
+          needsVerification: zod
+            .boolean()
+            .describe("The finding rests on a technical fact the model could not confirm."),
+        }),
+      ),
     })
-    .describe("elapsedMs and tokens include the repair, if any."),
-});
+    .describe(
+      "For review requested with Accept application/json. Findings whose quote is not in the body are dropped.",
+    ),
+]);
 
 /**
  * @summary Current login and repository. Only the online Worker and the local workspace mode serve it.

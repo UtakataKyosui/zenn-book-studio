@@ -86,14 +86,14 @@ test("linked page excerpts are passed to the model as reference data", async () 
       type: "message",
       role: "assistant",
       model: "claude-sonnet-5-5",
-      content: [{ type: "text", text: "指摘はありません" }],
+      content: [{ type: "text", text: JSON.stringify({ findings: [] }) }],
       stop_reason: "end_turn",
       stop_sequence: null,
       usage: { input_tokens: 12, output_tokens: 4 },
     });
   });
   const body = "[仕様](https://spec.example.com/) を参照してください。";
-  await generateWritingSuggestion(
+  const review = await generateWritingSuggestion(
     {
       task: "review",
       body,
@@ -105,6 +105,7 @@ test("linked page excerpts are passed to the model as reference data", async () 
     signal,
     (stage) => progress.push(stage),
   );
+  expect(review).toBe("指摘なし");
   expect(progress).toEqual(["research", "draft"]);
   expect(modelInput).toEqual({
     manuscript: body,
