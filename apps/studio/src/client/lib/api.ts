@@ -1,42 +1,149 @@
-export interface LibraryIndex {
-  files: string[];
-  /** Base URL of the zenn-cli preview server. */
-  zenn: string;
-  online?: boolean;
-  pdf?: boolean;
+import { Data, Effect } from "effect";
+import type { z } from "zod";
+import {
+  CreateChapterResponse,
+  GetBookSnapshotResponse,
+  GetLibraryResponse,
+  GetPreviewResponse,
+  GetSessionResponse,
+  ListRepositoriesResponse,
+} from "../../shared/api.zod.ts";
+
+export type LibraryIndex = z.output<typeof GetLibraryResponse>;
+export type Session = z.output<typeof GetSessionResponse>;
+export type RepositoryPage = z.output<typeof ListRepositoriesResponse>;
+
+/** The server rejected the request; `message` is its text/plain body, written for the user. */
+export class ApiResponseError extends Data.TaggedError("ApiResponseError")<{
+  readonly status: number;
+  readonly message: string;
+}> {}
+export class ApiNetworkError extends Data.TaggedError("ApiNetworkError")<{
+  readonly message: string;
+}> {}
+export class ApiPayloadError extends Data.TaggedError("ApiPayloadError")<{
+  readonly message: string;
+}> {}
+export class PdfError extends Data.TaggedError("PdfError")<{ readonly message: string }> {}
+
+export type ApiFailure = ApiResponseError | ApiNetworkError | ApiPayloadError | PdfError;
+
+const payloadError = () =>
+  new ApiPayloadError({
+    message: "サーバーからの応答の形式が正しくありません。再読み込みしてください",
+  });
+
+function request(url: string, init?: RequestInit) {
+  return Effect.gen(function* () {
+    const response = yield* Effect.tryPromise({
+      try: () => fetch(url, init),
+      catch: () =>
+        new ApiNetworkError({
+          message: "サーバーに接続できませんでした。通信状況を確認して再試行してください",
+        }),
+    });
+    if (!response.ok) {
+      const message = yield* Effect.tryPromise({ try: () => response.text(), catch: payloadError });
+      return yield* Effect.fail(new ApiResponseError({ status: response.status, message }));
+    }
+    return response;
+  });
 }
 
-async function request(url: string, options?: RequestInit) {
-  const response = await fetch(url, options);
-  if (!response.ok) throw Error(await response.text());
-  return response;
+function json<T extends z.ZodType>(schema: T, url: string, init?: RequestInit) {
+  return request(url, init).pipe(
+    Effect.flatMap((response) =>
+      Effect.tryPromise({ try: (): Promise<unknown> => response.json(), catch: payloadError }),
+    ),
+    Effect.flatMap((data) => {
+      const result = schema.safeParse(data);
+      return result.success
+        ? Effect.succeed(result.data as z.output<T>)
+        : Effect.fail(payloadError());
+    }),
+  );
 }
 
-const json = (method: string, body: unknown): RequestInit => ({
+function text(url: string, init?: RequestInit) {
+  return request(url, init).pipe(
+    Effect.flatMap((response) =>
+      Effect.tryPromise({ try: () => response.text(), catch: payloadError }),
+    ),
+  );
+}
+
+const send = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify(body),
 });
 
-export const api = {
-  library: async (): Promise<LibraryIndex> => (await request("/api/library")).json(),
-  read: async (id: string) => (await request("/api/source?id=" + encodeURIComponent(id))).text(),
+const query = (name: string, value: string | number) =>
+  "?" + name + "=" + encodeURIComponent(value);
+
+/** Studio API calls as Effects. Responses are validated with schemas generated from openapi.yaml. */
+export const apiEffect = {
+  /** Null when the local CLI runs without a workspace and has no session API. */
+  session: () =>
+    json(GetSessionResponse, "/api/session").pipe(
+      Effect.catchIf(
+        (error) => error._tag === "ApiResponseError" && error.status === 404,
+        () => Effect.succeed(null),
+      ),
+    ),
+  repositories: (page: number) =>
+    json(ListRepositoriesResponse, "/api/repositories" + query("page", page)),
+  selectRepository: (repo: string, branch: string) =>
+    text("/api/repository", send("PUT", { repo, branch })),
+  library: () => json(GetLibraryResponse, "/api/library"),
+  read: (id: string) => text("/api/source" + query("id", id)),
   write: (id: string, source: string, original: string | null) =>
-    request("/api/source?id=" + encodeURIComponent(id), json("PUT", { source, original })),
-  createBook: (slug: string, title: string) => request("/api/books", json("POST", { slug, title })),
-  createChapter: async (slug: string, chapter: string, title: string): Promise<string> =>
-    (await (await request("/api/chapters", json("POST", { slug, chapter, title }))).json()).id,
-  bookPdf: async (slug: string, online = false) => {
-    if (!online) return (await request("/api/book.pdf?book=" + encodeURIComponent(slug))).blob();
-    const input = await (
-      await request("/api/book-snapshot?book=" + encodeURIComponent(slug))
-    ).json();
-    const { browserPdf } = await import("./browser-pdf.ts");
-    return browserPdf(input);
-  },
-  preview: async (id: string): Promise<{ id: string; source: string }> =>
-    (await request("/api/preview?id=" + encodeURIComponent(id))).json(),
+    text("/api/source" + query("id", id), send("PUT", { source, original })),
+  createBook: (slug: string, title: string) => text("/api/books", send("POST", { slug, title })),
+  createChapter: (slug: string, chapter: string, title: string) =>
+    json(CreateChapterResponse, "/api/chapters", send("POST", { slug, chapter, title })).pipe(
+      Effect.map(({ id }) => id),
+    ),
+  bookPdf: (slug: string, online = false) =>
+    online
+      ? json(GetBookSnapshotResponse, "/api/book-snapshot" + query("book", slug)).pipe(
+          Effect.flatMap((input) =>
+            Effect.tryPromise({
+              try: async () => (await import("./browser-pdf.ts")).browserPdf(input),
+              catch: (cause) =>
+                new PdfError({ message: cause instanceof Error ? cause.message : String(cause) }),
+            }),
+          ),
+        )
+      : request("/api/book.pdf" + query("book", slug)).pipe(
+          Effect.flatMap((response) =>
+            Effect.tryPromise({ try: () => response.blob(), catch: payloadError }),
+          ),
+        ),
+  preview: (id: string) => json(GetPreviewResponse, "/api/preview" + query("id", id)),
 };
+
+/** Runs an API Effect; a failure rejects with an Error whose message is shown to the user as is. */
+export async function run<A>(program: Effect.Effect<A, ApiFailure>): Promise<A> {
+  const result = await Effect.runPromise(program.pipe(Effect.result));
+  if (result._tag === "Failure") throw Error(result.failure.message);
+  return result.success;
+}
+
+type Promised<T> = {
+  [K in keyof T]: T[K] extends (...args: infer P) => Effect.Effect<infer A, ApiFailure>
+    ? (...args: P) => Promise<A>
+    : never;
+};
+
+/** Promise versions of {@link apiEffect} for React Query and event handlers. */
+export const api = Object.fromEntries(
+  Object.entries(apiEffect).map(([name, call]) => [
+    name,
+    (...args: unknown[]) =>
+      run((call as (...args: unknown[]) => Effect.Effect<unknown, ApiFailure>)(...args)),
+  ]),
+) as Promised<typeof apiEffect>;
 
 export const bookOf = (id: string) => (id.startsWith("books/") ? id.split("/")[1] : "");
 

@@ -12,25 +12,10 @@ import { BookOpen, LogIn, Layers3, PenLine } from "lucide-react";
 import { StudioMark } from "@/components/studio-mark";
 import { Button } from "@/components/ui/button";
 import { Studio } from "@/studio";
-
-interface OnlineSession {
-  online: boolean;
-  local?: boolean;
-  login: string | null;
-  repo: string | null;
-  branch: string | null;
-}
-
-async function getSession(): Promise<OnlineSession | null> {
-  const response = await fetch("/api/session");
-  // The local CLI does not implement the online session API.
-  if (response.status === 404) return null;
-  if (!response.ok) throw Error(await response.text());
-  return response.json();
-}
+import { api } from "@/lib/api";
 
 export function OnlineStudio() {
-  const session = useQuery({ queryKey: ["session"], queryFn: getSession, retry: false });
+  const session = useQuery({ queryKey: ["session"], queryFn: api.session, retry: false });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const queryClient = useQueryClient();
