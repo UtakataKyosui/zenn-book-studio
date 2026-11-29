@@ -29,6 +29,8 @@ export default defineConfig({
   },
   test: {
     include: ["tests/**/*.test.ts"],
+    reporters: ["default", "./tests/server/evals/reporter.ts"],
+    setupFiles: ["@mastra/evals/vitest/setup"],
   },
   lint: {
     plugins: ["react", "typescript", "oxc"],
@@ -54,6 +56,12 @@ export default defineConfig({
       test: {
         command: "vp test",
         dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
+      },
+      // Live evals call the provider, so they run only on request and are never cached.
+      "test:evals": {
+        command: "vp test tests/server/evals",
+        dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
+        cache: false,
       },
       dev: {
         command: "vp dev",

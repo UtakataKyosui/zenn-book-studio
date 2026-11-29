@@ -36,6 +36,8 @@ Markdown の編集画面で「AI 執筆補助」を開くと、校正・改善�
 - Claude — Sonnet 5.5（初期選択）、Opus 5.5、Haiku 5.5、Fable 5.2、Sonnet 4.6
 - OpenAI — GPT-6.2 Sol、GPT-6.2 Astra、GPT-6.1 Terra、GPT-6 Luna、GPT-5.4 mini
 
+AI 執筆補助の品質は [Mastra の evals](https://mastra.ai/docs/evals/vitest-integration) で検証します。`tests/server/evals/` で生成処理を Mastra のワークフローとして登録し、提案が返ること、Zenn 記法が一字も変わらずに残ること、YAML ヘッダーがないこと、指定した事実（バージョンやコマンド）が残ることを採点します。通常の `vp test` では台本どおりに答えるモデルを使うため、API キーなしで評価の配線と検査を確認できます。実モデルでの評価は `WRITING_EVAL_API_KEY=<キー> vp run test:evals` で実行します（モデルは `WRITING_EVAL_MODEL`、既定は `anthropic/claude-haiku-5-5`）。API 利用料がかかります。GitHub Actions では「Writing evals」ワークフローを手動実行します。リポジトリのシークレット `ANTHROPIC_EVAL_API_KEY` または `OPENAI_EVAL_API_KEY` が必要です。
+
 ## Dashboardの検索
 
 「本」「記事」のタブで原稿一覧を切り替えます。入力中はタイトル・ファイル名で絞り込み、Enterまたは「意味検索」で選択中の一覧を意味の近い順に並べます。記事は本文、本は設定と章の本文も対象です。関連度順の上位20件を表示するため、関連の薄い原稿が含まれる場合があります。
