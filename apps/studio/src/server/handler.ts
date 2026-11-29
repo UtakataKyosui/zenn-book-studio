@@ -17,8 +17,10 @@ import { articleTitles } from "../shared/article-titles.ts";
 import { bookTitles } from "../shared/book-titles.ts";
 import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
+import { styleGuideStatus } from "../shared/style-guide.ts";
 import { decode } from "../shared/validate.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
+import { readStyleGuide } from "./style-guide-file.ts";
 import { streamWritingSuggestion } from "./writing-progress.ts";
 import {
   generateWritingReview,
@@ -125,6 +127,14 @@ export function createStudioHandler({
           );
           return true;
         }
+        if (url.pathname === "/api/style-guide") {
+          send(
+            res,
+            "application/json",
+            JSON.stringify(styleGuideStatus(readStyleGuide(library.root))),
+          );
+          return true;
+        }
         if (url.pathname === "/api/source") {
           send(res, "text/plain; charset=utf-8", library.read(id));
           return true;
@@ -168,30 +178,26 @@ export function createStudioHandler({
             send(res, "text/plain; charset=utf-8", "別の提案を生成中です", 409);
             return true;
           }
+          const request = {
+            ...input,
+            apiKey: input.apiKey,
+            styleRules: input.styleGuide ? readStyleGuide(library.root)?.text : undefined,
+          };
           const controller = new AbortController();
           const disconnect = () => controller.abort();
           res.once("close", disconnect);
           writing = true;
           try {
             if (input.task === "rewrite" && req.headers.accept === writingProgressType) {
-              const stream = streamWritingSuggestion(
-                { ...input, apiKey: input.apiKey },
-                controller.signal,
-              );
+              const stream = streamWritingSuggestion(request, controller.signal);
               res.writeHead(200, Object.fromEntries(stream.headers));
               await pipeline(stream.body!, res);
               return true;
             }
             const suggestion =
               input.task === "review" && req.headers.accept?.includes("application/json")
-                ? await generateWritingReview(
-                    { ...input, task: "review", apiKey: input.apiKey },
-                    controller.signal,
-                  )
-                : await generateWritingSuggestion(
-                    { ...input, apiKey: input.apiKey },
-                    controller.signal,
-                  );
+                ? await generateWritingReview({ ...request, task: "review" }, controller.signal)
+                : await generateWritingSuggestion(request, controller.signal);
             if (!res.destroyed) {
               if (typeof suggestion === "string")
                 send(res, "text/plain; charset=utf-8", suggestion);

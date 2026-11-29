@@ -43,9 +43,14 @@ test("オンライン版でキーを保存し、入力なしで提案を生成�
     saved = !saved;
     await route.fulfill({ status: 204 });
   });
+  await page.route("**/api/style-guide", (route) =>
+    route.fulfill({ json: { available: true, length: 4_500, truncated: true } }),
+  );
   let reviews = 0;
   await page.route("**/api/writing-assist", async (route) => {
     expect(route.request().postDataJSON()).not.toHaveProperty("apiKey");
+    // The second review is sent after opting out of the style guide.
+    expect(route.request().postDataJSON().styleGuide).toBe(reviews ? undefined : true);
     expect(route.request().headers().accept).toBe("application/json");
     await route.fulfill({
       json: {
@@ -74,6 +79,8 @@ test("オンライン版でキーを保存し、入力なしで提案を生成�
   await key.fill("test-key");
   await dialog.getByRole("button", { name: "このブラウザに保存" }).click();
   await expect(key).toHaveValue("");
+  await expect(dialog.getByText("スタイルガイドを適用中")).toBeVisible();
+  await expect(dialog.getByText("4,500文字のうち、先頭の4,000文字だけを使います。")).toBeVisible();
   await dialog.getByRole("button", { name: "提案を生成" }).click();
   const finding = dialog.getByRole("list", { name: "校正の指摘" }).getByRole("listitem");
   await expect(finding).toHaveCount(1);
@@ -81,6 +88,8 @@ test("オンライン版でキーを保存し、入力なしで提案を生成�
   await expect(finding).toContainText("要確認");
   await expect(finding).toContainText("表記が揺れています");
   await expect(finding).toContainText("修正案: Zenn の注意書き");
+  await dialog.getByRole("checkbox", { name: /スタイルガイド.*を使わない/ }).check();
+  await expect(dialog.getByText("スタイルガイドを適用中")).toHaveCount(0);
   await dialog.getByRole("button", { name: "提案を生成" }).click();
   await expect(dialog.getByText("指摘なし")).toBeVisible();
   await dialog.getByRole("button", { name: "保存済みキーを削除" }).click();

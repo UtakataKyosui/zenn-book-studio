@@ -94,6 +94,7 @@ export function WritingAssist({
   const [compare, setCompare] = useState(false);
   const [effort, setEffort] = useState<Effort | "">("");
   const [research, setResearch] = useState(false);
+  const [skipStyleGuide, setSkipStyleGuide] = useState(false);
   const [steps, setSteps] = useState<Step[]>(reviewSteps);
   const [comparison, setComparison] = useState<WritingComparison | null>(null);
   const [findings, setFindings] = useState<WritingFinding[] | null>(null);
@@ -111,6 +112,8 @@ export function WritingAssist({
     enabled: online,
     retry: false,
   });
+  const styleGuide = useQuery({ queryKey: ["style-guide"], queryFn: api.styleGuide, retry: false });
+  const applyingStyleGuide = styleGuide.data?.available === true && !skipStyleGuide;
   const provider = writingProvider(model);
   const saved = online && keys.data?.[provider] === true;
   const busy = pending || updatingKey;
@@ -154,6 +157,7 @@ export function WritingAssist({
         instruction,
         ...(effort && { effort }),
         ...(research && { researchLinks: true }),
+        ...(applyingStyleGuide && { styleGuide: true }),
       };
       if (task === "rewrite") {
         const planned = compare ? reviewSteps : rewriteSteps;
@@ -348,6 +352,29 @@ export function WritingAssist({
             <p className="text-sm text-muted-foreground">
               公開ページの本文の抜粋もモデルの提供元へ送信します。
             </p>
+          )}
+          {styleGuide.data?.available && (
+            <>
+              <Label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={skipStyleGuide}
+                  disabled={busy}
+                  onChange={(event) => setSkipStyleGuide(event.target.checked)}
+                />
+                スタイルガイド（.zenn-studio/style.md）を使わない
+              </Label>
+              {applyingStyleGuide && (
+                <p className="text-sm text-muted-foreground">
+                  スタイルガイドを適用中です。内容もモデルの提供元へ送信します。
+                  {styleGuide.data.truncated &&
+                    `${styleGuide.data.length.toLocaleString()}文字のうち、先頭の4,000文字だけを使います。`}
+                </p>
+              )}
+            </>
+          )}
+          {styleGuide.error && (
+            <p className="text-sm text-muted-foreground">{styleGuide.error.message}</p>
           )}
           {task === "rewrite" && (
             <Label className="flex items-center gap-2">

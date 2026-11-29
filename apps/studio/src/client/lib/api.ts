@@ -13,6 +13,7 @@ import {
   GetLibraryResponse,
   GetPreviewResponse,
   GetSessionResponse,
+  GetStyleGuideResponse,
   GetWritingKeysResponse,
   ListRepositoriesResponse,
   type UpdateWritingKeyBody,
@@ -148,6 +149,7 @@ export const apiEffect = {
   writingKeys: () => json(GetWritingKeysResponse, "/api/writing-keys"),
   updateWritingKey: (body: z.input<typeof UpdateWritingKeyBody>) =>
     request("/api/writing-keys", send("PUT", body)).pipe(Effect.asVoid),
+  styleGuide: () => json(GetStyleGuideResponse, "/api/style-guide"),
   writingSuggestion: (body: z.input<typeof GenerateWritingSuggestionBody>, signal: AbortSignal) =>
     text("/api/writing-assist", { ...send("POST", body), signal }),
   /** Review findings; without this Accept header the server answers with Markdown. */

@@ -82,6 +82,12 @@ export const GenerateWritingSuggestionBody = zod.object({
     .boolean()
     .optional()
     .describe("Fetch up to five public pages linked from the body and pass excerpts to the model."),
+  styleGuide: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Add the open repository's .zenn-studio/style.md, up to 4,000 characters, to the instructions. Ignored when the file is missing.",
+    ),
   body: zod.string().min(1).max(generateWritingSuggestionBodyBodyMax),
   instruction: zod.string().max(generateWritingSuggestionBodyInstructionMax),
 });
@@ -153,6 +159,20 @@ export const GenerateWritingSuggestionResponse = zod.union([
       "For review requested with Accept application/json. Findings whose quote is not in the body are dropped.",
     ),
 ]);
+
+/**
+ * @summary Whether the open repository has a style guide at .zenn-studio/style.md for writing assist.
+ */
+export const getStyleGuideResponseLengthMin = 0;
+
+export const GetStyleGuideResponse = zod.object({
+  available: zod.boolean(),
+  length: zod
+    .int()
+    .min(getStyleGuideResponseLengthMin)
+    .describe("Characters in the file. Zero when unavailable."),
+  truncated: zod.boolean().describe("Only the first 4,000 characters are sent to the model."),
+});
 
 /**
  * @summary Current login and repository. Only the online Worker and the local workspace mode serve it.
