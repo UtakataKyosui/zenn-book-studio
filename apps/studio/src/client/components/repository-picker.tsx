@@ -1,3 +1,4 @@
+import { Alert } from "@/components/ui/alert";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { BookOpen, LockKeyhole } from "lucide-react";
@@ -43,7 +44,7 @@ export function RepositoryPicker({
       </p>
       {query.isPending && <p role="status">リポジトリを読み込み中…</p>}
       {query.error && (
-        <div role="alert" className="grid gap-2 text-sm">
+        <Alert variant="destructive" className="grid gap-2 text-sm">
           <p>{query.error.message}</p>
           {local && (
             <p>
@@ -59,7 +60,7 @@ export function RepositoryPicker({
           >
             再読み込み
           </Button>
-        </div>
+        </Alert>
       )}
       <div className="repository-list" role="group" aria-label="GitHubリポジトリ">
         {filtered.map((repo) => (

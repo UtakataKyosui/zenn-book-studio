@@ -1,3 +1,4 @@
+import { Alert } from "@/components/ui/alert";
 import { RepositorySettings } from "@/components/repository-settings";
 import {
   Dialog,
@@ -40,9 +41,9 @@ export function OnlineStudio() {
   if (session.isPending) return <p className="p-6">読み込み中…</p>;
   if (session.error)
     return (
-      <p role="alert" className="p-6">
+      <Alert variant="destructive" className="m-6 w-auto">
         {session.error.message}
-      </p>
+      </Alert>
     );
   if (!session.data) return <Studio />;
   const user = session.data;
