@@ -34,6 +34,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { VditorEditor } from "@/components/vditor-editor";
 import { api, bookOf, defaultPrintSettings, templateFor } from "@/lib/api";
+import { savedLibraryChange } from "@/lib/library-refresh";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
 
 type Preview =
@@ -168,17 +169,20 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   async function save() {
     const s = session.current!;
     const text = s.current();
-    if (s.original === null || text !== s.original) {
+    const createdFile = s.original === null;
+    if (createdFile || text !== s.original) {
       await api.write(s.id, text, s.original);
       s.markSaved(text);
     }
     const p = print.current;
     const slug = bookOf(s.id);
+    let createdPrintSettings = false;
     if (slug && !s.id.endsWith("/print.yaml") && p.value !== p.baseline) {
+      createdPrintSettings = p.original === null;
       await api.write("books/" + slug + "/print.yaml", p.value, p.original);
       p.original = p.baseline = p.value;
     }
-    await refresh();
+    if (savedLibraryChange({ id: s.id, createdFile, createdPrintSettings })) await refresh();
     rerender();
     setStatus(library.data?.online ? "GitHubに保存しました" : "保存しました");
   }
