@@ -140,6 +140,27 @@ paths:
           $ref: "#/components/responses/Message"
         default:
           $ref: "#/components/responses/Error"
+  /api/books/rename:
+    post:
+      operationId: renameBook
+      summary: Changes a book's ID by moving its directory. The book's Zenn URL changes with it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, to]
+              properties:
+                from:
+                  type: string
+                to:
+                  type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Message"
+        default:
+          $ref: "#/components/responses/Error"
   /api/chapters:
     post:
       operationId: createChapter

@@ -6,6 +6,7 @@ import {
   CreateBookBody,
   CreateChapterBody,
   ListRepositoriesQueryParams,
+  RenameBookBody,
   SelectRepositoryBody,
   WriteSourceBody,
 } from "../shared/api.zod.ts";
@@ -122,7 +123,8 @@ export function createStudioHandler({
       const mutation =
         (req.method === "PUT" &&
           ["/api/source", ...(workspace ? ["/api/repository"] : [])].includes(url.pathname)) ||
-        (req.method === "POST" && ["/api/books", "/api/chapters"].includes(url.pathname));
+        (req.method === "POST" &&
+          ["/api/books", "/api/books/rename", "/api/chapters"].includes(url.pathname));
       if (mutation) {
         if (req.headers.origin !== origin || req.headers["content-type"] !== "application/json") {
           send(res, "text/plain", "Forbidden", 403);
@@ -146,6 +148,13 @@ export function createStudioHandler({
             Error("本のIDとタイトルが必要です"),
           );
           library.createBook(slug, title);
+        } else if (url.pathname === "/api/books/rename") {
+          const { from, to } = decode(RenameBookBody, data, () =>
+            Error("変更前と変更後の本のIDが必要です"),
+          );
+          library.renameBook(from, to);
+          send(res, "text/plain; charset=utf-8", "本のIDを変更しました");
+          return true;
         } else if (url.pathname === "/api/chapters") {
           const { slug, chapter, title } = decode(CreateChapterBody, data, () =>
             Error("本・章のIDとタイトルが必要です"),

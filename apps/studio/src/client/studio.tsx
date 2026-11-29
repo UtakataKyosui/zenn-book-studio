@@ -15,6 +15,7 @@ import {
   FilePlus,
   FileText,
   ImagePlus,
+  Pencil,
   Printer,
   Save,
   Settings2,
@@ -269,6 +270,23 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       setStatus("本を作成しました。「章を追加」で執筆を始められます。");
     });
 
+  const renameBook = () =>
+    run(async () => {
+      if (!(await switchable())) return;
+      const values = await dialogs.ask({
+        title: "本のIDを変更",
+        description:
+          "本のフォルダ名を変更します。ZennでのURLも変わるため、公開済みの本は注意してください。",
+        submit: "変更",
+        fields: [{ name: "to", label: "新しい本のID", placeholder: book }],
+      });
+      if (!values || values.to === book) return;
+      await api.renameBook(book, values.to);
+      const moved = active.replace("books/" + book + "/", "books/" + values.to + "/");
+      await select(moved, await refresh());
+      setStatus("本のIDを変更しました");
+    });
+
   const addChapter = () =>
     run(async () => {
       if (!(await switchable())) return;
@@ -415,6 +433,16 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
             >
               <FilePlus />
               章を追加
+            </Button>
+            <Button
+              id="rename-book"
+              size="sm"
+              variant="outline"
+              onClick={renameBook}
+              disabled={busy || !book}
+            >
+              <Pencil />
+              本のIDを変更
             </Button>
             <Button id="add" size="sm" variant="outline" onClick={addFile} disabled={busy}>
               <FilePlus />

@@ -42,6 +42,8 @@ export interface Library {
   read(id: string): string;
   save(id: string, source: string, original: string | null): void;
   createBook(slug: string, title: string): void;
+  /** Renames the book directory, keeping every file in it. */
+  renameBook(from: string, to: string): void;
   createChapter(slug: string, chapter: string, title: string): string;
 }
 
@@ -114,6 +116,18 @@ export function openLibrary(directory: string): Library {
         stringify({ title, summary: "", topics: [], published: false, price: 0, chapters: [] }),
         null,
       );
+    },
+    renameBook(from: string, to: string) {
+      if (
+        [from, to].some(
+          (value) => typeof value !== "string" || !new RegExp("^" + name + "$").test(value),
+        )
+      )
+        throw Error("本のIDが正しくありません");
+      const books = entries(join(root, "books"));
+      if (!books.some((e) => e.isDirectory() && e.name === from)) throw Error("本が見つかりません");
+      if (books.some((e) => e.name === to)) throw Error("同じIDの本が既にあります");
+      renameSync(join(root, "books", from), join(root, "books", to));
     },
     createChapter(slug: string, chapter: string, title: string) {
       if (
