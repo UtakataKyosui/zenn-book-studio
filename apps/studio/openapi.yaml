@@ -371,6 +371,26 @@ components:
           description: Book title from each book's config.yaml, keyed by book slug.
           additionalProperties:
             type: string
+        manuscriptMetadata:
+          type: object
+          description: Manuscript metadata keyed by article path or book config path.
+          additionalProperties:
+            type: object
+            required: [topics]
+            properties:
+              published:
+                type: boolean
+              type:
+                type: string
+              topics:
+                type: array
+                items:
+                  type: string
+        publicationStatus:
+          type: object
+          description: Published setting keyed by article path or book config path.
+          additionalProperties:
+            type: boolean
         zenn:
           type: string
           description: Base URL of the zenn-cli preview server; empty online.

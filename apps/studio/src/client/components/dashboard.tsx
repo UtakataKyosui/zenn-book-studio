@@ -16,6 +16,9 @@ export function Dashboard({
   onSelect: (id: string) => void;
 }) {
   const [kind, setKind] = useState("本");
+  const [publication, setPublication] = useState("all");
+  const [articleType, setArticleType] = useState("");
+  const [topic, setTopic] = useState("");
   const [search, setSearch] = useState("");
   const [result, setResult] = useState<string[] | null>(null);
   const [progress, setProgress] = useState("");
@@ -61,7 +64,26 @@ export function Dashboard({
       kind: "記事",
     })),
   ];
-  const current = entries.filter((entry) => entry.kind === kind);
+  const topics = [
+    ...new Set(
+      entries
+        .filter((entry) => entry.kind === kind)
+        .flatMap((entry) => library?.manuscriptMetadata?.[entry.id]?.topics ?? []),
+    ),
+  ].sort((a, b) => a.localeCompare(b));
+  const current = entries.filter((entry) => {
+    if (entry.kind !== kind) return false;
+    const metadata = library?.manuscriptMetadata?.[entry.id];
+    if (kind === "記事" && articleType && metadata?.type !== articleType) return false;
+    if (topic && !metadata?.topics.includes(topic)) return false;
+    const published = library?.publicationStatus?.[entry.id];
+    return (
+      publication === "all" ||
+      (publication === "published" && published === true) ||
+      (publication === "draft" && published === false) ||
+      (publication === "unknown" && published === undefined)
+    );
+  });
   const visible = result
     ? result.flatMap((id) => current.filter((entry) => entry.id === id))
     : current.filter((entry) => matches(`${entry.title} ${entry.label}`));
@@ -124,6 +146,7 @@ export function Dashboard({
         onValueChange={(next) => {
           cancel();
           setKind(next);
+          setTopic("");
         }}
       >
         <div className="my-8 flex flex-wrap items-center justify-between gap-4">
@@ -136,6 +159,57 @@ export function Dashboard({
               記事 ({articles.length})
             </TabsTrigger>
           </TabsList>
+          <label className="flex items-center gap-2 text-sm">
+            公開状態
+            <select
+              className="h-10 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-primary"
+              value={publication}
+              onChange={(event) => {
+                cancel();
+                setPublication(event.target.value);
+              }}
+            >
+              <option value="all">すべて</option>
+              <option value="published">公開済み</option>
+              <option value="draft">未公開</option>
+              <option value="unknown">公開状態不明</option>
+            </select>
+          </label>
+          {kind === "記事" && (
+            <label className="flex items-center gap-2 text-sm">
+              type
+              <select
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-primary"
+                value={articleType}
+                onChange={(event) => {
+                  cancel();
+                  setArticleType(event.target.value);
+                }}
+              >
+                <option value="">すべて</option>
+                <option value="tech">tech（技術記事）</option>
+                <option value="idea">idea（アイデア）</option>
+              </select>
+            </label>
+          )}
+          <label className="flex min-w-0 items-center gap-2 text-sm">
+            topics
+            <select
+              className="h-10 min-w-0 max-w-64 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-primary"
+              value={topic}
+              onChange={(event) => {
+                cancel();
+                setTopic(event.target.value);
+              }}
+            >
+              <option value="">すべて</option>
+              {topics.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </label>
           <form
             className="flex w-full flex-wrap gap-2 sm:w-auto"
             onSubmit={(event) => {
@@ -189,7 +263,7 @@ export function Dashboard({
             <p role="status">原稿を読み込み中…</p>
           ) : visible.length === 0 ? (
             <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
-              {search.trim()
+              {search.trim() || publication !== "all" || topic || (kind === "記事" && articleType)
                 ? "一致する記事・本がありません。"
                 : `${kind}がありません。「${kind}を作成」から執筆をはじめましょう。`}
             </p>
@@ -209,6 +283,19 @@ export function Dashboard({
                     <div className="mb-6 flex w-full items-center gap-2 text-sm text-muted-foreground">
                       <Icon className="size-5 text-primary" />
                       {entry.kind}
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
+                          library.publicationStatus?.[entry.id] === true
+                            ? "border-primary/30 bg-primary/10 text-primary"
+                            : "border-border bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {library.publicationStatus?.[entry.id] === true
+                          ? "公開済み"
+                          : library.publicationStatus?.[entry.id] === false
+                            ? "未公開"
+                            : "公開状態不明"}
+                      </span>
                       <ArrowUpRight className="ml-auto size-4" />
                     </div>
                     <h3 className="w-full break-words text-lg font-semibold">{entry.title}</h3>
