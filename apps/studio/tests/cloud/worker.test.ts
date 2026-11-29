@@ -208,6 +208,19 @@ test("本と章を作成し目次と章を同一コミットに保存、古い�
   );
 });
 
+test("読み込み上限を超える原稿はコミット前に拒否する", async () => {
+  const { call, commits } = await start();
+  await call("/api/books", "POST", { slug: "demo", title: "本" });
+  const before = commits.length;
+  const large = "あ".repeat(Math.ceil((4 * 1024 * 1024) / 3) + 1);
+  assert.equal(
+    (await call("/api/source?id=books/demo/large.md", "PUT", { source: large, original: null }))
+      .status,
+    413,
+  );
+  assert.equal(commits.length, before);
+});
+
 test("ブランチの競合時に章と目次の片方だけが反映されない", async () => {
   const { call, race, current } = await start();
   await call("/api/books", "POST", { slug: "demo", title: "本" });

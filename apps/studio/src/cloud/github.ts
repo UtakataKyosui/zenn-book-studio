@@ -4,6 +4,8 @@ export const slugPattern = /^[a-z0-9][a-z0-9._-]*$/;
 export const imagePath =
   /^(?:images\/|books\/[a-z0-9][a-z0-9._-]*\/|articles\/)[a-zA-Z0-9/_.-]+\.(?:png|jpg|jpeg|gif|webp)$/i;
 
+export const maxManuscriptBytes = 4 * 1024 * 1024;
+
 export class HttpError extends Error {
   constructor(
     public status: number,
@@ -84,7 +86,7 @@ export class GithubLibrary {
       (e) => e.path === id && e.type === "blob" && e.mode === "100644",
     );
     if (!entry) throw new HttpError(404, "ファイルが見つかりません");
-    if ((entry.size ?? 0) > 4 * 1024 * 1024) throw new HttpError(413, "ファイルが大きすぎます");
+    if ((entry.size ?? 0) > maxManuscriptBytes) throw new HttpError(413, "ファイルが大きすぎます");
     const blob = await this.api<{ content: string; encoding: string }>("/git/blobs/" + entry.sha);
     if (blob.encoding !== "base64") throw Error("GitHubのファイル形式に対応していません");
     return Uint8Array.from(atob(blob.content.replace(/\s/g, "")), (c) => c.charCodeAt(0));
@@ -103,6 +105,8 @@ export class GithubLibrary {
     for (const change of changes) {
       if (!manuscriptPath.test(change.path))
         throw new HttpError(400, "原稿のパスが正しくありません");
+      if (new TextEncoder().encode(change.source).length > maxManuscriptBytes)
+        throw new HttpError(413, "ファイルが大きすぎます");
       const entry = snapshot.entries.find((e) => e.path === change.path);
       if (
         change.original === null
