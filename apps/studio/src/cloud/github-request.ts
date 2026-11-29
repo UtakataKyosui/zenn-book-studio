@@ -12,7 +12,11 @@ export function githubRequest(url: string, init: RequestInit) {
   return Effect.gen(function* () {
     const response = yield* Effect.tryPromise({
       try: () => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) }),
-      catch: () => new GithubNetworkError(),
+      catch: (error) => {
+        // Log only the error class; messages may echo request details.
+        console.error("github fetch failed:", error instanceof Error ? error.name : typeof error);
+        return new GithubNetworkError();
+      },
     });
     if (!response.ok)
       return yield* Effect.fail(
