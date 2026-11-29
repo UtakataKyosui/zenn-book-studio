@@ -396,3 +396,24 @@ test("不正なprint.yamlはPDF取得で400になる", async () => {
   assert.equal(response.status, 400);
   assert.match(await response.text(), /print.yaml.*設定/);
 });
+
+test("型の合わないリクエストボディとページ番号をGitHubへ送る前に400で拒否する", async () => {
+  const { call, calls } = await start();
+  const cases: [string, string, unknown, RegExp][] = [
+    ["POST", "/api/books", { slug: "demo" }, /本のIDとタイトル/],
+    ["POST", "/api/chapters", { slug: "demo", chapter: 1, title: "章" }, /本・章のIDとタイトル/],
+    ["PUT", "/api/source?id=articles/a.md", { source: "x" }, /本文と保存前の原稿/],
+    ["PUT", "/api/repository", { repo: 1 }, /リポジトリ/],
+  ];
+  for (const [method, path, body, message] of cases) {
+    const response = await call(path, method, body);
+    assert.equal(response.status, 400);
+    assert.match(await response.text(), message);
+  }
+  for (const page of ["0", "1.5", "abc", "1001"]) {
+    const response = await call("/api/repositories?page=" + page);
+    assert.equal(response.status, 400);
+    assert.equal(await response.text(), "ページ番号が正しくありません");
+  }
+  assert.ok(calls.every((call) => call.method === "GET"));
+});

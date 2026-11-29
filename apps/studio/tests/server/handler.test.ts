@@ -120,3 +120,19 @@ test("存在しない原稿画像は絶対パスを含まない404を返す", as
   }
   assert.equal((await call("/manuscripts/secret.txt")).status, 400);
 });
+
+test("型の合わないリクエストボディを日本語の理由つき400で拒否し、何も書き込まない", async () => {
+  const { library, post } = await start();
+  const cases: [string, string, unknown, RegExp][] = [
+    ["POST", "/api/books", { slug: "demo", title: 1 }, /本のIDとタイトル/],
+    ["POST", "/api/chapters", { slug: "demo", title: "章" }, /本・章のIDとタイトル/],
+    ["PUT", "/api/source?id=articles/a.md", { source: "x" }, /本文と保存前の原稿/],
+    ["PUT", "/api/source?id=articles/a.md", { source: 1, original: null }, /本文と保存前の原稿/],
+  ];
+  for (const [method, path, body, message] of cases) {
+    const response = await post(method, path, body);
+    assert.equal(response.status, 400);
+    assert.match(await response.text(), message);
+  }
+  assert.deepEqual(library.list(), []);
+});

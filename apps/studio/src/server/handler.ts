@@ -2,6 +2,14 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { renderBookPdf, type Library } from "@utakatakyosui/zenn-book-core";
 import type { LocalWorkspace } from "./workspace.ts";
 import { readAsset } from "./assets.ts";
+import {
+  CreateBookBody,
+  CreateChapterBody,
+  ListRepositoriesQueryParams,
+  SelectRepositoryBody,
+  WriteSourceBody,
+} from "../shared/api.zod.ts";
+import { decode } from "../shared/validate.ts";
 
 export interface StudioHandlerOptions {
   library: Library;
@@ -63,9 +71,11 @@ export function createStudioHandler({
           return true;
         }
         if (workspace && url.pathname === "/api/repositories") {
-          const page = Number(url.searchParams.get("page") ?? 1);
-          if (!Number.isInteger(page) || page < 1 || page > 1000)
-            throw Error("ページ番号が正しくありません");
+          const { page } = decode(
+            ListRepositoriesQueryParams,
+            Object.fromEntries(url.searchParams),
+            () => Error("ページ番号が正しくありません"),
+          );
           send(res, "application/json", JSON.stringify(await workspace.repositories(page)));
           return true;
         }
@@ -114,27 +124,34 @@ export function createStudioHandler({
           return true;
         }
         if (workspace && url.pathname === "/api/repository") {
-          if (typeof data.repo !== "string") throw Error("リポジトリを選択してください");
-          await workspace.select(data.repo);
+          const { repo } = decode(SelectRepositoryBody, data, () =>
+            Error("リポジトリを選択してください"),
+          );
+          await workspace.select(repo);
           send(res, "text/plain; charset=utf-8", "リポジトリを開きました");
           return true;
         }
-        if (url.pathname === "/api/books")
-          library.createBook(data.slug as string, data.title as string);
-        else if (url.pathname === "/api/chapters") {
+        if (url.pathname === "/api/books") {
+          const { slug, title } = decode(CreateBookBody, data, () =>
+            Error("本のIDとタイトルが必要です"),
+          );
+          library.createBook(slug, title);
+        } else if (url.pathname === "/api/chapters") {
+          const { slug, chapter, title } = decode(CreateChapterBody, data, () =>
+            Error("本・章のIDとタイトルが必要です"),
+          );
           send(
             res,
             "application/json",
-            JSON.stringify({
-              id: library.createChapter(
-                data.slug as string,
-                data.chapter as string,
-                data.title as string,
-              ),
-            }),
+            JSON.stringify({ id: library.createChapter(slug, chapter, title) }),
           );
           return true;
-        } else library.save(id, data.source as string, data.original as string | null);
+        } else {
+          const { source, original } = decode(WriteSourceBody, data, () =>
+            Error("本文と保存前の原稿が必要です"),
+          );
+          library.save(id, source, original);
+        }
         send(res, "text/plain; charset=utf-8", "保存しました");
         return true;
       }
