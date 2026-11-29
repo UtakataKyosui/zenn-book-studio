@@ -9,6 +9,7 @@ import { writingInstructions } from "../shared/writing-assist.ts";
 import type { WritingStage } from "../shared/writing-progress.ts";
 import { researchLinks } from "./link-research.ts";
 import { yomiyasuSkill } from "./yomiyasu.ts";
+import { tsuzuriSkill } from "./tsuzuri.ts";
 import { rejected, WritingGenerationError } from "./writing-errors.ts";
 import {
   finishSuggestion,
@@ -220,6 +221,7 @@ async function writing<T>(
               ? []
               : [
                   yomiyasuSkill.instructions,
+                  tsuzuriSkill.instructions,
                   "yomiyasu の方針は校正の判断に使ってください。回答の形式は依頼内容に従い、校正では指定された JSON スキーマ、推敲では本文だけを返してください。コード、識別子、引用、正式名称を禁止語として書き換えないでください。機械的な Lint を実行したと報告しないでください。",
                 ]),
             ...(styleRules ? [styleGuideInstructions(styleRules)] : []),

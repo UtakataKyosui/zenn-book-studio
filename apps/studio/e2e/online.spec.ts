@@ -221,6 +221,10 @@ test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存
   await page.locator("#source-mode").click();
   await page.locator("#source").fill(source + "オンラインで追記\n");
   await page.locator("#save").click();
+  await page
+    .getByRole("dialog", { name: "保存前チェック", exact: true })
+    .getByRole("button", { name: "AIチェックを省略して保存", exact: true })
+    .click();
   await expect(page.locator("#status")).toHaveText("GitHubに保存しました");
   expect(saved).toContain("オンラインで追記");
 });

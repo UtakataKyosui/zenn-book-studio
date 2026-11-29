@@ -63,6 +63,10 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
   await page.keyboard.press("End");
   await page.keyboard.type("追記しました。");
   await page.locator("#save").click();
+  await page
+    .getByRole("dialog", { name: "保存前チェック", exact: true })
+    .getByRole("button", { name: "AIチェックを省略して保存", exact: true })
+    .click();
   await expect(page.locator("#status")).toHaveText("保存しました");
   const saved = await (await request.get(sourceUrl)).text();
   expect(saved).toContain("追記しました。");
@@ -78,6 +82,10 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
   await fill(page, { path: "/images/sample.png", alt: "サンプル画像" }, "挿入");
   await expect(document.locator("img")).toBeVisible();
   await page.locator("#save").click();
+  await page
+    .getByRole("dialog", { name: "保存前チェック", exact: true })
+    .getByRole("button", { name: "AIチェックを省略して保存", exact: true })
+    .click();
   await expect(page.locator("#status")).toHaveText("保存しました");
   expect(await (await request.get(sourceUrl)).text()).toContain("/images/sample.png");
 
@@ -294,6 +302,10 @@ test("Dashboardから記事を作成して保存する", async ({ page, request 
   await expect(page.locator(".manuscript-sidebar")).toHaveCount(0);
   await expect(page.locator("#print")).toHaveCount(0);
   await page.locator("#save").click();
+  await page
+    .getByRole("dialog", { name: "保存前チェック", exact: true })
+    .getByRole("button", { name: "AIチェックを省略して保存", exact: true })
+    .click();
   await expect(page.locator("#status")).toHaveText("保存しました");
   expect(await (await request.get("/api/source?id=articles/dashboard-post.md")).text()).toContain(
     "title: 新しい記事",

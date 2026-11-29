@@ -72,7 +72,7 @@ export function ManuscriptCheck({ source, enabled, onClose, onLocate, onAI }: Pr
             {enabled.textlint && <option value="Textlint">Textlint（AI 表現を含む）</option>}
           </select>
           <Button variant="outline" onClick={onAI}>
-            yomiyasu で AI 校正
+            yomiyasu・tsuzuri で AI 校正
           </Button>
         </div>
         <p role="status" className="text-sm">

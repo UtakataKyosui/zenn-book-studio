@@ -144,7 +144,7 @@ for (const online of [false, true]) {
       )
       .toBe(source.indexOf("* 項目"));
     await page.getByRole("button", { name: "原稿チェック", exact: true }).click();
-    await dialog.getByRole("button", { name: "yomiyasu で AI 校正" }).click();
+    await dialog.getByRole("button", { name: "yomiyasu・tsuzuri で AI 校正" }).click();
     const ai = page.getByRole("dialog", { name: "AI 執筆補助", exact: true });
     await expect(ai).toBeVisible();
     await expect(ai.getByLabel("依頼内容")).toHaveValue("review");
