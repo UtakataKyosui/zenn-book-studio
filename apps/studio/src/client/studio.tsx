@@ -7,6 +7,7 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { StudioMark } from "@/components/studio-mark";
+import { Dashboard } from "@/components/dashboard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookPlus,
@@ -31,7 +32,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { VditorEditor } from "@/components/vditor-editor";
-import { api, bookOf, defaultPrintSettings, newFilePattern, templateFor } from "@/lib/api";
+import { api, bookOf, defaultPrintSettings, templateFor } from "@/lib/api";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
 
 type Preview =
@@ -76,6 +77,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   const [metadata, setMetadata] = useState("");
   const [status, setStatus] = useState("");
   const [preview, setPreview] = useState<Preview>(null);
+  const [dashboard, setDashboard] = useState(true);
 
   const doc = session.current;
   const active = doc?.id ?? "";
@@ -128,6 +130,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   }
 
   function open(next: ManuscriptSession | null, settings: PrintSettings) {
+    setDashboard(!next);
     session.current = next;
     print.current = settings;
     setManuscriptBase(next?.id ?? "");
@@ -226,14 +229,6 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
     setEditorState((previous) => (vditor ? "ready" : previous === "ready" ? "loading" : "failed"));
   }, []);
 
-  // Open the first manuscript once the editor has settled (or failed to load).
-  const started = useRef(false);
-  useEffect(() => {
-    if (started.current || editorState === "loading" || !library.data) return;
-    started.current = true;
-    void run(() => select(library.data.files[0] ?? "", library.data.files));
-  });
-
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
       try {
@@ -307,26 +302,24 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       setStatus("章を作成し、本の目次に追加しました");
     });
 
-  const addFile = () =>
+  const addArticle = () =>
     run(async () => {
       const values = await dialogs.ask({
-        title: "ファイルを作成",
+        title: "記事を作成",
         submit: "作成",
         fields: [
           {
             name: "id",
-            label: "保存先",
-            placeholder: "articles/my-first-post.md、books/my-first-book/intro.md",
+            label: "記事のID",
+            placeholder: "my-first-post",
           },
         ],
       });
       if (!values || !(await switchable())) return;
-      const id = values.id;
+      const id = "articles/" + values.id + ".md";
       if (library.data?.files.includes(id)) throw Error("同じ名前の原稿があります");
-      if (!newFilePattern.test(id))
-        throw Error(
-          "保存先は articles/名前.md または books/本のID/名前.md・config.yaml・print.yaml を指定してください。名前は小文字英数字で始め、小文字英数字・.・_・-を使えます",
-        );
+      if (!/^[a-z0-9][a-z0-9._-]*$/.test(values.id))
+        throw Error("記事のIDは小文字英数字で始め、小文字英数字・.・_・-を使えます");
       open(new ManuscriptSession(id, null, templateFor(id)), freshPrint());
       setStatus(id + "（未保存）");
     });
@@ -381,28 +374,71 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
           {isNew && <Badge variant="secondary">未保存</Badge>}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Button id="save" onClick={() => run(save)} disabled={busy || !active}>
-            <Save />
-            保存
-          </Button>
-          <Button
-            id="web"
-            variant="outline"
-            onClick={() => run(() => showPreview(false))}
-            disabled={busy || !active}
-          >
-            <Eye />
-            Zennで確認
-          </Button>
-          <Button
-            id="print"
-            variant="outline"
-            onClick={() => run(() => showPreview(true))}
-            disabled={busy || !book || library.data?.pdf === false}
-          >
-            <Printer />
-            技術書典向けPDF
-          </Button>
+          {!dashboard && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  if (await switchable()) open(null, freshPrint());
+                })
+              }
+            >
+              Dashboardに戻る
+            </Button>
+          )}
+          {dashboard && (
+            <>
+              <Button id="add-book" onClick={addBook} disabled={busy || editorState === "loading"}>
+                <BookPlus />
+                本を作成
+              </Button>
+              <Button
+                variant="outline"
+                onClick={addArticle}
+                disabled={busy || editorState === "loading"}
+              >
+                <FilePlus />
+                記事を作成
+              </Button>
+              {onOpenSettings && (
+                <Button variant="ghost" onClick={onOpenSettings}>
+                  <Settings2 />
+                  設定
+                </Button>
+              )}
+            </>
+          )}
+          {!dashboard && !book && onOpenSettings && (
+            <Button variant="ghost" onClick={onOpenSettings}>
+              <Settings2 />
+              設定
+            </Button>
+          )}
+          <div className={dashboard ? "hidden" : "flex flex-wrap gap-2"}>
+            <Button id="save" onClick={() => run(save)} disabled={busy || !active}>
+              <Save />
+              保存
+            </Button>
+            <Button
+              id="web"
+              variant="outline"
+              onClick={() => run(() => showPreview(false))}
+              disabled={busy || !active}
+            >
+              <Eye />
+              Zennで確認
+            </Button>
+            <Button
+              id="print"
+              variant="outline"
+              onClick={() => run(() => showPreview(true))}
+              disabled={busy || !book || library.data?.pdf === false}
+            >
+              <Printer />
+              技術書典向けPDF
+            </Button>
+          </div>
         </div>
       </header>
       <output
@@ -415,58 +451,69 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
           "原稿を選んで執筆をはじめましょう。変更は「保存」で反映されます。"}
       </output>
 
-      <div className="workspace-grid grid flex-1 gap-5 p-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
-        <aside className="manuscript-sidebar flex min-w-0 flex-col gap-5 rounded-lg border p-4">
-          <div>
-            <p className="eyebrow">LIBRARY</p>
-            <h2 className="mt-1 text-base font-semibold">原稿一覧</h2>
-          </div>
-          <div className="grid gap-2">
-            <Button id="add-book" size="sm" variant="outline" onClick={addBook} disabled={busy}>
-              <BookPlus />
-              本を作成
-            </Button>
-            <Button
-              id="add-chapter"
-              size="sm"
-              variant="outline"
-              onClick={addChapter}
-              disabled={busy || !book}
-            >
-              <FilePlus />
-              章を追加
-            </Button>
-            <Button
-              id="rename-book"
-              size="sm"
-              variant="outline"
-              onClick={renameBook}
-              disabled={busy || !book}
-            >
-              <Pencil />
-              本のIDを変更
-            </Button>
-            <Button id="add" size="sm" variant="outline" onClick={addFile} disabled={busy}>
-              <FilePlus />
-              ファイルを作成
-            </Button>
-          </div>
-          <FileTree
-            files={library.data?.files ?? []}
-            bookTitles={library.data?.bookTitles ?? {}}
-            active={active}
-            disabled={busy}
-            onSelect={onSelect}
-          />
-          {onOpenSettings && (
-            <div className="mt-auto border-t pt-3">
-              <Button variant="ghost" className="w-full justify-start" onClick={onOpenSettings}>
-                <Settings2 />
-                設定
+      {dashboard && (
+        <Dashboard
+          library={library.data}
+          disabled={busy || editorState === "loading"}
+          onSelect={onSelect}
+        />
+      )}
+      <div
+        className={
+          dashboard
+            ? "hidden"
+            : book
+              ? "workspace-grid grid flex-1 gap-5 p-5 lg:grid-cols-[14rem_minmax(0,1fr)]"
+              : "workspace-grid grid flex-1 gap-5 p-5"
+        }
+      >
+        {book && (
+          <aside className="manuscript-sidebar flex min-w-0 flex-col gap-5 rounded-lg border p-4">
+            <div>
+              <p className="eyebrow">LIBRARY</p>
+              <h2 className="mt-1 text-base font-semibold">
+                {library.data?.bookTitles?.[book] ?? book}
+              </h2>
+            </div>
+            <div className="grid gap-2">
+              <Button
+                id="add-chapter"
+                size="sm"
+                variant="outline"
+                onClick={addChapter}
+                disabled={busy || !book}
+              >
+                <FilePlus />
+                章を追加
+              </Button>
+              <Button
+                id="rename-book"
+                size="sm"
+                variant="outline"
+                onClick={renameBook}
+                disabled={busy || !book}
+              >
+                <Pencil />
+                本のIDを変更
               </Button>
             </div>
-          )}
-        </aside>
+            <FileTree
+              files={(library.data?.files ?? []).filter((id) => bookOf(id) === book)}
+              bookTitles={library.data?.bookTitles ?? {}}
+              active={active}
+              disabled={busy}
+              onSelect={onSelect}
+            />
+            {onOpenSettings && (
+              <div className="mt-auto border-t pt-3">
+                <Button variant="ghost" className="w-full justify-start" onClick={onOpenSettings}>
+                  <Settings2 />
+                  設定
+                </Button>
+              </div>
+            )}
+          </aside>
+        )}
 
         <main className="editor-column flex min-w-0 flex-col gap-3">
           <div className="pane-heading">

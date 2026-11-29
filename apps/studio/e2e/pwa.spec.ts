@@ -33,6 +33,7 @@ test("Service Workerがアプリの画面だけを保存し、オフラインで
     )
     .toBe(true);
   // Load the manuscript list and an image so private routes are requested while controlled.
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
   await expect(page.getByTestId("active-file")).not.toBeEmpty();
   await page.evaluate(() => fetch("/images/sample.png"));
 
