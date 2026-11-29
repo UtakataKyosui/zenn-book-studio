@@ -10,6 +10,50 @@ info:
 servers:
   - url: /
 paths:
+  /api/writing-keys:
+    get:
+      operationId: getWritingKeys
+      summary: Report which providers have a key saved in this browser.
+      responses:
+        "200":
+          description: Saved key availability
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [anthropic, openai]
+                properties:
+                  anthropic:
+                    type: boolean
+                  openai:
+                    type: boolean
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: updateWritingKey
+      summary: Save a provider key or remove it by sending null.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, apiKey]
+              properties:
+                provider:
+                  type: string
+                  enum: [anthropic, openai]
+                apiKey:
+                  type: [string, "null"]
+                  minLength: 1
+                  maxLength: 512
+                  pattern: "^[!-~]+$"
+                  writeOnly: true
+      responses:
+        "204":
+          description: Key updated
+        default:
+          $ref: "#/components/responses/Error"
   /api/writing-assist:
     post:
       operationId: generateWritingSuggestion
@@ -20,7 +64,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [model, apiKey, task, body, instruction]
+              required: [model, task, body, instruction]
               properties:
                 model:
                   type: string
@@ -44,6 +88,9 @@ paths:
                 task:
                   type: string
                   enum: [review, rewrite, continue]
+                compareRewrite:
+                  type: boolean
+                  description: For rewrite, return the original suggestion and its independently reviewed version.
                 body:
                   type: string
                   minLength: 1
@@ -55,6 +102,19 @@ paths:
         "200":
           description: Writing suggestion
           content:
+            application/x-ndjson:
+              schema:
+                type: string
+                description: When compareRewrite is enabled and requested with Accept, newline-delimited progress, result, or error events.
+            application/json:
+              schema:
+                type: object
+                required: [draft, reviewed]
+                properties:
+                  draft:
+                    $ref: "#/components/schemas/WritingVariant"
+                  reviewed:
+                    $ref: "#/components/schemas/WritingVariant"
             text/plain:
               schema:
                 type: string
@@ -356,6 +416,18 @@ components:
           schema:
             type: string
   schemas:
+    WritingVariant:
+      type: object
+      required: [text, elapsedMs]
+      properties:
+        text:
+          type: string
+        elapsedMs:
+          type: integer
+          minimum: 0
+        tokens:
+          type: integer
+          minimum: 0
     Session:
       type: object
       required: [online, login, repo, branch]

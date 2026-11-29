@@ -9,6 +9,7 @@ export interface CloudEnv {
 export interface Session {
   token: string;
   login: string;
+  userId?: number;
   repo?: string;
   branch?: string;
   expires: number;
@@ -67,7 +68,7 @@ export async function unseal<T>(value: string, secret: string, purpose: string):
   }
 }
 
-function cookieValue(request: Request, name: string) {
+export function cookieValue(request: Request, name: string) {
   return (
     request.headers
       .get("Cookie")
@@ -155,7 +156,7 @@ export async function authRoute(request: Request, env: CloudEnv): Promise<Respon
       },
     });
     if (!userResponse.ok) throw Error("GitHubのユーザー情報を取得できません");
-    const user = (await userResponse.json()) as { login: string };
+    const user = (await userResponse.json()) as { login: string; id: number };
     const headers = new Headers({ Location: "/" });
     headers.append(
       "Set-Cookie",
@@ -163,6 +164,7 @@ export async function authRoute(request: Request, env: CloudEnv): Promise<Respon
         {
           token: data.access_token,
           login: user.login,
+          userId: user.id,
           expires: Date.now() + Math.min(data.expires_in ?? 28800, 28800) * 1000,
         },
         env,

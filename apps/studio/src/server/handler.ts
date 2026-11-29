@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { pipeline } from "node:stream/promises";
 import { renderBookPdf, type Library } from "@utakatakyosui/zenn-book-core";
 import type { LocalWorkspace } from "./workspace.ts";
 import { readAsset } from "./assets.ts";
@@ -17,6 +18,8 @@ import { bookTitles } from "../shared/book-titles.ts";
 import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
 import { decode } from "../shared/validate.ts";
+import { writingProgressType } from "../shared/writing-progress.ts";
+import { streamWritingComparison } from "./writing-progress.ts";
 import {
   generateWritingSuggestion,
   invalidWritingRequest,
@@ -159,6 +162,7 @@ export function createStudioHandler({
           const input = decode(GenerateWritingSuggestionBody, data, () =>
             Error(invalidWritingRequest),
           );
+          if (!input.apiKey) throw Error("選んだ提供元の API キーを入力してください");
           if (writing) {
             send(res, "text/plain; charset=utf-8", "別の提案を生成中です", 409);
             return true;
@@ -168,8 +172,24 @@ export function createStudioHandler({
           res.once("close", disconnect);
           writing = true;
           try {
-            const suggestion = await generateWritingSuggestion(input, controller.signal);
-            if (!res.destroyed) send(res, "text/plain; charset=utf-8", suggestion);
+            if (input.compareRewrite && req.headers.accept === writingProgressType) {
+              const stream = streamWritingComparison(
+                { ...input, apiKey: input.apiKey },
+                controller.signal,
+              );
+              res.writeHead(200, Object.fromEntries(stream.headers));
+              await pipeline(stream.body!, res);
+              return true;
+            }
+            const suggestion = await generateWritingSuggestion(
+              { ...input, apiKey: input.apiKey },
+              controller.signal,
+            );
+            if (!res.destroyed) {
+              if (typeof suggestion === "string")
+                send(res, "text/plain; charset=utf-8", suggestion);
+              else send(res, "application/json", JSON.stringify(suggestion));
+            }
           } catch (error) {
             if (!res.destroyed) throw error;
           } finally {

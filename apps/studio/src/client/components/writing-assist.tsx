@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -10,9 +11,11 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { api } from "@/lib/api";
+import { api, type WritingComparison } from "@/lib/api";
 import type { z } from "zod";
 import type { GenerateWritingSuggestionBody } from "../../shared/api.zod";
+import { writingProvider } from "../../shared/writing-assist";
+import type { WritingStage } from "../../shared/writing-progress";
 
 type WritingRequest = z.input<typeof GenerateWritingSuggestionBody>;
 type Task = WritingRequest["task"];
@@ -38,12 +41,20 @@ const providers = [
 
 const isClaude = (model: Model) => model.startsWith("anthropic/");
 
+const reviewSteps = [
+  { stage: "draft", label: "通常案を生成" },
+  { stage: "review", label: "原文と照合して独立レビュー" },
+  { stage: "validate", label: "YAML・Zenn 記法を確認" },
+] as const;
+
 export function WritingAssist({
   body,
+  online,
   onClose,
   onApply,
 }: {
   body: string;
+  online: boolean;
   onClose: () => void;
   onApply: (task: Exclude<Task, "review">, suggestion: string) => void;
 }) {
@@ -51,10 +62,42 @@ export function WritingAssist({
   const [apiKey, setApiKey] = useState("");
   const [task, setTask] = useState<Task>("review");
   const [instruction, setInstruction] = useState("");
-  const [suggestion, setSuggestion] = useState("");
+  const [draftText, setDraftText] = useState("");
+  const [compare, setCompare] = useState(false);
+  const [comparison, setComparison] = useState<WritingComparison | null>(null);
+  const [stage, setStage] = useState<WritingStage | null>(null);
+  const [variant, setVariant] = useState<keyof WritingComparison>("draft");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const [updatingKey, setUpdatingKey] = useState(false);
   const request = useRef<AbortController>(null);
+  const queryClient = useQueryClient();
+  const keys = useQuery({
+    queryKey: ["writing-keys"],
+    queryFn: api.writingKeys,
+    enabled: online,
+    retry: false,
+  });
+  const provider = writingProvider(model);
+  const saved = online && keys.data?.[provider] === true;
+  const busy = pending || updatingKey;
+  const suggestion = comparison?.[variant].text ?? draftText;
+  const activeStep = reviewSteps.findIndex((step) => step.stage === stage);
+
+  async function updateKey(value: string | null) {
+    setUpdatingKey(true);
+    setMessage("");
+    try {
+      await api.updateWritingKey({ provider, apiKey: value });
+      setApiKey("");
+      await queryClient.invalidateQueries({ queryKey: ["writing-keys"] });
+      setMessage(value ? "API キーを保存しました" : "保存済みの API キーを削除しました");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setUpdatingKey(false);
+    }
+  }
 
   useEffect(() => () => request.current?.abort(), []);
 
@@ -63,14 +106,24 @@ export function WritingAssist({
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
-    setSuggestion("");
+    setDraftText("");
+    setComparison(null);
+    setStage(null);
     setMessage("");
     try {
-      const result = await api.writingSuggestion(
-        { model, apiKey: apiKey.trim(), task, body, instruction },
-        controller.signal,
-      );
-      if (!controller.signal.aborted) setSuggestion(result);
+      const input = { model, apiKey: apiKey.trim() || undefined, task, body, instruction };
+      if (task === "rewrite" && compare) {
+        const result = await api.compareWritingSuggestion(input, controller.signal, (next) => {
+          if (!controller.signal.aborted) setStage(next);
+        });
+        if (!controller.signal.aborted) {
+          setComparison(result);
+          setVariant("draft");
+        }
+      } else {
+        const result = await api.writingSuggestion(input, controller.signal);
+        if (!controller.signal.aborted) setDraftText(result);
+      }
     } catch (error) {
       if (!controller.signal.aborted)
         setMessage(error instanceof Error ? error.message : String(error));
@@ -103,12 +156,14 @@ export function WritingAssist({
                 id="writing-model"
                 className="rounded-md border bg-background px-2 py-1"
                 value={model}
-                disabled={pending}
+                disabled={busy}
                 onChange={(event) => {
                   const nextModel = event.target.value as Model;
                   if (isClaude(nextModel) !== isClaude(model)) setApiKey("");
                   setModel(nextModel);
-                  setSuggestion("");
+                  setDraftText("");
+                  setComparison(null);
+                  setStage(null);
                   setMessage("");
                 }}
               >
@@ -131,10 +186,12 @@ export function WritingAssist({
                 id="writing-task"
                 className="rounded-md border bg-background px-2 py-1"
                 value={task}
-                disabled={pending}
+                disabled={busy}
                 onChange={(event) => {
                   setTask(event.target.value as Task);
-                  setSuggestion("");
+                  setDraftText("");
+                  setComparison(null);
+                  setStage(null);
                   setMessage("");
                 }}
               >
@@ -154,35 +211,134 @@ export function WritingAssist({
             spellCheck={false}
             maxLength={512}
             value={apiKey}
-            disabled={pending}
+            disabled={busy}
+            placeholder={saved ? "空欄なら保存済みキーを使用" : undefined}
             onChange={(event) => setApiKey(event.target.value)}
           />
-          <p className="text-sm text-muted-foreground">キーはこの画面を閉じると破棄されます。</p>
+          {online ? (
+            <>
+              <p className="text-sm text-muted-foreground">
+                {keys.error?.message ??
+                  "保存すると、このブラウザで同じ GitHub アカウントから90日間使えます。"}
+              </p>
+              {keys.isSuccess && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={busy || !apiKey.trim()}
+                    onClick={() => updateKey(apiKey.trim())}
+                  >
+                    {saved ? "保存済みキーを更新" : "このブラウザに保存"}
+                  </Button>
+                  {saved && (
+                    <Button variant="ghost" disabled={busy} onClick={() => updateKey(null)}>
+                      保存済みキーを削除
+                    </Button>
+                  )}
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">キーはこの画面を閉じると破棄されます。</p>
+          )}
           <Label htmlFor="writing-instruction">追加の要望（任意）</Label>
           <Textarea
             id="writing-instruction"
             value={instruction}
             maxLength={2000}
-            disabled={pending}
+            disabled={busy}
             onChange={(event) => setInstruction(event.target.value)}
           />
-          <Button onClick={generate} disabled={pending || !apiKey.trim() || body.length > 60_000}>
+          {task === "rewrite" && (
+            <Label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={compare}
+                disabled={busy}
+                onChange={(event) => setCompare(event.target.checked)}
+              />
+              独立レビュー付きで比較する（モデルを2回呼び出します）
+            </Label>
+          )}
+          <Button
+            onClick={generate}
+            disabled={busy || (!saved && !apiKey.trim()) || body.length > 60_000}
+          >
             {pending ? "生成中…" : "提案を生成"}
           </Button>
+          {((pending && task === "rewrite" && compare) || stage || comparison) && (
+            <div role="status" aria-label="独立レビューの進捗" className="rounded-md border p-3">
+              <ol className="grid gap-2 text-sm">
+                {reviewSteps.map(({ stage: step, label }, index) => {
+                  const status =
+                    comparison || index < activeStep
+                      ? "完了"
+                      : index === activeStep
+                        ? pending
+                          ? "実行中"
+                          : "中断"
+                        : "待機中";
+                  return (
+                    <li
+                      key={step}
+                      aria-current={status === "実行中" ? "step" : undefined}
+                      className={
+                        status === "実行中"
+                          ? "flex justify-between gap-2 font-semibold"
+                          : "flex justify-between gap-2 text-muted-foreground"
+                      }
+                    >
+                      <span>{label}</span>
+                      <span>{status}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          )}
           {body.length > 60_000 && <p>送信できる本文は60,000文字までです。</p>}
           {message && (
             <p role="status" className="text-sm">
               {message}
             </p>
           )}
-          {suggestion && (
+          {comparison && (
+            <div className="grid gap-2">
+              <Label htmlFor="writing-variant">比較する提案</Label>
+              <select
+                id="writing-variant"
+                className="rounded-md border bg-background px-2 py-1"
+                value={variant}
+                onChange={(event) => setVariant(event.target.value as keyof WritingComparison)}
+              >
+                <option value="draft">通常案</option>
+                <option value="reviewed">独立レビュー後</option>
+              </select>
+              <p className="text-sm text-muted-foreground">
+                通常の生成 {(comparison.draft.elapsedMs / 1000).toFixed(1)} 秒
+                {comparison.draft.tokens === undefined
+                  ? ""
+                  : `、${comparison.draft.tokens.toLocaleString()} トークン`}
+                {" / "} 追加レビュー {(comparison.reviewed.elapsedMs / 1000).toFixed(1)} 秒
+                {comparison.reviewed.tokens === undefined
+                  ? ""
+                  : `、${comparison.reviewed.tokens.toLocaleString()} トークン`}
+              </p>
+            </div>
+          )}
+          {(comparison || suggestion) && (
             <>
               <Label htmlFor="writing-suggestion">提案</Label>
               <Textarea
                 id="writing-suggestion"
                 className="h-56 font-mono"
                 value={suggestion}
-                onChange={(event) => setSuggestion(event.target.value)}
+                onChange={(event) => {
+                  const text = event.target.value;
+                  if (comparison)
+                    setComparison({ ...comparison, [variant]: { ...comparison[variant], text } });
+                  else setDraftText(text);
+                }}
               />
             </>
           )}

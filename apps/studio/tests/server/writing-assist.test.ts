@@ -1,5 +1,8 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { generateWritingSuggestion } from "../../src/server/generate-writing.ts";
+import { GenerateWritingSuggestionResponse } from "../../src/shared/api.zod.ts";
+import { WritingProgressEvent } from "../../src/shared/writing-progress.ts";
+import { streamWritingComparison } from "../../src/server/writing-progress.ts";
 
 const draft = { task: "review", body: "編集中の原稿", instruction: "用語を統一する" } as const;
 const signal = new AbortController().signal;
@@ -92,3 +95,118 @@ test("provider error details are excluded from the user-facing response", async 
     message: expect.not.stringContaining("test-sensitive-provider-detail"),
   });
 });
+
+test("推敲の比較は同じ原文を使い、通常案と独立レビュー後の案および使用量を返す", async () => {
+  const manuscript = "Node.js 22 以上が必要です。";
+  const draftText = "Node.js 20 以降を用意してください。";
+  const reviewedText = "Node.js 22 以降を用意してください。";
+  const inputs: unknown[] = [];
+  let releaseReview!: () => void;
+  const reviewReady = new Promise<void>((resolve) => {
+    releaseReview = resolve;
+  });
+  const fetchModel = vi.fn(async (input: string | Request | URL, init?: RequestInit) => {
+    const request = (await new Request(input, init).json()) as {
+      messages: { content: { text: string }[] }[];
+      system: unknown;
+    };
+    inputs.push(JSON.parse(request.messages[0].content[0].text));
+    expect(JSON.stringify(request.system)).toContain("リンク先");
+    const review = inputs.length === 2;
+    if (review) {
+      expect(JSON.stringify(request.system)).toContain("独立に比較");
+      await reviewReady;
+    }
+    return Response.json({
+      id: "msg_test",
+      type: "message",
+      role: "assistant",
+      model: "claude-sonnet-5-5",
+      content: [{ type: "text", text: review ? reviewedText : draftText }],
+      stop_reason: "end_turn",
+      stop_sequence: null,
+      usage: { input_tokens: review ? 20 : 12, output_tokens: 4 },
+    });
+  });
+  vi.stubGlobal("fetch", fetchModel);
+  const response = streamWritingComparison(
+    {
+      task: "rewrite",
+      body: manuscript,
+      instruction: "",
+      compareRewrite: true,
+      model: "anthropic/claude-sonnet-5-5",
+      apiKey: "test-key",
+    },
+    signal,
+  );
+  const reader = response.body!.getReader();
+  const next = async () =>
+    WritingProgressEvent.parse(JSON.parse(new TextDecoder().decode((await reader.read()).value)));
+  await expect(next()).resolves.toEqual({ type: "progress", stage: "draft" });
+  await expect(next()).resolves.toEqual({ type: "progress", stage: "review" });
+  releaseReview();
+  await expect(next()).resolves.toEqual({ type: "progress", stage: "validate" });
+  const event = await next();
+  expect(event.type).toBe("result");
+  if (event.type !== "result") throw Error("Expected comparison result");
+  await expect(reader.read()).resolves.toMatchObject({ done: true });
+  expect(inputs).toEqual([
+    { manuscript, instruction: "" },
+    { manuscript, draft: draftText },
+  ]);
+  expect(GenerateWritingSuggestionResponse.parse(event.result)).toEqual({
+    draft: { text: draftText, tokens: 16, elapsedMs: expect.any(Number) },
+    reviewed: { text: reviewedText, tokens: 24, elapsedMs: expect.any(Number) },
+  });
+});
+
+test.each([
+  { task: "rewrite", suggestion: "導入を推敲しました。\n\n:::message\n注意点\n:::", status: 200 },
+  { task: "rewrite", suggestion: "注意点を削除した本文。", status: 422 },
+  { task: "rewrite", suggestion: ":::message\n違う注意点\n:::", status: 422 },
+  { task: "continue", suggestion: "---\ntitle: 新しいタイトル\n---\n続き", status: 422 },
+  { task: "continue", suggestion: "続きの段落です。", status: 200 },
+] as const)(
+  "$task validates generated Markdown ($status)",
+  async ({ task, suggestion, status }) => {
+    const body = "導入です。\n\n:::message\n注意点\n:::\n";
+    const fetchModel = vi.fn(async (input: string | Request | URL, init?: RequestInit) => {
+      const request = (await new Request(input, init).json()) as {
+        messages: { content: { text: string }[] }[];
+        system: unknown;
+      };
+      expect(JSON.parse(request.messages[0].content[0].text)).toEqual({
+        manuscript: body,
+        instruction: "表現を簡潔にする",
+      });
+      expect(JSON.stringify(request.system)).toContain(
+        task === "rewrite" ? "推敲済みの本文全体" : "末尾に追加",
+      );
+      return Response.json({
+        id: "msg_test",
+        type: "message",
+        role: "assistant",
+        model: "claude-sonnet-5-5",
+        content: [{ type: "text", text: suggestion }],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 12, output_tokens: 4 },
+      });
+    });
+    vi.stubGlobal("fetch", fetchModel);
+    const result = generateWritingSuggestion(
+      {
+        task,
+        body,
+        instruction: " 表現を簡潔にする ",
+        model: "anthropic/claude-sonnet-5-5",
+        apiKey: "test-key",
+      },
+      signal,
+    );
+    if (status === 200) await expect(result).resolves.toBe(suggestion);
+    else await expect(result).rejects.toMatchObject({ status });
+    expect(fetchModel).toHaveBeenCalledTimes(1);
+  },
+);

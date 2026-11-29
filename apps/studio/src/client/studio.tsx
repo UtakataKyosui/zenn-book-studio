@@ -643,6 +643,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
 
             {writing && (
               <WritingAssist
+                online={library.data?.online === true}
                 body={splitManuscript(writing.source).body}
                 onClose={() => setWriting(null)}
                 onApply={(task, suggestion) => {
