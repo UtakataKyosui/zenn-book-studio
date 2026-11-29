@@ -1,6 +1,7 @@
 import { Alert } from "@/components/ui/alert";
 import { useState } from "react";
 import { RepositoryPicker } from "@/components/repository-picker";
+import { BranchPicker } from "@/components/branch-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,6 +21,11 @@ export function RepositorySettings({
   onSelected: () => Promise<void>;
 }) {
   const [selectedRepo, setSelectedRepo] = useState(local ? "" : (repo ?? ""));
+  const [selectedBranch, setSelectedBranch] = useState(local ? "" : (branch ?? ""));
+  function changeRepository(value: string) {
+    setSelectedRepo(value);
+    setSelectedBranch("");
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -48,7 +54,7 @@ export function RepositorySettings({
     >
       <RepositoryPicker
         value={selectedRepo}
-        onChange={setSelectedRepo}
+        onChange={changeRepository}
         disabled={busy}
         local={local}
       />
@@ -57,20 +63,20 @@ export function RepositorySettings({
         id="repo"
         name="repo"
         value={selectedRepo}
-        onChange={(event) => setSelectedRepo(event.target.value)}
+        onChange={(event) => changeRepository(event.target.value)}
         placeholder="owner/manuscripts"
         required
         disabled={busy}
       />
-      {!local && (
-        <>
-          <Label htmlFor="branch">保存先ブランチ（空欄ならデフォルトブランチ）</Label>
-          <Input id="branch" name="branch" defaultValue={branch ?? ""} disabled={busy} />
-        </>
-      )}
+      <BranchPicker
+        repo={selectedRepo}
+        value={selectedBranch}
+        onChange={setSelectedBranch}
+        disabled={busy}
+      />
       <p className="text-sm leading-relaxed text-muted-foreground">
         {local
-          ? "選んだリポジトリはPC内の専用フォルダーに取得します。既存の作業コピーは更新せず再利用します。保存はローカルのファイルへの書き込みです。GitHubへの反映には別途コミット・pushが必要です。"
+          ? "選んだリポジトリ・ブランチはPC内の専用フォルダーに取得します。ブランチを指定した場合は専用の作業コピーを使い、既存の編集は上書きしません。保存はローカルのファイルへの書き込みです。GitHubへの反映には別途コミット・pushが必要です。"
           : "READMEなどを含む既存のブランチを指定してください。「保存」でGitHubにコミットされます。Zenn連携ブランチでは公開設定に応じてZennへの公開も実行されます。"}
       </p>
       {error && <Alert variant="destructive">{error}</Alert>}

@@ -1,4 +1,5 @@
 import { githubJson, githubErrorResponse } from "./github-request.ts";
+import { coverPath, coverBase64 } from "../shared/book-cover.ts";
 export const manuscriptPath =
   /^(articles\/[a-z0-9][a-z0-9._-]*\.md|books\/[a-z0-9][a-z0-9._-]*\/([a-z0-9][a-z0-9._-]*\.md|(?:config|print)\.yaml))$/;
 export const slugPattern = /^[a-z0-9][a-z0-9._-]*$/;
@@ -122,6 +123,34 @@ export class GithubLibrary {
           : { path: c.path, mode: "100644", type: "blob", content: c.source },
       ),
       message,
+    );
+  }
+
+  /** Writes one PNG blob, then updates the selected branch without forcing its ref. */
+  async updateCover(snapshot: Snapshot, book: string, bytes: Uint8Array, original: string | null) {
+    const path = coverPath(book);
+    if (
+      !snapshot.entries.some(
+        (entry) =>
+          entry.path === `books/${book}/config.yaml` &&
+          entry.type === "blob" &&
+          entry.mode === "100644",
+      )
+    )
+      throw new HttpError(404, "本が見つかりません");
+    const existing = snapshot.entries.find((entry) => entry.path === path);
+    if (existing && (existing.mode !== "100644" || existing.type !== "blob"))
+      throw new HttpError(409, "リンクやフォルダーを表紙として上書きできません");
+    if ((existing?.sha ?? null) !== original)
+      throw new HttpError(409, "表紙が更新されています。再読み込みしてください");
+    const blob = await this.api<{ sha: string }>("/git/blobs", "POST", {
+      content: coverBase64(bytes),
+      encoding: "base64",
+    });
+    await this.push(
+      snapshot,
+      [{ path, mode: "100644", type: "blob", sha: blob.sha }],
+      `studio: update ${path}`,
     );
   }
 

@@ -69,3 +69,50 @@ test("ローカルの切り替えは既存作業コピーを上書きせず、�
   await assert.rejects(workspace.select("author/missing"));
   assert.equal(workspace.session().repo, "author/zenn");
 });
+
+test("remote branches use separate local copies and preserve edits when switching back", async () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-branches-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  let clones = 0;
+  const workspace = localWorkspace(openLibrary(root), async () => {}, {
+    directory: join(root, "cache"),
+    runGh: async (args) => {
+      if (args[0] === "api") {
+        assert.equal(args[1], "repos/author/zenn/branches?per_page=100&page=2");
+        return JSON.stringify([{ name: "feature/draft" }]);
+      }
+      assert.deepEqual(args.slice(0, 3), ["repo", "clone", "author/zenn"]);
+      const target = args[3];
+      const branch = args[6];
+      assert.deepEqual(args.slice(4), ["--", "--branch", branch, "--single-branch"]);
+      execFileSync("git", ["init", "--initial-branch", branch, target]);
+      execFileSync("git", [
+        "-C",
+        target,
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/author/zenn.git",
+      ]);
+      openLibrary(target).save("articles/draft.md", branch, null);
+      clones++;
+      return "";
+    },
+  });
+  assert.deepEqual(await workspace.branches("author/zenn", 2), {
+    branches: ["feature/draft"],
+    nextPage: null,
+  });
+  await workspace.select("author/zenn", "feature/draft");
+  const first = workspace.library.root;
+  workspace.library.save("articles/draft.md", "未コミットの変更", "feature/draft");
+  await workspace.select("author/zenn", "main");
+  assert.notEqual(workspace.library.root, first);
+  assert.equal(workspace.library.read("articles/draft.md"), "main");
+  await workspace.select("author/zenn", "feature/draft");
+  assert.equal(workspace.library.root, first);
+  assert.equal(workspace.library.read("articles/draft.md"), "未コミットの変更");
+  assert.equal(workspace.session().branch, "feature/draft");
+  assert.equal(clones, 2);
+  await assert.rejects(workspace.select("author/zenn", "--force"));
+});

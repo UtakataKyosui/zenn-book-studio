@@ -171,3 +171,26 @@ test("保存を伴うプレビューもチェック完了と確認を待つ", as
   await expect(page.getByRole("dialog", { name: "Zennプレビュー", exact: true })).toBeVisible();
   expect(writes).toHaveLength(1);
 });
+
+test("プレビューチャンクが取得できなくても原稿を保持し、更新方法を案内する", async ({ page }) => {
+  const { writes } = await openDraft(page, true, false);
+  await page.route("**/assets/browser-preview-*.js", (route) =>
+    route.fulfill({ status: 404, body: "Not found" }),
+  );
+  await page.route("**/api/preview?**", (route) =>
+    route.fulfill({ json: { id: "books/demo/intro.md", source: "# 検証\n\n本文です。" } }),
+  );
+  await page.locator("#web").click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "保存して表示", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "保存前チェック", exact: true })
+    .getByRole("button", { name: "AIチェックを省略して保存", exact: true })
+    .click();
+  await expect(page.locator("#status")).toContainText("プレビュー用ファイルを読み込めませんでした");
+  await expect(page.locator("#source")).toHaveValue(/冗長な本文/);
+  expect(writes).toHaveLength(1);
+  await expect(page.getByRole("dialog", { name: "Zennプレビュー", exact: true })).toHaveCount(0);
+});

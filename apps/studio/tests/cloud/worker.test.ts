@@ -21,6 +21,33 @@ const env: CloudEnv = {
   ASSETS: { fetch: async () => new Response("app") },
 };
 
+test("missing app assets return 404 instead of caching the SPA HTML as a module", async () => {
+  const assets = {
+    fetch: async () =>
+      new Response("<!doctype html>", { headers: { "Content-Type": "text/html; charset=utf-8" } }),
+  };
+  const response = await worker.fetch(new Request(origin + "/assets/browser-preview-old.js"), {
+    ...env,
+    ASSETS: assets,
+  });
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.equal(
+    (await worker.fetch(new Request(origin + "/"), { ...env, ASSETS: assets })).status,
+    200,
+  );
+  const javascript = {
+    fetch: async () =>
+      new Response("export {}", { headers: { "Content-Type": "text/javascript" } }),
+  };
+  assert.equal(
+    await (
+      await worker.fetch(new Request(origin + "/assets/current.js"), { ...env, ASSETS: javascript })
+    ).text(),
+    "export {}",
+  );
+});
+
 test("執筆補助は同一オリジンの認証済みリクエストだけをモデル提供元へ送信する", async () => {
   const upstream = vi.fn(async () =>
     Response.json({ error: { message: "test" } }, { status: 401 }),
@@ -191,6 +218,7 @@ async function start() {
   let head = "initial";
   let current: Record<string, string> = {};
   let pending: Record<string, string> = {};
+  const uploadedBlobs: Record<string, string> = {};
   const commits: { message: string; tree: Record<string, string> }[] = [];
   const calls: {
     url: string;
@@ -223,18 +251,28 @@ async function start() {
           size: Buffer.byteLength(content),
         })),
       });
-    if (path.startsWith("/git/blobs/"))
+    if (path === "/git/blobs" && method === "POST") {
+      assert.equal(body.encoding, "base64");
+      const sha = `uploaded-${Object.keys(uploadedBlobs).length}`;
+      uploadedBlobs[sha] = "$binary$" + body.content;
+      return Response.json({ sha });
+    }
+    if (path.startsWith("/git/blobs/")) {
+      const content = current[Buffer.from(path.slice("/git/blobs/".length), "hex").toString()];
       return Response.json({
         encoding: "base64",
-        content: Buffer.from(
-          current[Buffer.from(path.slice("/git/blobs/".length), "hex").toString()],
-        ).toString("base64"),
+        content: content.startsWith("$binary$")
+          ? content.slice(8)
+          : Buffer.from(content).toString("base64"),
       });
+    }
     if (path === "/git/trees" && method === "POST") {
       pending = { ...current };
       for (const entry of body.tree) {
         if (entry.sha === null) delete pending[entry.path];
-        else if (entry.sha) pending[entry.path] = current[Buffer.from(entry.sha, "hex").toString()];
+        else if (entry.sha)
+          pending[entry.path] =
+            uploadedBlobs[entry.sha] ?? current[Buffer.from(entry.sha, "hex").toString()];
         else pending[entry.path] = entry.content;
       }
       return Response.json({ sha: "new-tree" });
@@ -475,7 +513,118 @@ test("認証済みの本をブラウザ組版用のスナップショットと�
   );
   const preview = await call("/api/preview?id=books/demo/config.yaml");
   assert.equal(preview.status, 200);
-  assert.deepEqual(await preview.json(), { id, source: current()[id] });
+  assert.deepEqual(await preview.json(), {
+    id,
+    source: current()[id],
+    book: { title: "本", summary: "", chapters: [{ id, title: "章", source: current()[id] }] },
+  });
+});
+
+test("book preview follows the configured chapter order and opens the selected chapter", async () => {
+  const { call, current } = await start();
+  current()["books/demo/config.yaml"] =
+    "title: プレビューの本\nsummary: 本の説明\nchapters: [second, first]\n";
+  current()["books/demo/first.md"] = "---\ntitle: 最初の章\n---\n\n最初の本文\n";
+  current()["books/demo/second.md"] = "---\r\ntitle: 次の章\r\n---\r\n\r\n次の本文\r\n";
+  current()["books/demo/unlisted.md"] = "目次にない章\n";
+  const book = (await (await call("/api/preview?id=books/demo/config.yaml")).json()) as {
+    id: string;
+    book: { title: string; summary: string; chapters: { id: string; title: string }[] };
+  };
+  assert.equal(book.id, "books/demo/second.md");
+  assert.equal(book.book.title, "プレビューの本");
+  assert.equal(book.book.summary, "本の説明");
+  assert.deepEqual(
+    book.book.chapters.map(({ id, title }) => ({ id, title })),
+    [
+      { id: "books/demo/second.md", title: "次の章" },
+      { id: "books/demo/first.md", title: "最初の章" },
+    ],
+  );
+  assert.equal(
+    ((await (await call("/api/preview?id=books/demo/first.md")).json()) as { id: string }).id,
+    "books/demo/first.md",
+  );
+  assert.deepEqual(await (await call("/api/preview?id=books/demo/unlisted.md")).json(), {
+    id: "books/demo/unlisted.md",
+    source: "目次にない章\n",
+  });
+  delete current()["books/demo/first.md"];
+  assert.equal((await call("/api/preview?id=books/demo/config.yaml")).status, 404);
+});
+
+test("remote branch listing works before a repository is selected and encodes pagination", async () => {
+  const cookie = (
+    await writeSession({ token: "user-token", login: "author", expires: Date.now() + 600_000 }, env)
+  ).split(";")[0];
+  const urls: string[] = [];
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    urls.push(input);
+    assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer user-token");
+    return Response.json([{ name: "main" }, { name: "feature/章" }]);
+  });
+  const response = await worker.fetch(
+    new Request(origin + "/api/branches?repo=author%2Fmanuscripts&page=2", {
+      headers: { Cookie: cookie },
+    }),
+    env,
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { branches: ["main", "feature/章"], nextPage: null });
+  assert.deepEqual(urls, [
+    "https://api.github.com/repos/author/manuscripts/branches?per_page=100&page=2",
+  ]);
+  assert.equal(
+    (await worker.fetch(new Request(origin + "/api/branches?repo=author%2Fmanuscripts"), env))
+      .status,
+    401,
+  );
+});
+
+test("online PDF snapshots include the book cover without a Markdown reference", async () => {
+  const { call, current } = await start();
+  current()["books/demo/config.yaml"] = "title: 表紙付きの本\nchapters: []\n";
+  current()["books/demo/cover.png"] = "cover-bytes";
+  const response = await call("/api/book-snapshot?book=demo");
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as { source: string; images: Record<string, string> };
+  assert.deepEqual(payload.images, {
+    "/images/0.png": Buffer.from("cover-bytes").toString("base64"),
+  });
+  assert.match(payload.source, /#page\(margin: 0pt/);
+});
+
+test("online cover uploads commit PNG bytes and reject stale replacements", async () => {
+  const { call, current, commits } = await start();
+  current()["books/demo/config.yaml"] = "title: 本\nchapters: []\n";
+  const image =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  assert.equal(
+    (await call("/api/book-cover?book=demo", "PUT", { image, original: null })).status,
+    200,
+  );
+  assert.equal(commits.at(-1)!.message, "studio: update books/demo/cover.png");
+  const metadata = (await (await call("/api/library")).json()) as {
+    bookCovers: Record<string, string>;
+  };
+  assert.ok(metadata.bookCovers.demo);
+  const response = await call("/manuscripts/books/demo/cover.png");
+  assert.equal(response.headers.get("Content-Type"), "image/png");
+  assert.equal(Buffer.from(await response.arrayBuffer()).toString("base64"), image);
+  assert.equal(
+    (await call("/api/book-cover?book=demo", "PUT", { image, original: null })).status,
+    409,
+  );
+  assert.equal(commits.length, 1);
+  assert.equal(
+    (
+      await call("/api/book-cover?book=demo", "PUT", {
+        image: btoa("not an image"),
+        original: metadata.bookCovers.demo,
+      })
+    ).status,
+    400,
+  );
 });
 
 test("OAuthはstateとPKCEを使い、ユーザーを確認してHttpOnlyセッションを発行する", async () => {

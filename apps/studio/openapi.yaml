@@ -186,6 +186,41 @@ paths:
                 $ref: "#/components/schemas/RepositoryPage"
         default:
           $ref: "#/components/responses/Error"
+  /api/branches:
+    get:
+      operationId: listBranches
+      summary: Remote branches in a repository available to the current user.
+      parameters:
+        - name: repo
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-zA-Z0-9-]+/[a-zA-Z0-9._-]+$"
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 1
+      responses:
+        "200":
+          description: One page of remote branches
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [branches, nextPage]
+                properties:
+                  branches:
+                    type: array
+                    items:
+                      type: string
+                  nextPage:
+                    type: [integer, "null"]
+        default:
+          $ref: "#/components/responses/Error"
   /api/repository:
     put:
       operationId: selectRepository
@@ -203,7 +238,7 @@ paths:
                   description: owner/repo
                 branch:
                   type: string
-                  description: Empty means the default branch. Ignored by the local CLI.
+                  description: Empty means the default branch. The local CLI uses a separate copy per explicitly selected branch.
       responses:
         "200":
           $ref: "#/components/responses/Message"
@@ -372,6 +407,31 @@ paths:
                 format: binary
         default:
           $ref: "#/components/responses/Error"
+  /api/book-cover:
+    put:
+      operationId: updateBookCover
+      summary: Add or replace books/{book}/cover.png, checking the previous revision.
+      parameters:
+        - $ref: "#/components/parameters/Book"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [image, original]
+              properties:
+                image:
+                  type: string
+                  maxLength: 5592408
+                  description: Base64 encoded PNG, at most 4 MiB.
+                original:
+                  type: [string, "null"]
+      responses:
+        "200":
+          $ref: "#/components/responses/Message"
+        default:
+          $ref: "#/components/responses/Error"
   /api/book-snapshot:
     get:
       operationId: getBookSnapshot
@@ -399,7 +459,7 @@ paths:
   /api/preview:
     get:
       operationId: getPreview
-      summary: Markdown to preview. A book config resolves to its first chapter (online Worker only).
+      summary: Markdown and ordered book chapters to preview (online Worker only).
       parameters:
         - $ref: "#/components/parameters/FileId"
       responses:
@@ -415,6 +475,26 @@ paths:
                     type: string
                   source:
                     type: string
+                  book:
+                    type: object
+                    required: [title, summary, chapters]
+                    properties:
+                      title:
+                        type: string
+                      summary:
+                        type: string
+                      chapters:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, title, source]
+                          properties:
+                            id:
+                              type: string
+                            title:
+                              type: string
+                            source:
+                              type: string
         default:
           $ref: "#/components/responses/Error"
 components:
@@ -552,6 +632,11 @@ components:
       type: object
       required: [files, zenn]
       properties:
+        bookCovers:
+          type: object
+          description: Cover revision keyed by book slug, only when cover.png exists.
+          additionalProperties:
+            type: string
         lint:
           type: object
           description: Tools declared in the manuscript root package.json dependencies.

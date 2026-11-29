@@ -38,13 +38,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { VditorEditor } from "@/components/vditor-editor";
 import { WritingAssist } from "@/components/writing-assist";
 import { SaveCheck } from "@/components/save-check";
+import { BookCover } from "@/components/book-cover";
+import { loadPreviewModule } from "@/lib/preview-module";
 import { ManuscriptCheck } from "@/components/manuscript-check";
-import { api, bookOf, defaultPrintSettings, templateFor } from "@/lib/api";
+import { api, bookOf, defaultPrintSettings, templateFor, type BookPreview } from "@/lib/api";
 import { savedLibraryChange } from "@/lib/library-refresh";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
 
 type Preview =
-  | { kind: "zenn"; url: string; html?: string }
+  | { kind: "zenn"; url: string; html?: string; book?: BookPreview; chapter?: number }
   | { kind: "pdf"; url: string; name: string }
   | null;
 interface PrintSettings {
@@ -271,10 +273,16 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       if (library.data!.online) {
         setStatus("プレビュー生成中…");
         const input = await api.preview(s.id);
-        const { browserPreview } = await import("@/lib/browser-preview");
+        const { browserPreview } = await loadPreviewModule();
         const html = await browserPreview(input.id, input.source);
         clearPreview();
-        setPreview({ kind: "zenn", url: "about:blank", html });
+        setPreview({
+          kind: "zenn",
+          url: "about:blank",
+          html,
+          book: input.book,
+          chapter: input.book?.chapters.findIndex((chapter) => chapter.id === input.id),
+        });
         setStatus("Zenn記法プレビュー（オンライン版）");
         return;
       }
@@ -285,6 +293,18 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       setPreview({ kind: "zenn", url: library.data!.zenn + "/" + path });
       setStatus(library.data!.online ? "Zenn記法プレビュー（オンライン版）" : "Zenn公式プレビュー");
     }
+  }
+
+  async function previewChapter(index: number) {
+    const current = preview;
+    if (current?.kind !== "zenn" || !current.book) return;
+    const chapter = current.book.chapters[index];
+    if (!chapter) return;
+    const { browserPreview } = await loadPreviewModule();
+    const html = await browserPreview(chapter.id, chapter.source);
+    setPreview((previous) =>
+      previous === current ? { ...current, html, chapter: index } : previous,
+    );
   }
 
   const onEditorReady = useCallback((vditor: Vditor | null, error?: string) => {
@@ -620,6 +640,13 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 本のIDを変更
               </Button>
             </div>
+            <BookCover
+              key={book}
+              book={book}
+              revision={library.data?.bookCovers?.[book]}
+              online={library.data?.online === true}
+              disabled={busy}
+            />
             <FileTree
               files={(library.data?.files ?? []).filter((id) => bookOf(id) === book)}
               bookTitles={library.data?.bookTitles ?? {}}
@@ -877,6 +904,46 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
             </DialogTitle>
             <DialogDescription>{active} の仕上がりを確認します。</DialogDescription>
           </DialogHeader>
+          {preview?.kind === "zenn" && preview.book && (
+            <nav aria-label="本の目次" className="grid gap-2">
+              <p className="font-semibold">{preview.book.title}</p>
+              {preview.book.summary && (
+                <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+                  {preview.book.summary}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <Label htmlFor="preview-chapter">目次</Label>
+                <select
+                  id="preview-chapter"
+                  className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1"
+                  value={preview.chapter ?? 0}
+                  disabled={busy}
+                  onChange={(event) => run(() => previewChapter(Number(event.target.value)))}
+                >
+                  {preview.book.chapters.map((chapter, index) => (
+                    <option key={chapter.id} value={index}>
+                      {index + 1}. {chapter.title}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  variant="outline"
+                  disabled={busy || (preview.chapter ?? 0) <= 0}
+                  onClick={() => run(() => previewChapter((preview.chapter ?? 0) - 1))}
+                >
+                  前の章
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy || (preview.chapter ?? 0) >= preview.book.chapters.length - 1}
+                  onClick={() => run(() => previewChapter((preview.chapter ?? 0) + 1))}
+                >
+                  次の章
+                </Button>
+              </div>
+            </nav>
+          )}
           <iframe
             id="preview"
             title="Zennまたは本のPDFプレビュー"
@@ -888,7 +955,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-3xl text-sm text-muted-foreground">
               {preview?.kind === "pdf"
-                ? "PDFは扉・目次・本文・奥付を含みます。表紙・背幅・塗り足しなど、印刷所の入稿仕様は別途調整してください。"
+                ? "PDFはcover.pngがあれば表紙に使い、なければ扉を生成します。目次・本文・奥付を含みます。背幅・塗り足しなど、印刷所の入稿仕様は別途調整してください。"
                 : "表示を確認したら、閉じて執筆に戻れます。"}
             </p>
             <div className="ml-auto flex gap-2">

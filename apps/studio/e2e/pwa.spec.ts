@@ -47,11 +47,21 @@ test("Service Workerがアプリの画面だけを保存し、オフラインで
   });
   expect(cached).toContain("/");
   expect(cached.some((path) => path.startsWith("/assets/index-"))).toBe(true);
+  const previewModule = cached.find((path) => /^\/assets\/browser-preview-.*\.js$/.test(path));
+  expect(previewModule).toBeTruthy();
   expect(
     cached.filter((path) => /^\/(api|auth|preview|images|manuscripts)(\/|$)/.test(path)),
   ).toEqual([]);
 
   await context.setOffline(true);
+  // An unused chunk and its lazy syntax-highlighter dependencies remain available
+  // even when the network (or a subsequent deployment) no longer has those files.
+  const preview = await page.evaluate(async (path) => {
+    const { browserPreview } = await import(path);
+    return browserPreview("articles/sample.md", "# 検証\n\n```ts\nconst value = 1;\n```\n");
+  }, previewModule!);
+  expect(preview).toContain("検証");
+  expect(preview).toContain("value");
   await page.reload();
   await expect(page.locator("#root")).not.toBeEmpty();
   await context.setOffline(false);
