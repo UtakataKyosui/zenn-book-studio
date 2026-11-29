@@ -43,4 +43,5 @@ test("validates and paginates branch responses", () => {
     ).nextPage,
   ).toBe(3);
   expect(() => branchPage([{ name: null }], 1)).toThrow();
+  expect(branchPage([{ name: "HEAD" }, { name: "main" }], 1).branches).toEqual(["main"]);
 });

@@ -139,56 +139,79 @@ async function bookSnapshot(request: Request, library: GithubLibrary, snapshot: 
   const images: Record<string, string> = {};
   for (const [path, shadow] of Object.entries(document.images)) {
     const bytes = await library.blob(snapshot, path);
-    size += bytes.length * 1.4;
-    if (size > maxBody / 2) throw new HttpError(413, "画像を含む本が大きすぎます");
+    // The cover is already capped at upload time, so it does not use the shared image budget.
+    if (path !== `books/${book}/cover.png`) {
+      size += bytes.length * 1.4;
+      if (size > maxBody / 2) throw new HttpError(413, "画像を含む本が大きすぎます");
+    }
     images[shadow] = btoa(Array.from(bytes, (n) => String.fromCharCode(n)).join(""));
   }
   return json({ source: document.source, images });
 }
 
+async function previewBook(id: string, library: GithubLibrary, snapshot: Snapshot) {
+  const configId = "books/" + id.split("/")[1] + "/config.yaml";
+  const source = await library.read(snapshot, configId);
+  validateSource(configId, source);
+  const config = parseDocument(source).toJS() as {
+    title: string;
+    summary?: string;
+    chapters: string[];
+  };
+  // A chapter preview must not fail because of an unrelated chapter, so it skips unreadable ones.
+  const tolerant = id.endsWith(".md");
+  const chapters: { id: string; title: string; source: string }[] = [];
+  let size = new TextEncoder().encode(source).length;
+  for (const chapter of config.chapters) {
+    const chapterId = "books/" + id.split("/")[1] + "/" + chapter + ".md";
+    let markdown: string;
+    try {
+      markdown = await library.read(snapshot, chapterId);
+    } catch (error) {
+      if (tolerant) continue;
+      throw error;
+    }
+    size += new TextEncoder().encode(markdown).length;
+    if (size > maxBody / 2) throw new HttpError(413, "本が大きすぎます");
+    const metadata = splitManuscript(markdown).metadata;
+    const title: unknown = metadata
+      ? parseDocument(metadata.replace(/^\uFEFF?---\r?\n|---\r?\n?$/g, "")).toJS()?.title
+      : undefined;
+    chapters.push({
+      id: chapterId,
+      title: typeof title === "string" && title.trim() ? title : chapter,
+      source: markdown,
+    });
+  }
+  if (!chapters.length) throw new HttpError(400, "本に章を追加してからプレビューしてください");
+  const matching = chapters.find((chapter) => chapter.id === id);
+  if (id.endsWith(".md") && !matching)
+    return json({ id, source: await library.read(snapshot, id) });
+  const selected = matching ?? chapters[0];
+  return json({
+    id: selected.id,
+    source: selected.source,
+    book: {
+      title: config.title,
+      summary: typeof config.summary === "string" ? config.summary : "",
+      chapters,
+    },
+  });
+}
+
 async function previewSource(request: Request, library: GithubLibrary, snapshot: Snapshot) {
-  let id = new URL(request.url).searchParams.get("id") ?? "";
+  const id = new URL(request.url).searchParams.get("id") ?? "";
   if (!manuscriptPath.test(id)) throw new HttpError(400, "プレビューするMarkdownを選んでください");
   if (id.startsWith("books/")) {
-    const configId = "books/" + id.split("/")[1] + "/config.yaml";
-    const source = await library.read(snapshot, configId);
-    validateSource(configId, source);
-    const config = parseDocument(source).toJS() as {
-      title: string;
-      summary?: string;
-      chapters: string[];
-    };
-    const chapters: { id: string; title: string; source: string }[] = [];
-    let size = new TextEncoder().encode(source).length;
-    for (const chapter of config.chapters) {
-      const chapterId = "books/" + id.split("/")[1] + "/" + chapter + ".md";
-      const markdown = await library.read(snapshot, chapterId);
-      size += new TextEncoder().encode(markdown).length;
-      if (size > maxBody / 2) throw new HttpError(413, "本が大きすぎます");
-      const metadata = splitManuscript(markdown).metadata;
-      const title: unknown = metadata
-        ? parseDocument(metadata.replace(/^\uFEFF?---\r?\n|---\r?\n?$/g, "")).toJS()?.title
-        : undefined;
-      chapters.push({
-        id: chapterId,
-        title: typeof title === "string" && title.trim() ? title : chapter,
-        source: markdown,
-      });
-    }
-    if (!chapters.length) throw new HttpError(400, "本に章を追加してからプレビューしてください");
-    const matching = chapters.find((chapter) => chapter.id === id);
-    if (id.endsWith(".md") && !matching)
+    if (id.endsWith(".md")) {
+      try {
+        return await previewBook(id, library, snapshot);
+      } catch {
+        // Fall back to the requested chapter alone; a broken book still previews its chapter.
+      }
       return json({ id, source: await library.read(snapshot, id) });
-    const selected = matching ?? chapters[0];
-    return json({
-      id: selected.id,
-      source: selected.source,
-      book: {
-        title: config.title,
-        summary: typeof config.summary === "string" ? config.summary : "",
-        chapters,
-      },
-    });
+    }
+    return previewBook(id, library, snapshot);
   }
   return json({ id, source: await library.read(snapshot, id) });
 }
@@ -431,9 +454,13 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
         throw new HttpError(400, "画像のパスが正しくありません");
       const bytes = await library.blob(snapshot, path);
       const extension = path.split(".").at(-1)!.toLowerCase();
-      return new Response(bytes, {
-        headers: { "Content-Type": "image/" + (extension === "jpg" ? "jpeg" : extension) },
-      });
+      const headers: Record<string, string> = {
+        "Content-Type": "image/" + (extension === "jpg" ? "jpeg" : extension),
+      };
+      // The revision is the blob hash, so the bytes behind this URL never change.
+      if (url.searchParams.has("revision"))
+        headers["Cache-Control"] = "private, max-age=31536000, immutable";
+      return new Response(bytes, { headers });
     }
   }
   if (url.pathname === "/api/book-cover" && request.method === "PUT") {

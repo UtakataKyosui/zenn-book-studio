@@ -209,3 +209,13 @@ test("章削除は目次とファイルを更新し、古い原稿と不正な�
   assert.ok(!library.list().includes(id));
   assert.deepEqual(parse(library.read("books/demo/config.yaml")).chapters, ["next"]);
 });
+
+test("a cover.png that is not a PNG falls back to the generated title page", async () => {
+  const root = mkdtempSync(join(tmpdir(), "zenn-cover-fake-"));
+  mkdirSync(join(root, "books/demo"), { recursive: true });
+  writeFileSync(join(root, "books/demo/config.yaml"), "title: Demo\nchapters:\n  - one\n");
+  writeFileSync(join(root, "books/demo/one.md"), "---\ntitle: One\n---\n\n本文\n");
+  writeFileSync(join(root, "books/demo/cover.png"), "not a png");
+  const pdf = await renderBookPdf(openLibrary(root), "demo");
+  assert.ok(pdf.length > 0);
+});

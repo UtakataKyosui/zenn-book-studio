@@ -1,6 +1,7 @@
 import {
   existsSync,
   lstatSync,
+  statSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -226,6 +227,21 @@ export interface RenderBookPdfOptions {
   fontPaths?: string[];
 }
 
+const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const maxCoverBytes = 4 * 1024 * 1024;
+
+/** A cover is used only when it is a regular PNG file within the size limit; otherwise the title page is generated. */
+function usableCover(path: string) {
+  try {
+    const stat = statSync(path);
+    if (!stat.isFile() || stat.size > maxCoverBytes) return false;
+    const head = readFileSync(path).subarray(0, 8);
+    return pngSignature.every((byte, index) => head[index] === byte);
+  } catch {
+    return false;
+  }
+}
+
 /** Typesets the front page, table of contents, chapters, and colophon with Typst. */
 export async function renderBookPdf(
   library: Library,
@@ -238,7 +254,7 @@ export async function renderBookPdf(
     ? printConfig(library.read(dir + "/print.yaml"))
     : {};
   const book: PrintBook = {
-    cover: existsSync(join(library.root, dir, "cover.png")) ? "cover.png" : undefined,
+    cover: usableCover(join(library.root, dir, "cover.png")) ? "cover.png" : undefined,
     size: settings.size || "B5",
     title: settings.title || config.title,
     author: settings.author || "",

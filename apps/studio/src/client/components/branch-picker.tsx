@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,12 +17,18 @@ export function BranchPicker({
   onChange: (value: string) => void;
   disabled: boolean;
 }) {
+  // Wait until typing pauses so partial names do not each hit the GitHub API.
+  const [settled, setSettled] = useState(repo);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(repo), 500);
+    return () => clearTimeout(timer);
+  }, [repo]);
   const query = useInfiniteQuery({
-    queryKey: ["branches", repo],
+    queryKey: ["branches", settled],
     initialPageParam: 1,
-    queryFn: ({ pageParam }) => api.branches(repo, pageParam),
+    queryFn: ({ pageParam }) => api.branches(settled, pageParam),
     getNextPageParam: (last) => last.nextPage ?? undefined,
-    enabled: validRepository(repo),
+    enabled: validRepository(settled) && settled === repo,
   });
   const branches = [...new Set(query.data?.pages.flatMap((page) => page.branches) ?? [])];
   return (

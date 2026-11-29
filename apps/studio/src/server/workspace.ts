@@ -92,9 +92,17 @@ export function localWorkspace(
           ]);
         // Existing worktrees must belong to the requested repository. Never pull or reset edits.
         const next = openGithubLibrary(name, await realpath(target));
-        const actualBranch = (
-          await exec("git", ["-C", next.root, "symbolic-ref", "--short", "HEAD"])
-        ).stdout.trim();
+        const actualBranch = await exec("git", [
+          "-C",
+          next.root,
+          "symbolic-ref",
+          "--short",
+          "HEAD",
+        ]).then(
+          (result) => result.stdout.trim(),
+          // Detached HEAD (a checked-out tag or commit) still opens when no branch was requested.
+          () => null,
+        );
         if (requested && actualBranch !== requested)
           throw Error(
             "作業コピーのブランチが変更されています。既存の編集を保護するため切り替えを中止しました",

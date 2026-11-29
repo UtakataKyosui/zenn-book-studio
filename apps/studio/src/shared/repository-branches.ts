@@ -26,17 +26,12 @@ export function validBranch(value: string) {
 export function branchPage(value: unknown, page: number) {
   if (
     !Array.isArray(value) ||
-    value.some(
-      (entry) =>
-        !entry ||
-        typeof entry !== "object" ||
-        typeof entry.name !== "string" ||
-        !validBranch(entry.name),
-    )
+    value.some((entry) => !entry || typeof entry !== "object" || typeof entry.name !== "string")
   )
     throw Error("GitHubのブランチ一覧の形式が正しくありません。再読み込みしてください");
   return {
-    branches: value.map((entry) => entry.name as string),
+    // Names the picker cannot open safely are left out; they can still be typed by hand.
+    branches: value.map((entry) => entry.name as string).filter(validBranch),
     nextPage: value.length === 100 ? page + 1 : null,
   };
 }
