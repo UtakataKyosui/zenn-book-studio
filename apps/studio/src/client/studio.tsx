@@ -282,8 +282,10 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       });
       if (!values || values.to === book) return;
       await api.renameBook(book, values.to);
+      const files = await refresh();
       const moved = active.replace("books/" + book + "/", "books/" + values.to + "/");
-      await select(moved, await refresh());
+      // An unsaved new file does not exist in the renamed book, so open its config instead.
+      await select(files.includes(moved) ? moved : "books/" + values.to + "/config.yaml", files);
       setStatus("本のIDを変更しました");
     });
 
