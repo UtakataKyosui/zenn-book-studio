@@ -238,6 +238,7 @@ export async function renderBookPdf(
     ? printConfig(library.read(dir + "/print.yaml"))
     : {};
   const book: PrintBook = {
+    cover: existsSync(join(library.root, dir, "cover.png")) ? "cover.png" : undefined,
     size: settings.size || "B5",
     title: settings.title || config.title,
     author: settings.author || "",

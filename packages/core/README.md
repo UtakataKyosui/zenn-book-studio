@@ -31,3 +31,5 @@ PDFは [Typst](https://typst.app/)（[`@myriaddreamin/typst-ts-node-compiler`](h
 - 原稿の文字はTypstの文字列リテラルとして渡すため、原稿中のTypstの記法は評価しません。原稿の生のHTMLと外部画像は出力せず、原稿ディレクトリ外の画像は読みません。
 - 日本語フォントは、インストール済みのSource Han Serif JP、Noto Serif CJK JP、Hiragino Mincho ProNの順に探し、見つからなければ例外を投げます。`print.yaml` の `fontDir`（本のディレクトリからの相対パス。原稿ディレクトリ内に限る）と `options.fontPaths` のフォントも使います。
 - Source Han SerifとNoto Serif CJKは [SIL Open Font License](https://openfontlicense.org/) で、販売する本のPDFにも埋め込めます。
+
+本のフォルダーに `cover.png` があると、ローカルのPDF生成ではタイトルページの代わりにその画像を使います。画像は縦横比を保ってページ内に収めます。ブラウザ向けの `browserBook(files, slug, { cover: true })` でも同じ表紙を使え、画像のマッピングに `books/<slug>/cover.png` を追加します。呼び出し側はその画像データもコンパイラーへ渡してください。
