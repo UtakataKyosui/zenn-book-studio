@@ -32,7 +32,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { VditorEditor } from "@/components/vditor-editor";
-import { api, bookOf, defaultPrintSettings, newFilePattern, templateFor } from "@/lib/api";
+import { api, bookOf, defaultPrintSettings, templateFor } from "@/lib/api";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
 
 type Preview =
@@ -302,26 +302,24 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       setStatus("章を作成し、本の目次に追加しました");
     });
 
-  const addFile = () =>
+  const addArticle = () =>
     run(async () => {
       const values = await dialogs.ask({
-        title: "ファイルを作成",
+        title: "記事を作成",
         submit: "作成",
         fields: [
           {
             name: "id",
-            label: "保存先",
-            placeholder: "articles/my-first-post.md、books/my-first-book/intro.md",
+            label: "記事のID",
+            placeholder: "my-first-post",
           },
         ],
       });
       if (!values || !(await switchable())) return;
-      const id = values.id;
+      const id = "articles/" + values.id + ".md";
       if (library.data?.files.includes(id)) throw Error("同じ名前の原稿があります");
-      if (!newFilePattern.test(id))
-        throw Error(
-          "保存先は articles/名前.md または books/本のID/名前.md・config.yaml・print.yaml を指定してください。名前は小文字英数字で始め、小文字英数字・.・_・-を使えます",
-        );
+      if (!/^[a-z0-9][a-z0-9._-]*$/.test(values.id))
+        throw Error("記事のIDは小文字英数字で始め、小文字英数字・.・_・-を使えます");
       open(new ManuscriptSession(id, null, templateFor(id)), freshPrint());
       setStatus(id + "（未保存）");
     });
@@ -391,17 +389,17 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
           )}
           {dashboard && (
             <>
-              <Button onClick={addBook} disabled={busy || editorState === "loading"}>
+              <Button id="add-book" onClick={addBook} disabled={busy || editorState === "loading"}>
                 <BookPlus />
                 本を作成
               </Button>
               <Button
                 variant="outline"
-                onClick={addFile}
+                onClick={addArticle}
                 disabled={busy || editorState === "loading"}
               >
                 <FilePlus />
-                ファイルを作成
+                記事を作成
               </Button>
               {onOpenSettings && (
                 <Button variant="ghost" onClick={onOpenSettings}>
@@ -478,10 +476,6 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               </h2>
             </div>
             <div className="grid gap-2">
-              <Button id="add-book" size="sm" variant="outline" onClick={addBook} disabled={busy}>
-                <BookPlus />
-                本を作成
-              </Button>
               <Button
                 id="add-chapter"
                 size="sm"
@@ -501,10 +495,6 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               >
                 <Pencil />
                 本のIDを変更
-              </Button>
-              <Button id="add" size="sm" variant="outline" onClick={addFile} disabled={busy}>
-                <FilePlus />
-                ファイルを作成
               </Button>
             </div>
             <FileTree

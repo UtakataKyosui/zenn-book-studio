@@ -68,7 +68,7 @@ export function Dashboard({
         <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
           {entries.length
             ? "一致する記事・本がありません。"
-            : "原稿がありません。「本を作成」「ファイルを作成」から執筆をはじめましょう。"}
+            : "原稿がありません。「本を作成」「記事を作成」から執筆をはじめましょう。"}
         </p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

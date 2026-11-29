@@ -101,16 +101,29 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
 
 test("画面から本と章を作成し章順を登録する", async ({ page, request }) => {
   await page.goto("/");
-  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
-  await expect(page.getByTestId("active-file")).toBeVisible();
   await page.locator("#add-book").click();
   await fill(page, { slug: "new-book", title: "新しい技術書" }, "作成");
   await expect(page.locator("#status")).toContainText("本を作成しました");
+  await expect(page.getByRole("button", { name: "本を作成", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "記事を作成", exact: true })).toHaveCount(0);
   await page.locator("#add-chapter").click();
   await fill(page, { chapter: "intro", title: "最初の章" }, "追加");
   await expect(page.locator("#status")).toContainText("目次に追加");
   await expect(page.locator("#visual-pane")).toBeVisible();
   expect(await (await request.get("/api/source?id=books/new-book/config.yaml")).text()).toMatch(
     /chapters:\n\s+- intro/,
+  );
+});
+
+test("Dashboardから記事を作成して保存する", async ({ page, request }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "記事を作成", exact: true }).click();
+  await fill(page, { id: "dashboard-post" }, "作成");
+  await expect(page.getByTestId("active-file")).toHaveText("articles/dashboard-post.md");
+  await expect(page.locator(".manuscript-sidebar")).toHaveCount(0);
+  await page.locator("#save").click();
+  await expect(page.locator("#status")).toHaveText("保存しました");
+  expect(await (await request.get("/api/source?id=articles/dashboard-post.md")).text()).toContain(
+    "title: 新しい記事",
   );
 });
