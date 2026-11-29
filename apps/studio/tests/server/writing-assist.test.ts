@@ -69,16 +69,70 @@ test.each([
   expect(results).toEqual(["Claude の提案", "GPT の提案"]);
   expect(sent.get("https://api.anthropic.com/v1/messages")).toMatchObject({
     key: "test-claude",
-    request: { model: claude, max_tokens: 8192 },
+    request: { model: claude, max_tokens: 32000 },
   });
   expect(sent.get("https://api.openai.com/v1/responses")).toMatchObject({
     key: "Bearer test-openai",
-    request: { model: gpt, max_output_tokens: 8192, store: false },
+    request: { model: gpt, max_output_tokens: 32000, store: false },
   });
   for (const { request } of sent.values()) {
     expect(JSON.stringify(request)).toContain(draft.body);
     expect(JSON.stringify(request)).toContain(draft.instruction);
+    // Without a chosen depth, each model keeps its own default.
+    expect(JSON.stringify(request)).not.toMatch(/effort|thinking/);
+    // Models are told about Zenn-specific Markdown.
+    expect(JSON.stringify(request)).toContain(":::message alert");
   }
+});
+
+test("thinking depth is sent as Claude effort with adaptive thinking and as OpenAI reasoning effort", async () => {
+  const sent: unknown[] = [];
+  vi.stubGlobal("fetch", async (input: string | Request | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    sent.push(await request.json());
+    if (request.url.includes("anthropic")) {
+      return Response.json({
+        id: "msg_test",
+        type: "message",
+        role: "assistant",
+        model: "claude-sonnet-4-6",
+        content: [{ type: "text", text: "提案" }],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 12, output_tokens: 4 },
+      });
+    }
+    return Response.json({
+      id: "resp_test",
+      object: "response",
+      created_at: 1,
+      model: "gpt-6.2-sol",
+      status: "completed",
+      output: [
+        {
+          id: "msg_test",
+          type: "message",
+          role: "assistant",
+          status: "completed",
+          content: [{ type: "output_text", text: "提案", annotations: [], logprobs: [] }],
+        },
+      ],
+      usage: { input_tokens: 12, output_tokens: 4, total_tokens: 16 },
+    });
+  });
+  await generateWritingSuggestion(
+    { ...draft, effort: "high", model: "anthropic/claude-sonnet-4-6", apiKey: "test-claude" },
+    signal,
+  );
+  await generateWritingSuggestion(
+    { ...draft, effort: "low", model: "openai/gpt-6.2-sol", apiKey: "test-openai" },
+    signal,
+  );
+  expect(sent[0]).toMatchObject({
+    thinking: { type: "adaptive" },
+    output_config: { effort: "high" },
+  });
+  expect(sent[1]).toMatchObject({ reasoning: { effort: "low" }, store: false });
 });
 
 test("provider error details are excluded from the user-facing response", async () => {
@@ -163,6 +217,8 @@ test("推敲の比較は同じ原文を使い、通常案と独立レビュー�
 
 test.each([
   { task: "rewrite", suggestion: "導入を推敲しました。\n\n:::message\n注意点\n:::", status: 200 },
+  { task: "rewrite", suggestion: "導入を推敲しました。\n\nMARKER", status: 200 },
+  { task: "rewrite", suggestion: "導入を推敲しました。\n\nMARKER\n\nMARKER", status: 422 },
   { task: "rewrite", suggestion: "注意点を削除した本文。", status: 422 },
   { task: "rewrite", suggestion: ":::message\n違う注意点\n:::", status: 422 },
   { task: "continue", suggestion: "---\ntitle: 新しいタイトル\n---\n続き", status: 422 },
@@ -176,10 +232,18 @@ test.each([
         messages: { content: { text: string }[] }[];
         system: unknown;
       };
-      expect(JSON.parse(request.messages[0].content[0].text)).toEqual({
-        manuscript: body,
-        instruction: "表現を簡潔にする",
-      });
+      const sentInput = JSON.parse(request.messages[0].content[0].text);
+      if (task === "rewrite") {
+        // Zenn blocks are replaced with markers and restored from the original afterwards.
+        const [{ id, raw }] = sentInput.preservedBlocks;
+        expect(raw).toBe(":::message\n注意点\n:::\n");
+        marker = "```zenn-preserved\n" + id + "\n```";
+        expect(sentInput).toEqual({
+          manuscript: "導入です。\n\n\n" + marker + "\n\n",
+          instruction: "表現を簡潔にする",
+          preservedBlocks: [{ id, raw }],
+        });
+      } else expect(sentInput).toEqual({ manuscript: body, instruction: "表現を簡潔にする" });
       expect(JSON.stringify(request.system)).toContain(
         task === "rewrite" ? "推敲済みの本文全体" : "末尾に追加",
       );
@@ -188,12 +252,13 @@ test.each([
         type: "message",
         role: "assistant",
         model: "claude-sonnet-5-5",
-        content: [{ type: "text", text: suggestion }],
+        content: [{ type: "text", text: suggestion.replaceAll("MARKER", marker) }],
         stop_reason: "end_turn",
         stop_sequence: null,
         usage: { input_tokens: 12, output_tokens: 4 },
       });
     });
+    let marker = "";
     vi.stubGlobal("fetch", fetchModel);
     const result = generateWritingSuggestion(
       {
@@ -205,7 +270,8 @@ test.each([
       },
       signal,
     );
-    if (status === 200) await expect(result).resolves.toBe(suggestion);
+    if (status === 200)
+      await expect(result).resolves.toBe(suggestion.replace("MARKER", ":::message\n注意点\n:::"));
     else await expect(result).rejects.toMatchObject({ status });
     expect(fetchModel).toHaveBeenCalledTimes(1);
   },

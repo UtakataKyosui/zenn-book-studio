@@ -74,6 +74,14 @@ export const GenerateWritingSuggestionBody = zod.object({
     .describe(
       "For rewrite, return the original suggestion and its independently reviewed version.",
     ),
+  effort: zod
+    .enum(["low", "medium", "high"])
+    .optional()
+    .describe("Thinking depth. Omit to use the model's default."),
+  researchLinks: zod
+    .boolean()
+    .optional()
+    .describe("Fetch up to five public pages linked from the body and pass excerpts to the model."),
   body: zod.string().min(1).max(generateWritingSuggestionBodyBodyMax),
   instruction: zod.string().max(generateWritingSuggestionBodyInstructionMax),
 });

@@ -20,6 +20,7 @@ import type { WritingStage } from "../../shared/writing-progress";
 type WritingRequest = z.input<typeof GenerateWritingSuggestionBody>;
 type Task = WritingRequest["task"];
 type Model = WritingRequest["model"];
+type Effort = NonNullable<WritingRequest["effort"]>;
 
 const models: Record<Model, string> = {
   "anthropic/claude-sonnet-5-5": "Claude Sonnet 5.5",
@@ -41,6 +42,14 @@ const providers = [
 
 const isClaude = (model: Model) => model.startsWith("anthropic/");
 
+const efforts: Record<Effort | "", string> = {
+  "": "モデルの既定",
+  low: "浅い（速い）",
+  medium: "標準",
+  high: "深い（時間がかかる）",
+};
+
+const researchStep = { stage: "research", label: "リンク先を取得" } as const;
 const reviewSteps = [
   { stage: "draft", label: "通常案を生成" },
   { stage: "review", label: "原文と照合して独立レビュー" },
@@ -64,6 +73,10 @@ export function WritingAssist({
   const [instruction, setInstruction] = useState("");
   const [draftText, setDraftText] = useState("");
   const [compare, setCompare] = useState(false);
+  const [effort, setEffort] = useState<Effort | "">("");
+  const [research, setResearch] = useState(false);
+  const [steps, setSteps] =
+    useState<readonly { stage: WritingStage; label: string }[]>(reviewSteps);
   const [comparison, setComparison] = useState<WritingComparison | null>(null);
   const [stage, setStage] = useState<WritingStage | null>(null);
   const [variant, setVariant] = useState<keyof WritingComparison>("draft");
@@ -82,7 +95,7 @@ export function WritingAssist({
   const saved = online && keys.data?.[provider] === true;
   const busy = pending || updatingKey;
   const suggestion = comparison?.[variant].text ?? draftText;
-  const activeStep = reviewSteps.findIndex((step) => step.stage === stage);
+  const activeStep = steps.findIndex((step) => step.stage === stage);
 
   async function updateKey(value: string | null) {
     setUpdatingKey(true);
@@ -111,8 +124,17 @@ export function WritingAssist({
     setStage(null);
     setMessage("");
     try {
-      const input = { model, apiKey: apiKey.trim() || undefined, task, body, instruction };
+      const input = {
+        model,
+        apiKey: apiKey.trim() || undefined,
+        task,
+        body,
+        instruction,
+        ...(effort && { effort }),
+        ...(research && { researchLinks: true }),
+      };
       if (task === "rewrite" && compare) {
+        setSteps(research ? [researchStep, ...reviewSteps] : reviewSteps);
         const result = await api.compareWritingSuggestion(input, controller.signal, (next) => {
           if (!controller.signal.aborted) setStage(next);
         });
@@ -249,6 +271,36 @@ export function WritingAssist({
             disabled={busy}
             onChange={(event) => setInstruction(event.target.value)}
           />
+          <div className="flex items-center gap-2">
+            <Label htmlFor="writing-effort">思考深度</Label>
+            <select
+              id="writing-effort"
+              className="rounded-md border bg-background px-2 py-1"
+              value={effort}
+              disabled={busy}
+              onChange={(event) => setEffort(event.target.value as Effort | "")}
+            >
+              {Object.entries(efforts).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={research}
+              disabled={busy}
+              onChange={(event) => setResearch(event.target.checked)}
+            />
+            本文中のリンク先（最大5件）を取得して参照する
+          </Label>
+          {research && (
+            <p className="text-sm text-muted-foreground">
+              公開ページの本文の抜粋もモデルの提供元へ送信します。
+            </p>
+          )}
           {task === "rewrite" && (
             <Label className="flex items-center gap-2">
               <input
@@ -269,7 +321,7 @@ export function WritingAssist({
           {((pending && task === "rewrite" && compare) || stage || comparison) && (
             <div role="status" aria-label="独立レビューの進捗" className="rounded-md border p-3">
               <ol className="grid gap-2 text-sm">
-                {reviewSteps.map(({ stage: step, label }, index) => {
+                {steps.map(({ stage: step, label }, index) => {
                   const status =
                     comparison || index < activeStep
                       ? "完了"

@@ -91,6 +91,13 @@ paths:
                 compareRewrite:
                   type: boolean
                   description: For rewrite, return the original suggestion and its independently reviewed version.
+                effort:
+                  type: string
+                  enum: [low, medium, high]
+                  description: Thinking depth. Omit to use the model's default.
+                researchLinks:
+                  type: boolean
+                  description: Fetch up to five public pages linked from the body and pass excerpts to the model.
                 body:
                   type: string
                   minLength: 1

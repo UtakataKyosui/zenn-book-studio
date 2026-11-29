@@ -115,13 +115,16 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
       task: rewrite ? "rewrite" : "continue",
       body: rewrite ? "未保存の本文\n" : "レビュー済みの本文\n",
       instruction: "",
-      ...(input.compareRewrite ? { compareRewrite: true } : {}),
+      ...(input.compareRewrite
+        ? { compareRewrite: true, effort: "high", researchLinks: true }
+        : {}),
     });
     if (input.compareRewrite) {
       expect(route.request().headers().accept).toBe("application/x-ndjson");
       await route.fulfill({
         contentType: "application/x-ndjson",
         body: [
+          { type: "progress", stage: "research" },
           { type: "progress", stage: "draft" },
           { type: "progress", stage: "review" },
           { type: "progress", stage: "validate" },
@@ -164,11 +167,14 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   const proposal = dialog.getByLabel("提案", { exact: true });
   await expect(proposal).toHaveValue("推敲した本文");
   await dialog.getByRole("checkbox", { name: /独立レビュー付き/ }).check();
+  await dialog.getByLabel("思考深度").selectOption("high");
+  await dialog.getByRole("checkbox", { name: /リンク先/ }).check();
   await generate.click();
   const comparison = dialog.getByLabel("比較する提案");
   await expect(
     dialog.getByRole("status", { name: "独立レビューの進捗" }).getByText("完了"),
-  ).toHaveCount(3);
+  ).toHaveCount(4);
+  await expect(dialog.getByText("リンク先を取得")).toBeVisible();
   await expect(dialog.getByText(/追加レビュー 0.8 秒、150 トークン/)).toBeVisible();
   await comparison.selectOption("reviewed");
   await expect(proposal).toHaveValue("レビュー済みの本文");

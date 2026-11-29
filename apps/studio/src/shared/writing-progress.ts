@@ -2,7 +2,7 @@ import { z } from "zod";
 import { GenerateWritingSuggestionResponse } from "./api.zod.ts";
 
 export const writingProgressType = "application/x-ndjson";
-const WritingStage = z.enum(["draft", "review", "validate"]);
+const WritingStage = z.enum(["research", "draft", "review", "validate"]);
 export type WritingStage = z.infer<typeof WritingStage>;
 
 export const WritingProgressEvent = z.discriminatedUnion("type", [
