@@ -65,7 +65,11 @@ async function start() {
       });
     if (path === "/git/trees" && method === "POST") {
       pending = { ...current };
-      for (const entry of body.tree) pending[entry.path] = entry.content;
+      for (const entry of body.tree) {
+        if (entry.sha === null) delete pending[entry.path];
+        else if (entry.sha) pending[entry.path] = current[Buffer.from(entry.sha, "hex").toString()];
+        else pending[entry.path] = entry.content;
+      }
       return Response.json({ sha: "new-tree" });
     }
     if (path === "/git/commits" && method === "POST") {
@@ -235,6 +239,27 @@ test("ブランチの競合時に章と目次の片方だけが反映されな�
   );
   assert.ok(!current()["books/demo/intro.md"]);
   assert.ok(!current()["books/demo/config.yaml"].includes("intro"));
+});
+
+test("本のIDを変更すると全ファイルを新しいフォルダへ移し、衝突は拒否する", async () => {
+  const { call, commits, current } = await start();
+  await call("/api/books", "POST", { slug: "demo", title: "本" });
+  await call("/api/chapters", "POST", { slug: "demo", chapter: "intro", title: "章" });
+  await call("/api/books", "POST", { slug: "other", title: "別の本" });
+  const before = { ...current() };
+  const rename = (from: string, to: string) => call("/api/books/rename", "POST", { from, to });
+  assert.equal((await rename("demo", "other")).status, 409);
+  assert.equal((await rename("missing", "next")).status, 404);
+  assert.equal((await rename("demo", "Bad ID")).status, 400);
+  assert.deepEqual(current(), before);
+  assert.equal((await rename("demo", "next")).status, 200);
+  assert.deepEqual(Object.keys(current()).sort(), [
+    "books/next/config.yaml",
+    "books/next/intro.md",
+    "books/other/config.yaml",
+  ]);
+  assert.equal(current()["books/next/intro.md"], before["books/demo/intro.md"]);
+  assert.equal(commits.at(-1)!.message, "studio: rename book demo to next");
 });
 
 test("認証済みの本をブラウザ組版用のスナップショットとして取得する", async () => {

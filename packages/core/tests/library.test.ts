@@ -25,6 +25,24 @@ test("原稿を作成・更新し、Zenn HTMLと本のPDFを出力する", async
   );
 });
 
+test("本のIDを変更すると章ごと移り、衝突や不正なIDは拒否する", () => {
+  const dir = mkdtempSync(join(tmpdir(), "studio-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const lib = openLibrary(dir);
+  lib.createBook("demo", "本");
+  lib.createChapter("demo", "intro", "はじめに");
+  lib.createBook("other", "別の本");
+  assert.throws(() => lib.renameBook("demo", "other"), /既に/);
+  assert.throws(() => lib.renameBook("missing", "next"), /見つかりません/);
+  assert.throws(() => lib.renameBook("demo", "../escape"), /正しくありません/);
+  lib.renameBook("demo", "next");
+  assert.deepEqual(lib.list(), [
+    "books/next/config.yaml",
+    "books/next/intro.md",
+    "books/other/config.yaml",
+  ]);
+});
+
 test("BOM・CRLF付きのYAMLヘッダーもHTMLから除く", async () => {
   const body = "本文\n";
   const expected = await renderZenn(body);

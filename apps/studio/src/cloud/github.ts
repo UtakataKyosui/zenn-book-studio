@@ -109,9 +109,45 @@ export class GithubLibrary {
       )
         throw new HttpError(409, "原稿が更新されています。再読込してください");
     }
+    await this.push(
+      snapshot,
+      changes.map((c) => ({ path: c.path, mode: "100644", type: "blob", content: c.source })),
+      message,
+    );
+  }
+
+  /** Moves every file of a book by re-pointing its blobs, so no content is downloaded. */
+  async renameBook(snapshot: Snapshot, from: string, to: string) {
+    const prefix = "books/" + from + "/";
+    const moved = snapshot.entries.filter((e) => e.path.startsWith(prefix) && e.type !== "tree");
+    if (moved.length === 0) throw new HttpError(404, "本が見つかりません");
+    if (moved.some((e) => e.type !== "blob" || e.mode === "120000"))
+      throw new HttpError(409, "リンクを含む本のIDは変更できません");
+    if (
+      snapshot.entries.some(
+        (e) => e.path === "books/" + to || e.path.startsWith("books/" + to + "/"),
+      )
+    )
+      throw new HttpError(409, "同じIDの本が既にあります");
+    await this.push(
+      snapshot,
+      moved.flatMap((e) => [
+        { path: e.path, mode: e.mode, type: "blob", sha: null },
+        {
+          path: "books/" + to + "/" + e.path.slice(prefix.length),
+          mode: e.mode,
+          type: "blob",
+          sha: e.sha,
+        },
+      ]),
+      "studio: rename book " + from + " to " + to,
+    );
+  }
+
+  private async push(snapshot: Snapshot, entries: object[], message: string) {
     const tree = await this.api<{ sha: string }>("/git/trees", "POST", {
       base_tree: snapshot.tree,
-      tree: changes.map((c) => ({ path: c.path, mode: "100644", type: "blob", content: c.source })),
+      tree: entries,
     });
     const commit = await this.api<{ sha: string }>("/git/commits", "POST", {
       message,

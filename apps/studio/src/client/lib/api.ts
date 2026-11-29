@@ -100,6 +100,7 @@ export const apiEffect = {
   write: (id: string, source: string, original: string | null) =>
     text("/api/source" + query("id", id), send("PUT", { source, original })),
   createBook: (slug: string, title: string) => text("/api/books", send("POST", { slug, title })),
+  renameBook: (from: string, to: string) => text("/api/books/rename", send("POST", { from, to })),
   createChapter: (slug: string, chapter: string, title: string) =>
     json(CreateChapterResponse, "/api/chapters", send("POST", { slug, chapter, title })).pipe(
       Effect.map(({ id }) => id),

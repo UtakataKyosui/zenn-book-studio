@@ -104,6 +104,16 @@ export const CreateBookBody = zod.object({
 export const CreateBookResponse = zod.string();
 
 /**
+ * @summary Changes a book's ID by moving its directory. The book's Zenn URL changes with it.
+ */
+export const RenameBookBody = zod.object({
+  from: zod.string(),
+  to: zod.string(),
+});
+
+export const RenameBookResponse = zod.string();
+
+/**
  * @summary Adds a chapter file and appends it to the book's config.yaml.
  */
 export const CreateChapterBody = zod.object({

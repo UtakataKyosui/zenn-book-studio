@@ -3,6 +3,7 @@ import {
   CreateBookBody,
   CreateChapterBody,
   ListRepositoriesQueryParams,
+  RenameBookBody,
   SelectRepositoryBody,
   WriteSourceBody,
 } from "../shared/api.zod.ts";
@@ -270,6 +271,17 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
       "studio: update " + id,
     );
     return text("GitHubに保存しました");
+  }
+  if (request.method === "POST" && url.pathname === "/api/books/rename") {
+    const data = decode(
+      RenameBookBody,
+      await body(request),
+      () => new HttpError(400, "変更前と変更後の本のIDが必要です"),
+    );
+    const from = slug(data.from);
+    const to = slug(data.to);
+    await library.renameBook(snapshot, from, to);
+    return text("本のIDを変更しました");
   }
   if (request.method === "POST" && ["/api/books", "/api/chapters"].includes(url.pathname)) {
     const raw = await body(request);
