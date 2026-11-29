@@ -10,6 +10,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   # PR runs always re-check the whole PR diff, so superseded runs can be dropped.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Preserve main pushes: replacing a pending code push with a docs-only push
+  # would lose the deployment selected from that code push's diff.
+  queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -21,6 +24,7 @@ jobs:
       unit: ${{ steps.filter.outputs.unit }}
       e2e: ${{ steps.filter.outputs.e2e }}
       package: ${{ steps.filter.outputs.package }}
+      deploy: ${{ steps.filter.outputs.deploy }}
     steps:
       # Keep the workflow itself unfiltered so required checks finish for docs-only PRs.
       - uses: actions/github-script@v9.0.0
@@ -29,6 +33,14 @@ jobs:
           script: |
             let files = [];
             let full = false;
+            let deploy = false;
+            const affectsDeployment = path => !(
+              /^(\.github\/|docs\/)/.test(path) ||
+              /^[^/]+\.md$/i.test(path) ||
+              /^(apps|packages)\/[^/]+\/(tests\/|README(\..*)?$)/i.test(path) ||
+              /^apps\/studio\/(e2e\/|fixtures\/|playwright\.config\.)/.test(path) ||
+              /^scripts\/(verify-packages|ci-test-key)\.sh$/.test(path)
+            );
             try {
               if (context.eventName === 'pull_request') {
                 files = await github.paginate(github.rest.pulls.listFiles, {
@@ -37,9 +49,23 @@ jobs:
                 // GitHub caps this endpoint at 3,000 files. Never skip an unseen change.
                 full = files.length >= 3000;
               } else {
-                // Pushes and merge queues validate the whole tree: a replaced pending run
-                // would otherwise leave its commits unchecked.
+                // Pushes and merge queues validate the whole tree, including inherited commits.
                 full = true;
+                if (context.eventName === 'push') {
+                  // Compare the entire push, including multi-commit pushes and renames.
+                  // Unknown/truncated diffs must never suppress an application deployment.
+                  deploy = true;
+                  if (!/^0+$/.test(context.payload.before)) {
+                    const { data } = await github.rest.repos.compareCommitsWithBasehead({
+                      ...context.repo,
+                      basehead: `${context.payload.before}...${context.sha}`,
+                    });
+                    if (Array.isArray(data.files) && data.files.length < 300) {
+                      deploy = data.files.some(file =>
+                        [file.filename, file.previous_filename].filter(Boolean).some(affectsDeployment));
+                    }
+                  }
+                }
               }
             } catch (error) {
               core.warning(`Diff unavailable; running all checks: ${error.message}`);
@@ -63,9 +89,10 @@ jobs:
               }
             }
             for (const [name, enabled] of Object.entries(checks)) core.setOutput(name, String(enabled));
+            core.setOutput('deploy', String(deploy));
             await core.summary.addHeading('Checks selected from changed files')
-              .addTable([['Unit tests', 'Browser tests', 'Package smoke test'],
-                [checks.unit, checks.e2e, checks.package].map(String)])
+              .addTable([['Unit tests', 'Browser tests', 'Package smoke test', 'Deploy'],
+                [checks.unit, checks.e2e, checks.package, deploy].map(String)])
               .write();
   test:
     needs: changes
@@ -82,13 +109,52 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: true
+      - name: Fingerprint unit checks
+        id: fingerprint
+        run: bash scripts/ci-test-key.sh unit-${{ matrix.node }}
+      - uses: actions/cache@v6.1.0
+        id: result
+        with:
+          path: ${{ runner.temp }}/ci-success
+          key: ${{ steps.fingerprint.outputs.key }}
       # Book PDFs are typeset with Typst, which needs a Japanese font that runners lack.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+        if: steps.result.outputs.cache-hit != 'true'
       # Type-aware checks resolve workspace packages through their built dist.
       - run: vp run -r build
-      - run: vp run @utakatakyosui/zenn-book-studio#build:pages
+        if: steps.result.outputs.cache-hit != 'true'
       - run: vp check
+        if: matrix.node == '24' && steps.result.outputs.cache-hit != 'true'
       - run: vp run -r test
+        if: steps.result.outputs.cache-hit != 'true'
+  pages:
+    needs: changes
+    if: needs.changes.outputs.unit == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          node-version: "24"
+          # Production artifacts are built without restoring PR dependency/build caches.
+          cache: ${{ github.event_name != 'push' }}
+      # Cached font bytes are always checked against the SHA-256 hashes in this script.
+      - uses: actions/cache@v6.1.0
+        with:
+          path: apps/studio/node_modules/.cache/studio-fonts
+          key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
+      - run: vp run @utakatakyosui/zenn-book-studio#build:pages
+      - uses: actions/upload-artifact@v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.deploy == 'true'
+        with:
+          name: pages-${{ github.sha }}
+          path: apps/studio/dist/pages
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
   e2e:
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
@@ -100,13 +166,29 @@ jobs:
         with:
           node-version: "24"
           cache: true
+      - name: Fingerprint browser checks
+        id: fingerprint
+        run: bash scripts/ci-test-key.sh e2e
+      - uses: actions/cache@v6.1.0
+        id: result
+        with:
+          path: ${{ runner.temp }}/ci-success
+          key: ${{ steps.fingerprint.outputs.key }}
       # Playwright recommends downloading browsers rather than caching their binaries.
       # Only the headless shell is needed; OS dependencies still install on every runner.
       - run: vp exec playwright install --with-deps --only-shell chromium
+        if: steps.result.outputs.cache-hit != 'true'
         working-directory: apps/studio
       # Book PDFs are typeset with Typst, which needs a Japanese font that runners lack.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+        if: steps.result.outputs.cache-hit != 'true'
+      - uses: actions/cache@v6.1.0
+        if: steps.result.outputs.cache-hit != 'true'
+        with:
+          path: apps/studio/node_modules/.cache/studio-fonts
+          key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
       - run: vp run @utakatakyosui/zenn-book-studio#test:e2e
+        if: steps.result.outputs.cache-hit != 'true'
   package:
     needs: changes
     if: needs.changes.outputs.package == 'true'
@@ -118,15 +200,26 @@ jobs:
         with:
           node-version: "24"
           cache: true
+      - name: Fingerprint package checks
+        id: fingerprint
+        run: bash scripts/ci-test-key.sh package
+      - uses: actions/cache@v6.1.0
+        id: result
+        with:
+          path: ${{ runner.temp }}/ci-success
+          key: ${{ steps.fingerprint.outputs.key }}
       # Book PDFs are typeset with Typst, which needs a Japanese font that runners lack.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+        if: steps.result.outputs.cache-hit != 'true'
       - run: vp run -r build
+        if: steps.result.outputs.cache-hit != 'true'
       - name: Verify packed CLI and libraries
+        if: steps.result.outputs.cache-hit != 'true'
         run: ./scripts/verify-packages.sh
   ci:
     name: CI
     if: always()
-    needs: [changes, test, e2e, package]
+    needs: [changes, test, pages, e2e, package]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -136,8 +229,8 @@ jobs:
         run: test "$FAILED" = false
   deploy:
     name: Deploy to Cloudflare Pages
-    needs: [ci]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [ci, changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
@@ -150,15 +243,17 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: voidzero-dev/setup-vp@v1.22.0
+      # Deploy only the artifact produced by this main push run; no workspace install/build.
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: "24"
-          # The deployed bundle must not come from a cache populated by pull requests.
-          cache: false
-      - run: vp run -r build
-      - run: vp run @utakatakyosui/zenn-book-studio#build:pages
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: pages-${{ github.sha }}
+          path: apps/studio/dist/pages
       - name: Deploy
-        run: vp dlx wrangler@4.140.0 pages deploy apps/studio/dist/pages --project-name="$PAGES_PROJECT" --branch=main --commit-hash="$GITHUB_SHA"
+        run: npx --yes wrangler@4.140.0 pages deploy apps/studio/dist/pages --project-name="$PAGES_PROJECT" --branch=main --commit-hash="$GITHUB_SHA"
         env:
           PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -41,15 +41,13 @@ jobs:
       - run: vp run -r build
       - run: vp check
       - run: vp run -r test
-      - run: ./scripts/verify-packages.sh
+      # Retain the exact tarballs that passed the smoke test for Trusted Publishing.
+      - run: ./scripts/verify-packages.sh "$RUNNER_TEMP/packages"
       # pnpm pack replaces workspace: ranges; npm publishes the tarballs with Trusted Publishing (OIDC).
       # Dependencies are published before the packages that use them.
       - name: Publish
         run: |
           destination="$RUNNER_TEMP/packages"
-          for dir in packages/manuscript packages/core apps/studio; do
-            (cd "$dir" && pnpm pack --pack-destination "$destination/$(basename "$dir")")
-          done
           cd "$RUNNER_TEMP"
           for name in manuscript core studio; do
             npm publish "$destination/$name"/*.tgz --access public
