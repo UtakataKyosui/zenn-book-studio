@@ -48,30 +48,30 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --background: #f3f6fb;
+  --foreground: #182740;
+  --card: #ffffff;
+  --card-foreground: #182740;
+  --popover: #ffffff;
+  --popover-foreground: #182740;
+  --primary: #2457d6;
+  --primary-foreground: #ffffff;
+  --secondary: #e7edf8;
+  --secondary-foreground: #203b68;
+  --muted: #eaf0f8;
+  --muted-foreground: #52637c;
+  --accent: #e1eaff;
+  --accent-foreground: #1943ad;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --border: #d4deec;
+  --input: #bdcbe0;
+  --ring: #2457d6;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
+  --radius: 0.375rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -133,4 +133,253 @@
 }
 .vditor-reset ol {
   list-style: decimal;
+}
+
+/* A quiet drafting surface, framed by the geometry of a technical drawing. */
+
+body {
+  margin: 0;
+}
+button,
+a,
+input,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+.studio-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  color: white;
+  background: #2457d6;
+  border-radius: 4px;
+}
+.studio-mark svg {
+  width: 2rem;
+  height: 2rem;
+}
+.eyebrow,
+.brand-caption {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #426398;
+}
+.brand-caption {
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+}
+.session-bar {
+  background: #fff;
+}
+.welcome-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(2rem, 6vw, 6rem);
+  max-width: 1180px;
+  min-height: calc(100svh - 70px);
+  margin: auto;
+  padding: 4rem 2rem;
+}
+.welcome-intro h1 {
+  margin-top: 1.5rem;
+  font-size: clamp(2.25rem, 4vw, 3.5rem);
+  line-height: 1.5;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+.welcome-description {
+  margin-top: 1.5rem;
+  color: #52637c;
+  line-height: 1.9;
+}
+.blueprint {
+  position: relative;
+  max-width: 520px;
+  margin-top: 2rem;
+  color: #8da8d1;
+  background-image:
+    linear-gradient(#dfe7f2 1px, transparent 1px),
+    linear-gradient(90deg, #dfe7f2 1px, transparent 1px);
+  background-size: 24px 24px;
+  border: 1px solid #d4deec;
+}
+.blueprint svg {
+  width: 100%;
+  height: auto;
+}
+.blueprint-caption {
+  position: absolute;
+  bottom: 12px;
+  left: 16px;
+  font-size: 0.75rem;
+  letter-spacing: 0.15em;
+  color: #52637c;
+}
+.welcome-card,
+.repository-card {
+  background: white;
+  border: 1px solid #d4deec;
+  border-top: 3px solid #2457d6;
+  border-radius: 6px;
+  box-shadow: 0 12px 40px #19355f08;
+}
+.welcome-card {
+  display: grid;
+  gap: 1.25rem;
+  padding: clamp(1.5rem, 3vw, 2.5rem);
+}
+.welcome-card h2 {
+  font-size: clamp(1.35rem, 2vw, 1.6rem);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.feature-icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  background: #e8efff;
+  color: #2457d6;
+  border: 1px solid #cfddfb;
+}
+.welcome-features {
+  display: grid;
+  gap: 1.25rem;
+  border-block: 1px solid #e1e7f0;
+  padding-block: 1.5rem;
+}
+.welcome-features > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.welcome-features svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: #2457d6;
+  flex-shrink: 0;
+}
+.welcome-features small {
+  display: block;
+  margin-top: 0.375rem;
+  color: #52637c;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.repository-card {
+  margin-block: 4rem;
+}
+.studio-header {
+  background: #fff;
+}
+.studio-shell #status {
+  padding: 0.65rem 1.25rem;
+  border-left: 3px solid #2457d6;
+  font-size: 0.8125rem;
+}
+.workspace-grid {
+  align-items: start;
+}
+.manuscript-sidebar {
+  background: #fff;
+  min-height: 75vh;
+  border-top: 3px solid #243e67;
+}
+.manuscript-sidebar nav button {
+  position: relative;
+  transition: background-color 120ms ease;
+}
+.file-active {
+  box-shadow: inset 3px 0 #2457d6;
+}
+.pane-heading {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 2rem;
+  border-bottom: 1px solid #d4deec;
+  padding-bottom: 0.75rem;
+}
+.pane-heading h2,
+.pane-heading label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.editor-column textarea,
+.editor-column .vditor {
+  background: #fff;
+}
+.editor-column #source {
+  font-size: 0.9375rem;
+  line-height: 1.85;
+  padding: 1.25rem;
+  tab-size: 2;
+}
+.editor-column .vditor {
+  border: 0;
+}
+.editor-column .vditor-toolbar {
+  background: #f7f9fd;
+  border-bottom: 1px solid #d4deec;
+  padding: 0.5rem;
+}
+.editor-column .vditor-reset {
+  font-size: 16px;
+  line-height: 1.9;
+}
+.preview-column iframe {
+  background: #fff;
+  box-shadow: 0 4px 16px #19355f05;
+}
+@media (max-width: 1023px) {
+  .manuscript-sidebar {
+    min-height: auto;
+    max-height: 24rem;
+  }
+  .workspace-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .welcome-shell {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 2.5rem 1.25rem;
+    gap: 2rem;
+  }
+  .blueprint {
+    display: none;
+  }
+  .welcome-intro h1 {
+    font-size: 2.25rem;
+  }
+  .repository-card {
+    width: calc(100% - 2rem);
+    margin-block: 2rem;
+    padding: 1.5rem;
+  }
+  .studio-header {
+    padding: 1rem;
+  }
+  .studio-header > div:last-child {
+    margin-left: 0;
+    width: 100%;
+  }
+  .workspace-grid {
+    padding: 1rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
 }

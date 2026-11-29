@@ -1,3 +1,4 @@
+import { StudioMark } from "@/components/studio-mark";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookPlus,
@@ -331,9 +332,15 @@ export function Studio() {
   const isNew = doc?.original === null;
 
   return (
-    <div className="flex min-h-svh flex-col bg-muted/40">
-      <header className="flex flex-wrap items-center gap-3 border-b bg-background px-4 py-3">
-        <h1 className="text-lg font-semibold">原稿スタジオ</h1>
+    <div className="studio-shell flex min-h-svh flex-col">
+      <header className="studio-header flex flex-wrap items-center gap-4 border-b px-5 py-4">
+        <div className="flex items-center gap-3">
+          <StudioMark />
+          <div>
+            <p className="brand-caption">ZENN BOOK STUDIO</p>
+            <h1 className="text-lg font-semibold">原稿スタジオ</h1>
+          </div>
+        </div>
         <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
           {active && (
             <>
@@ -383,11 +390,17 @@ export function Studio() {
         aria-live="polite"
         className="block min-h-6 border-b bg-background px-4 py-1 text-sm text-muted-foreground"
       >
-        {status || library.error?.message}
+        {status ||
+          library.error?.message ||
+          "原稿を選んで執筆をはじめましょう。変更は「保存」で反映されます。"}
       </output>
 
-      <div className="grid flex-1 gap-4 p-4 lg:grid-cols-[16rem_minmax(0,1.2fr)_minmax(0,1fr)]">
-        <aside className="flex flex-col gap-3 rounded-lg border bg-background p-3">
+      <div className="workspace-grid grid flex-1 gap-5 p-5 lg:grid-cols-[14rem_minmax(0,1.2fr)_minmax(0,1fr)]">
+        <aside className="manuscript-sidebar flex min-w-0 flex-col gap-5 rounded-lg border p-4">
+          <div>
+            <p className="eyebrow">LIBRARY</p>
+            <h2 className="mt-1 text-base font-semibold">原稿一覧</h2>
+          </div>
           <div className="grid gap-2">
             <Button id="add-book" size="sm" variant="outline" onClick={addBook} disabled={busy}>
               <BookPlus />
@@ -416,7 +429,11 @@ export function Studio() {
           />
         </aside>
 
-        <main className="flex min-w-0 flex-col gap-3">
+        <main className="editor-column flex min-w-0 flex-col gap-3">
+          <div className="pane-heading">
+            <span className="eyebrow">WRITE</span>
+            <h2>執筆</h2>
+          </div>
           {print.current.visible && (
             <Collapsible id="print-options" className="rounded-lg border bg-background">
               <CollapsibleTrigger asChild>
@@ -496,7 +513,7 @@ export function Studio() {
                 </CollapsibleContent>
               </Collapsible>
             )}
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm leading-relaxed text-muted-foreground">
               見出し・太字・リスト・リンク・画像・表を編集できます。zenn-preservedブロックはZenn記法を保持します。内容の編集や削除はMarkdownモードで行ってください。
             </p>
             <div className="overflow-hidden rounded-lg border bg-background">
@@ -521,8 +538,11 @@ export function Studio() {
           </div>
         </main>
 
-        <section className="flex min-w-0 flex-col gap-2">
-          <Label htmlFor="preview">プレビュー</Label>
+        <section className="preview-column flex min-w-0 flex-col gap-3">
+          <div className="pane-heading">
+            <span className="eyebrow">PREVIEW</span>
+            <Label htmlFor="preview">仕上がりを確認</Label>
+          </div>
           <iframe
             id="preview"
             title="Zennまたは本のPDFプレビュー"
@@ -531,7 +551,7 @@ export function Studio() {
             sandbox={preview?.kind === "zenn" && preview.html ? "allow-same-origin" : undefined}
             className="h-[70vh] w-full rounded-lg border bg-background"
           />
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm leading-relaxed text-muted-foreground">
             同じMarkdownとconfig.yamlの章順を使います。PDFは扉・目次・本文・奥付を含みます。表紙・背幅・塗り足しなど印刷所ごとの入稿仕様は別途調整してください。
           </p>
         </section>

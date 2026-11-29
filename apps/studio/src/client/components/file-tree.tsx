@@ -25,7 +25,7 @@ export function FileTree({ files, active, disabled, onSelect }: Props) {
         {files.length === 0 && <p className="text-sm text-muted-foreground">原稿がありません。</p>}
         {groups(files).map(([group, ids]) => (
           <div key={group} className="grid gap-1">
-            <h2 className="flex items-center gap-1.5 px-2 text-xs font-medium text-muted-foreground">
+            <h2 className="flex items-center gap-1.5 px-2 py-2 text-sm font-medium text-muted-foreground">
               {group === "記事" ? (
                 <Newspaper className="size-3.5" />
               ) : (
@@ -46,8 +46,8 @@ export function FileTree({ files, active, disabled, onSelect }: Props) {
                   aria-current={id === active ? "page" : undefined}
                   onClick={() => onSelect(id)}
                   className={cn(
-                    "flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent disabled:opacity-60",
-                    id === active && "bg-accent font-medium text-accent-foreground",
+                    "flex items-center gap-2 rounded-md px-2 py-2.5 text-left text-sm hover:bg-accent disabled:opacity-60",
+                    id === active && "file-active bg-accent font-medium text-accent-foreground",
                   )}
                 >
                   <Icon className="size-4 shrink-0 text-muted-foreground" />
