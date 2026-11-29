@@ -173,7 +173,7 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
           "User-Agent": "zenn-book-studio",
           "X-GitHub-Api-Version": "2022-11-28",
         },
-        redirect: "error",
+        redirect: "manual",
       },
     );
     if (result._tag === "Failure") {

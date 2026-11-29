@@ -47,7 +47,7 @@ export class GithubLibrary {
         "Content-Type": "application/json",
       },
       body: body === undefined ? undefined : JSON.stringify(body),
-      redirect: "error",
+      redirect: "manual",
     });
     if (result._tag === "Failure") {
       const error = githubErrorResponse(result.failure);

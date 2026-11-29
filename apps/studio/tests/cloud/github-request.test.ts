@@ -36,3 +36,13 @@ test("通信例外と不正なJSONを区別し、例外に含まれる秘密を�
   if (payload._tag === "Failure") assert.equal(payload.failure._tag, "GithubPayloadError");
   else assert.fail("invalid JSON must fail");
 });
+
+test("リダイレクト応答は追従せず失敗として扱う", async () => {
+  vi.stubGlobal(
+    "fetch",
+    async () => new Response(null, { status: 301, headers: { Location: "https://example.com/" } }),
+  );
+  const result = await githubJson("https://api.github.com/user/repos", { redirect: "manual" });
+  assert.equal(result._tag, "Failure");
+  if (result._tag === "Failure") assert.equal(githubErrorResponse(result.failure).status, 502);
+});
