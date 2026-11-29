@@ -13,6 +13,7 @@ const types: Record<string, string> = {
   ".woff2": "font/woff2",
   ".woff": "font/woff",
   ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
   ".bin": "application/octet-stream",
   ".otf": "font/otf",
 };
