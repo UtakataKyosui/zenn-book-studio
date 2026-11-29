@@ -195,3 +195,61 @@ test("執筆補助は原稿ディレクトリの .zenn-studio/style.md を要求
   assert.equal((await assist(true)).status, 400);
   assert.equal(systems.length, 2);
 });
+
+test("校正は Accept が JSON なら指摘の配列を、それ以外は同じ指摘を Markdown で返す", async () => {
+  const { origin, post } = await start();
+  const local = fetch;
+  const findings = [
+    {
+      quote: "誤字が有る",
+      reason: "表記",
+      suggestion: "誤字がある",
+      severity: "low",
+      needsVerification: false,
+    },
+    {
+      quote: "原稿にない文",
+      reason: "-",
+      suggestion: "-",
+      severity: "high",
+      needsVerification: false,
+    },
+  ];
+  vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    if (new Request(input, init).url.startsWith(origin)) return local(input, init);
+    return Response.json({
+      id: "msg_test",
+      type: "message",
+      role: "assistant",
+      model: "claude-sonnet-5-5",
+      content: [{ type: "text", text: JSON.stringify({ findings }) }],
+      stop_reason: "end_turn",
+      stop_sequence: null,
+      usage: { input_tokens: 1, output_tokens: 1 },
+    });
+  });
+  const review = (accept?: string) =>
+    post(
+      "POST",
+      "/api/writing-assist",
+      {
+        model: "anthropic/claude-sonnet-5-5",
+        apiKey: "test-key",
+        task: "review",
+        body: "この原稿は誤字が有る。",
+        instruction: "",
+      },
+      { Origin: origin, ...(accept && { Accept: accept }) },
+    );
+  const json = await review("application/json");
+  assert.equal(json.status, 200);
+  assert.match(json.headers.get("Content-Type") ?? "", /application\/json/);
+  assert.deepEqual(await json.json(), { findings: [findings[0]] });
+  const text = await review();
+  assert.equal(text.status, 200);
+  assert.match(text.headers.get("Content-Type") ?? "", /text\/plain/);
+  const markdown = await text.text();
+  assert.match(markdown, /誤字が有る/);
+  assert.match(markdown, /誤字がある/);
+  assert.ok(!markdown.includes("原稿にない文"));
+});
