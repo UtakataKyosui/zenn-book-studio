@@ -75,6 +75,21 @@ export const GetLibraryResponse = zod.object({
     .record(zod.string(), zod.string())
     .optional()
     .describe("Book title from each book's config.yaml, keyed by book slug."),
+  manuscriptMetadata: zod
+    .record(
+      zod.string(),
+      zod.object({
+        published: zod.boolean().optional(),
+        type: zod.string().optional(),
+        topics: zod.array(zod.string()),
+      }),
+    )
+    .optional()
+    .describe("Manuscript metadata keyed by article path or book config path."),
+  publicationStatus: zod
+    .record(zod.string(), zod.boolean())
+    .optional()
+    .describe("Published setting keyed by article path or book config path."),
   zenn: zod.string().describe("Base URL of the zenn-cli preview server; empty online."),
   online: zod.boolean().optional(),
   pdf: zod.boolean().optional(),

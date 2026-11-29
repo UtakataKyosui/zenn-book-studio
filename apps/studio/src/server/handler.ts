@@ -13,6 +13,7 @@ import {
 } from "../shared/api.zod.ts";
 import { articleTitles } from "../shared/article-titles.ts";
 import { bookTitles } from "../shared/book-titles.ts";
+import { libraryMetadata } from "../shared/publication-status.ts";
 import { decode } from "../shared/validate.ts";
 
 export interface StudioHandlerOptions {
@@ -105,6 +106,7 @@ export function createStudioHandler({
               files,
               bookTitles: await bookTitles(files, (id) => library.read(id)),
               articleTitles: await articleTitles(files, (id) => library.read(id)),
+              ...(await libraryMetadata(files, (id) => library.read(id))),
               zenn: zennUrl,
             }),
           );
