@@ -82,6 +82,9 @@ test.each([
     expect(JSON.stringify(request)).not.toMatch(/effort|thinking/);
     // Models are told about Zenn-specific Markdown.
     expect(JSON.stringify(request)).toContain(":::message alert");
+    expect(JSON.stringify(request)).toContain("yomiyasu の校正方針");
+    expect(JSON.stringify(request)).toContain("意味の保持");
+    expect(JSON.stringify(request)).toContain("機械的な Lint を実行したと報告しない");
   }
 });
 

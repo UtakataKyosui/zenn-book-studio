@@ -11,6 +11,7 @@ import type { GenerateWritingSuggestionBody } from "../shared/api.zod.ts";
 import { writingInstructions } from "../shared/writing-assist.ts";
 import type { WritingStage } from "../shared/writing-progress.ts";
 import { researchLinks, type LinkedPage } from "./link-research.ts";
+import { yomiyasuSkill } from "./yomiyasu.ts";
 
 export const invalidWritingRequest = "モデル、API キー、本文の文字数を確認してください";
 
@@ -222,6 +223,14 @@ export async function generateWritingSuggestion(
     const references = linkedPages.length ? { linkedPages } : {};
     const instructions = (base: string) =>
       [base, editingSkill.instructions, zennNotationSkill.instructions]
+        .concat(task === "continue" ? [] : [yomiyasuSkill.instructions])
+        .concat(
+          task === "continue"
+            ? []
+            : [
+                "yomiyasu の方針は校正の判断に使ってください。回答の形式は依頼内容に従い、校正では該当箇所・理由・修正案、推敲では本文だけを返してください。コード、識別子、引用、正式名称を禁止語として書き換えないでください。機械的な Lint を実行したと報告しないでください。",
+              ],
+        )
         .concat(linkedPages.length ? referenceInstructions : [])
         .join("\n");
 

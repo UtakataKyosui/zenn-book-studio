@@ -217,8 +217,8 @@ export function WritingAssist({
                   setMessage("");
                 }}
               >
-                <option value="review">校正・改善点</option>
-                <option value="rewrite">本文の推敲</option>
+                <option value="review">校正・改善点（yomiyasu）</option>
+                <option value="rewrite">本文の推敲（yomiyasu）</option>
                 <option value="continue">続きを書く</option>
               </select>
             </div>

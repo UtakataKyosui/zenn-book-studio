@@ -1,0 +1,60 @@
+{
+  "filters": {
+    "allowlist": {
+      "allow": [
+        "/^:{3,}[a-z].*$/m",
+        "/^:{3,}$/m",
+        "/^@\\[[a-z]+\\]\\(.+\\)$/m",
+        "/\\$\\$[\\s\\S]*?\\$\\$/m",
+        "/\\$[^$\\n]+?\\$/",
+        "/!\\[.*?\\]\\(.*?\\s+=\\d+x\\d*\\)/"
+      ]
+    },
+    "node-types": {
+      "nodeTypes": ["CodeBlock", "Code"]
+    },
+    "comments": true
+  },
+  "rules": {
+    "preset-ai-words-ja": true,
+    "preset-ja-technical-writing": {
+      "sentence-length": { "max": 150 },
+      "max-kanji-continuous-len": { "max": 8 },
+      "ja-no-mixed-period": {
+        "periodMark": "。",
+        "allowPeriodMarks": [":"]
+      },
+      "no-exclamation-question-mark": {
+        "allowHalfWidthExclamation": false,
+        "allowFullWidthExclamation": true,
+        "allowHalfWidthQuestion": false,
+        "allowFullWidthQuestion": true
+      },
+      "no-doubled-joshi": {
+        "min_interval": 1,
+        "strict": false,
+        "allow": ["か"],
+        "separatorCharacters": ["、", "，", ",", "。"],
+        "commaAndPeriodMarks": ["、", "，", ","]
+      },
+      "no-mix-dearu-desumasu": {
+        "preferInHeader": "",
+        "preferInBody": "ですます",
+        "preferInList": "ですます",
+        "strict": false
+      },
+      "max-comma": { "max": 4 },
+      "max-ten": { "max": 4 }
+    },
+    "preset-ja-spacing": {
+      "ja-space-between-half-and-full-width": true,
+      "ja-space-around-code": { "before": true, "after": true },
+      "ja-space-after-exclamation": false,
+      "ja-space-after-question": false,
+      "ja-nakaguro-or-halfwidth-space-between-katakana": false
+    },
+    "prh": {
+      "rulePaths": ["./prh.yml"]
+    }
+  }
+}

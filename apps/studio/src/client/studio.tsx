@@ -37,6 +37,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { VditorEditor } from "@/components/vditor-editor";
 import { WritingAssist } from "@/components/writing-assist";
+import { ManuscriptCheck } from "@/components/manuscript-check";
 import { api, bookOf, defaultPrintSettings, templateFor } from "@/lib/api";
 import { savedLibraryChange } from "@/lib/library-refresh";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
@@ -85,6 +86,9 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   const [preview, setPreview] = useState<Preview>(null);
   const [dashboard, setDashboard] = useState(true);
   const [writing, setWriting] = useState<{ session: ManuscriptSession; source: string } | null>(
+    null,
+  );
+  const [checking, setChecking] = useState<{ session: ManuscriptSession; source: string } | null>(
     null,
   );
 
@@ -140,6 +144,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
 
   function open(next: ManuscriptSession | null, settings: PrintSettings) {
     setWriting(null);
+    setChecking(null);
     setDashboard(!next);
     session.current = next;
     print.current = settings;
@@ -639,7 +644,56 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 <Sparkles />
                 AI 執筆補助
               </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || !markdown}
+                onClick={() => {
+                  const current = session.current;
+                  if (current?.markdown)
+                    setChecking({ session: current, source: current.current() });
+                }}
+              >
+                原稿チェック
+              </Button>
             </div>
+
+            {checking && (
+              <ManuscriptCheck
+                source={checking.source}
+                onClose={() => setChecking(null)}
+                onAI={() => {
+                  setWriting(checking);
+                  setChecking(null);
+                }}
+                onLocate={(issue) => {
+                  if (
+                    session.current !== checking.session ||
+                    checking.session.current() !== checking.source
+                  ) {
+                    setChecking(null);
+                    setStatus("原稿が変更されました。もう一度チェックしてください");
+                    return;
+                  }
+                  show("source");
+                  const lines = checking.source.split("\n");
+                  const offset =
+                    lines
+                      .slice(0, issue.line - 1)
+                      .reduce((total, line) => total + line.length + 1, 0) +
+                    issue.column -
+                    1;
+                  setChecking(null);
+                  requestAnimationFrame(() => {
+                    sourceArea.current?.focus();
+                    sourceArea.current?.setSelectionRange(
+                      offset,
+                      Math.min(checking.source.length, offset + 1),
+                    );
+                  });
+                }}
+              />
+            )}
 
             {writing && (
               <WritingAssist

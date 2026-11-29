@@ -32,6 +32,21 @@ vp run dev        # CMSの開発サーバー http://127.0.0.1:5173
 | `vp run @utakatakyosui/zenn-book-studio#test:e2e` | CMSをビルドしてPlaywrightで画面を検証。事前に `apps/studio` で `vp exec playwright install chromium` を実行                 |
 | `./scripts/verify-packages.sh`                    | ビルド後に3パッケージを `pnpm pack` し、空のnpmプロジェクトへインストールしてCLIの配信とPDF出力を確認                       |
 
+### Markdown と日本語の校正
+
+編集画面の「原稿チェック」から、未保存の原稿を MarkdownLint・Textlint で検査できます。ローカル版・オンライン版ともにブラウザ内の Worker で処理し、検査ルールと日本語辞書はアプリに同梱します。指摘の行番号を押すと Markdown の該当箇所へ移動します。「yomiyasu で AI 校正」からは Mastra 経由の校正を開けます。
+
+MyZenns の `.markdownlint.json`、`.markdownlint-cli2.jsonc`、`.textlintrc.json`、`prh.yml` を共通設定として同梱しています。Textlint は日本語の技術文書・スペース・表記辞書に加え、`preset-ai-words-ja` で AI 特有の表現を検出します。開発用には CLI でも実行できます。
+
+```sh
+pnpm lint:md "apps/studio/fixtures/manuscripts/**/*.md"
+pnpm lint:text "apps/studio/fixtures/manuscripts/**/*.md"
+pnpm lint:md:fix path/to/article.md
+pnpm lint:text:fix path/to/article.md
+```
+
+設定は MyZenns からのコピーです。以後の変更は自動同期されません。アプリはこの共通設定を使い、開いた原稿リポジトリ内の設定やプラグインは読み込みません。
+
 ### 原稿API
 
 画面とサーバー（ローカルCLIの `src/server/handler.ts`、オンライン版の `src/cloud/worker.ts`）の間の `/api/*` は、`apps/studio/openapi.yaml` に定義しています。[Orval](https://orval.dev/) がこの定義から `apps/studio/src/shared/api.zod.ts` にZodスキーマを生成し、両サーバーはリクエストを、画面（`src/client/lib/api.ts`）はレスポンスをこのスキーマで検証します。
