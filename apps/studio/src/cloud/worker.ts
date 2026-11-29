@@ -6,6 +6,7 @@ import {
   SelectRepositoryBody,
   WriteSourceBody,
 } from "../shared/api.zod.ts";
+import { bookTitles } from "../shared/book-titles.ts";
 import { decode } from "../shared/validate.ts";
 import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
 import {
@@ -226,13 +227,16 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
   const library = new GithubLibrary(session.token, session.repo!, session.branch!);
   const snapshot = await library.snapshot();
   if (request.method === "GET") {
-    if (url.pathname === "/api/library")
+    if (url.pathname === "/api/library") {
+      const files = library.files(snapshot);
       return json({
-        files: library.files(snapshot),
+        files,
+        bookTitles: await bookTitles(files, (id) => library.read(snapshot, id)),
         zenn: "",
         online: true,
         pdf: true,
       });
+    }
     if (url.pathname === "/api/source")
       return text(await library.read(snapshot, url.searchParams.get("id") ?? ""));
     if (url.pathname === "/api/book-snapshot") return bookSnapshot(request, library, snapshot);

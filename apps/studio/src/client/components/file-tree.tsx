@@ -4,36 +4,40 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface Props {
   files: string[];
+  bookTitles: Record<string, string>;
   active: string;
   disabled: boolean;
   onSelect: (id: string) => void;
 }
 
-function groups(files: string[]) {
-  const result = new Map<string, string[]>();
+function groups(files: string[], bookTitles: Record<string, string>) {
+  const result = new Map<string, { label: string; ids: string[] }>();
   for (const id of files) {
-    const key = id.startsWith("articles/") ? "記事" : "本: " + id.split("/")[1];
-    result.set(key, [...(result.get(key) ?? []), id]);
+    const slug = id.split("/")[1]!;
+    const isArticle = id.startsWith("articles/");
+    const key = isArticle ? "articles" : "books/" + slug;
+    const label = isArticle ? "記事" : (bookTitles[slug] ?? slug);
+    result.set(key, { label, ids: [...(result.get(key)?.ids ?? []), id] });
   }
-  return [...result];
+  return [...result].map(([key, value]) => ({ key, ...value }));
 }
 
-export function FileTree({ files, active, disabled, onSelect }: Props) {
+export function FileTree({ files, bookTitles, active, disabled, onSelect }: Props) {
   return (
     <ScrollArea className="min-h-0 flex-1">
       <nav aria-label="原稿" className="grid gap-2 pr-2">
         {files.length === 0 && <p className="text-sm text-muted-foreground">原稿がありません。</p>}
-        {groups(files).map(([group, ids]) => (
-          <details key={group} className="manuscript-group">
+        {groups(files, bookTitles).map(({ key, label, ids }) => (
+          <details key={key} className="manuscript-group">
             <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-3 text-sm font-medium hover:bg-accent">
               <ChevronRight className="group-chevron size-3.5 shrink-0" />
-              {group === "記事" ? (
+              {key === "articles" ? (
                 <Newspaper className="size-3.5" />
               ) : (
                 <BookOpen className="size-3.5" />
               )}
-              <span className="min-w-0 truncate" title={group}>
-                {group}
+              <span className="min-w-0 truncate" title={key === "articles" ? label : key.slice(6)}>
+                {label}
               </span>
               <span className="ml-auto text-xs text-muted-foreground">{ids.length}</span>
               {ids.includes(active) && <span className="text-xs text-primary">選択中</span>}
