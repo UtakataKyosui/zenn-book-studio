@@ -82,29 +82,96 @@ export const GenerateWritingSuggestionBody = zod.object({
     .boolean()
     .optional()
     .describe("Fetch up to five public pages linked from the body and pass excerpts to the model."),
+  styleGuide: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Add the open repository's .zenn-studio/style.md, up to 4,000 characters, to the instructions. Ignored when the file is missing.",
+    ),
   body: zod.string().min(1).max(generateWritingSuggestionBodyBodyMax),
   instruction: zod.string().max(generateWritingSuggestionBodyInstructionMax),
 });
 
-export const generateWritingSuggestionResponseDraftElapsedMsMin = 0;
+export const generateWritingSuggestionResponseOneDraftElapsedMsMin = 0;
 
-export const generateWritingSuggestionResponseDraftTokensMin = 0;
+export const generateWritingSuggestionResponseOneDraftTokensMin = 0;
 
-export const generateWritingSuggestionResponseReviewedElapsedMsMin = 0;
+export const generateWritingSuggestionResponseOneDraftRepairsMin = 0;
+export const generateWritingSuggestionResponseOneDraftRepairsMax = 1;
 
-export const generateWritingSuggestionResponseReviewedTokensMin = 0;
+export const generateWritingSuggestionResponseOneReviewedElapsedMsMin = 0;
 
-export const GenerateWritingSuggestionResponse = zod.object({
-  draft: zod.object({
-    text: zod.string(),
-    elapsedMs: zod.int().min(generateWritingSuggestionResponseDraftElapsedMsMin),
-    tokens: zod.int().min(generateWritingSuggestionResponseDraftTokensMin).optional(),
-  }),
-  reviewed: zod.object({
-    text: zod.string(),
-    elapsedMs: zod.int().min(generateWritingSuggestionResponseReviewedElapsedMsMin),
-    tokens: zod.int().min(generateWritingSuggestionResponseReviewedTokensMin).optional(),
-  }),
+export const generateWritingSuggestionResponseOneReviewedTokensMin = 0;
+
+export const generateWritingSuggestionResponseOneReviewedRepairsMin = 0;
+export const generateWritingSuggestionResponseOneReviewedRepairsMax = 1;
+
+export const GenerateWritingSuggestionResponse = zod.union([
+  zod
+    .object({
+      draft: zod
+        .object({
+          text: zod.string(),
+          elapsedMs: zod.int().min(generateWritingSuggestionResponseOneDraftElapsedMsMin),
+          tokens: zod.int().min(generateWritingSuggestionResponseOneDraftTokensMin).optional(),
+          repairs: zod
+            .int()
+            .min(generateWritingSuggestionResponseOneDraftRepairsMin)
+            .max(generateWritingSuggestionResponseOneDraftRepairsMax)
+            .optional()
+            .describe(
+              "Times the model was asked to repair a suggestion that failed the Zenn notation check.",
+            ),
+        })
+        .describe("elapsedMs and tokens include the repair, if any."),
+      reviewed: zod
+        .object({
+          text: zod.string(),
+          elapsedMs: zod.int().min(generateWritingSuggestionResponseOneReviewedElapsedMsMin),
+          tokens: zod.int().min(generateWritingSuggestionResponseOneReviewedTokensMin).optional(),
+          repairs: zod
+            .int()
+            .min(generateWritingSuggestionResponseOneReviewedRepairsMin)
+            .max(generateWritingSuggestionResponseOneReviewedRepairsMax)
+            .optional()
+            .describe(
+              "Times the model was asked to repair a suggestion that failed the Zenn notation check.",
+            ),
+        })
+        .describe("elapsedMs and tokens include the repair, if any."),
+    })
+    .describe("For rewrite with compareRewrite."),
+  zod
+    .object({
+      findings: zod.array(
+        zod.object({
+          quote: zod.string().describe("Text copied from the body."),
+          reason: zod.string(),
+          suggestion: zod.string().describe("Replacement for quote."),
+          severity: zod.enum(["high", "medium", "low"]),
+          needsVerification: zod
+            .boolean()
+            .describe("The finding rests on a technical fact the model could not confirm."),
+        }),
+      ),
+    })
+    .describe(
+      "For review requested with Accept application/json. Findings whose quote is not in the body are dropped.",
+    ),
+]);
+
+/**
+ * @summary Whether the open repository has a style guide at .zenn-studio/style.md for writing assist.
+ */
+export const getStyleGuideResponseLengthMin = 0;
+
+export const GetStyleGuideResponse = zod.object({
+  available: zod.boolean(),
+  length: zod
+    .int()
+    .min(getStyleGuideResponseLengthMin)
+    .describe("Characters in the file. Zero when unavailable."),
+  truncated: zod.boolean().describe("Only the first 4,000 characters are sent to the model."),
 });
 
 /**

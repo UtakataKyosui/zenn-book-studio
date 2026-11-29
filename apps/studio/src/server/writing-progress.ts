@@ -1,7 +1,8 @@
 import { writingProgressType, type WritingProgressEvent } from "../shared/writing-progress.ts";
 import { generateWritingSuggestion, WritingGenerationError } from "./generate-writing.ts";
 
-export function streamWritingComparison(
+/** Streams a rewrite's progress as NDJSON, ending with the result or an error. */
+export function streamWritingSuggestion(
   input: Parameters<typeof generateWritingSuggestion>[0],
   disconnected: AbortSignal,
 ) {
@@ -17,15 +18,12 @@ export function streamWritingComparison(
         const result = await generateWritingSuggestion(input, signal, (stage) =>
           send({ type: "progress", stage }),
         );
-        if (typeof result === "string") throw Error("Expected a writing comparison");
         send({ type: "result", result });
       } catch (error) {
         send({
           type: "error",
           message:
-            error instanceof WritingGenerationError
-              ? error.message
-              : "比較結果を取得できませんでした",
+            error instanceof WritingGenerationError ? error.message : "提案を取得できませんでした",
         });
       } finally {
         if (!cancellation.signal.aborted) controller.close();

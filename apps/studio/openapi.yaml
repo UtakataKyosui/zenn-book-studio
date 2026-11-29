@@ -98,6 +98,9 @@ paths:
                 researchLinks:
                   type: boolean
                   description: Fetch up to five public pages linked from the body and pass excerpts to the model.
+                styleGuide:
+                  type: boolean
+                  description: Add the open repository's .zenn-studio/style.md, up to 4,000 characters, to the instructions. Ignored when the file is missing.
                 body:
                   type: string
                   minLength: 1
@@ -112,19 +115,40 @@ paths:
             application/x-ndjson:
               schema:
                 type: string
-                description: When compareRewrite is enabled and requested with Accept, newline-delimited progress, result, or error events.
+                description: For rewrite requested with Accept, newline-delimited progress, result, or error events. The result is the application/json object when compareRewrite is enabled, otherwise the text/plain string.
             application/json:
               schema:
-                type: object
-                required: [draft, reviewed]
-                properties:
-                  draft:
-                    $ref: "#/components/schemas/WritingVariant"
-                  reviewed:
-                    $ref: "#/components/schemas/WritingVariant"
+                oneOf:
+                  - $ref: "#/components/schemas/WritingComparison"
+                  - $ref: "#/components/schemas/WritingReview"
             text/plain:
               schema:
                 type: string
+                description: The suggestion. For review, the findings as Markdown.
+        default:
+          $ref: "#/components/responses/Error"
+  /api/style-guide:
+    get:
+      operationId: getStyleGuide
+      summary: Whether the open repository has a style guide at .zenn-studio/style.md for writing assist.
+      responses:
+        "200":
+          description: Style guide availability
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, length, truncated]
+                properties:
+                  available:
+                    type: boolean
+                  length:
+                    type: integer
+                    minimum: 0
+                    description: Characters in the file. Zero when unavailable.
+                  truncated:
+                    type: boolean
+                    description: Only the first 4,000 characters are sent to the model.
         default:
           $ref: "#/components/responses/Error"
   /api/session:
@@ -423,9 +447,46 @@ components:
           schema:
             type: string
   schemas:
+    WritingComparison:
+      type: object
+      description: For rewrite with compareRewrite.
+      required: [draft, reviewed]
+      properties:
+        draft:
+          $ref: "#/components/schemas/WritingVariant"
+        reviewed:
+          $ref: "#/components/schemas/WritingVariant"
+    WritingReview:
+      type: object
+      description: For review requested with Accept application/json. Findings whose quote is not in the body are dropped.
+      required: [findings]
+      properties:
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/WritingFinding"
+    WritingFinding:
+      type: object
+      required: [quote, reason, suggestion, severity, needsVerification]
+      properties:
+        quote:
+          type: string
+          description: Text copied from the body.
+        reason:
+          type: string
+        suggestion:
+          type: string
+          description: Replacement for quote.
+        severity:
+          type: string
+          enum: [high, medium, low]
+        needsVerification:
+          type: boolean
+          description: The finding rests on a technical fact the model could not confirm.
     WritingVariant:
       type: object
       required: [text, elapsedMs]
+      description: elapsedMs and tokens include the repair, if any.
       properties:
         text:
           type: string
@@ -435,6 +496,11 @@ components:
         tokens:
           type: integer
           minimum: 0
+        repairs:
+          type: integer
+          minimum: 0
+          maximum: 1
+          description: Times the model was asked to repair a suggestion that failed the Zenn notation check.
     Session:
       type: object
       required: [online, login, repo, branch]

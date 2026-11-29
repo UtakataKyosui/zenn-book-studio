@@ -64,6 +64,10 @@ Git連携ではルートディレクトリをリポジトリルート、ビル�
 [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)またはGit連携を選んでデプロイします。
 Workerの形式は[Advanced mode](https://developers.cloudflare.com/pages/functions/advanced-mode/)です。
 
+執筆補助のMastra Agentを含め、Workerは1つの `_worker.js`（約8MB、gzipで約1.9MB）にまとめます。Workers Freeの上限はgzipで3MiBです。
+Mastraが任意で読み込む `xxhash-wasm`（Memoryのsemantic recall用）とChat SDK（`chat` など）はPagesで使わないため、ビルド時に呼ぶと失敗するスタブへ差し替えます。
+Wranglerはデプロイ時に再バンドルし、解決できないimportがあると止まります。そのため、`_worker.js` にパッケージ名のimportが残っていればビルドを失敗させます。
+
 ### Wasmと日本語フォント
 
 Typstのブラウザ用パッケージは、Node版と同じ0.7.0に固定しています。
