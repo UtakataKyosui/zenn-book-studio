@@ -2,6 +2,27 @@ import { useEffect, useRef } from "react";
 import Vditor from "vditor";
 import "vditor/dist/index.css";
 
+const TOOLBAR = [
+  "headings",
+  "bold",
+  "italic",
+  "strike",
+  "|",
+  "list",
+  "ordered-list",
+  "check",
+  "quote",
+  "line",
+  "|",
+  "code",
+  "inline-code",
+  "link",
+  "table",
+  "|",
+  "undo",
+  "redo",
+];
+
 interface Props {
   disabled: boolean;
   onReady: (editor: Vditor | null, error?: string) => void;
@@ -36,26 +57,7 @@ export function VditorEditor({ disabled, onReady }: Props) {
         height: 560,
         cache: { enable: false },
         counter: { enable: true },
-        toolbar: [
-          "headings",
-          "bold",
-          "italic",
-          "strike",
-          "|",
-          "list",
-          "ordered-list",
-          "check",
-          "quote",
-          "line",
-          "|",
-          "code",
-          "inline-code",
-          "link",
-          "table",
-          "|",
-          "undo",
-          "redo",
-        ],
+        toolbar: TOOLBAR.map((name) => (name === "|" ? name : { name, tipPosition: "s" as const })),
         preview: {
           markdown: { codeBlockPreview: false, mathBlockPreview: false },
           hljs: { enable: false },
