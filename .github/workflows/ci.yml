@@ -10,6 +10,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   # PR runs always re-check the whole PR diff, so superseded runs can be dropped.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Preserve main pushes: replacing a pending code push with a docs-only push
+  # would lose the deployment selected from that code push's diff.
+  queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -46,8 +49,7 @@ jobs:
                 // GitHub caps this endpoint at 3,000 files. Never skip an unseen change.
                 full = files.length >= 3000;
               } else {
-                // Pushes and merge queues validate the whole tree: a replaced pending run
-                // would otherwise leave its commits unchecked.
+                // Pushes and merge queues validate the whole tree, including inherited commits.
                 full = true;
                 if (context.eventName === 'push') {
                   // Compare the entire push, including multi-commit pushes and renames.
@@ -117,14 +119,14 @@ jobs:
           key: ${{ steps.fingerprint.outputs.key }}
       # Book PDFs are typeset with Typst, which needs a Japanese font that runners lack.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
-        if: steps.result.outputs.hit != 'true'
+        if: steps.result.outputs.cache-hit != 'true'
       # Type-aware checks resolve workspace packages through their built dist.
       - run: vp run -r build
-        if: steps.result.outputs.hit != 'true'
+        if: steps.result.outputs.cache-hit != 'true'
       - run: vp check
-        if: matrix.node == '24' && steps.result.outputs.hit != 'true'
+        if: matrix.node == '24' && steps.result.outputs.cache-hit != 'true'
       - run: vp run -r test
-        if: steps.result.outputs.hit != 'true'
+        if: steps.result.outputs.cache-hit != 'true'
   pages:
     needs: changes
     if: needs.changes.outputs.unit == 'true'
@@ -175,18 +177,18 @@ jobs:
       # Playwright recommends downloading browsers rather than caching their binaries.
       # Only the headless shell is needed; OS dependencies still install on every runner.
       - run: vp exec playwright install --with-deps --only-shell chromium
-        if: steps.result.outputs.hit != 'true'
+        if: steps.result.outputs.cache-hit != 'true'
         working-directory: apps/studio
       # Book PDFs are typeset with Typst, which needs a Japanese font that runners lack.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
-        if: steps.result.outputs.hit != 'true'
+        if: steps.result.outputs.cache-hit != 'true'
       - uses: actions/cache@v6.1.0
-        if: steps.result.outputs.hit != 'true'
+        if: steps.result.outputs.cache-hit != 'true'
         with:
           path: apps/studio/node_modules/.cache/studio-fonts
           key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
       - run: vp run @utakatakyosui/zenn-book-studio#test:e2e
-        if: steps.result.outputs.hit != 'true'
+        if: steps.result.outputs.cache-hit != 'true'
   package:
     needs: changes
     if: needs.changes.outputs.package == 'true'
@@ -208,11 +210,11 @@ jobs:
           key: ${{ steps.fingerprint.outputs.key }}
       # Book PDFs are typeset with Typst, which needs a Japanese font that runners lack.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
-        if: steps.result.outputs.hit != 'true'
+        if: steps.result.outputs.cache-hit != 'true'
       - run: vp run -r build
-        if: steps.result.outputs.hit != 'true'
+        if: steps.result.outputs.cache-hit != 'true'
       - name: Verify packed CLI and libraries
-        if: steps.result.outputs.hit != 'true'
+        if: steps.result.outputs.cache-hit != 'true'
         run: ./scripts/verify-packages.sh
   ci:
     name: CI
