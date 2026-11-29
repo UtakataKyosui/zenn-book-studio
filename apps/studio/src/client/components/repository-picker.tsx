@@ -4,12 +4,8 @@ import { BookOpen, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { RepositoryChoice } from "../../shared/repositories";
+import { api } from "@/lib/api";
 
-interface Page {
-  repositories: RepositoryChoice[];
-  nextPage: number | null;
-}
 export function RepositoryPicker({
   value,
   onChange,
@@ -25,11 +21,7 @@ export function RepositoryPicker({
   const query = useInfiniteQuery({
     queryKey: ["repositories", local],
     initialPageParam: 1,
-    queryFn: async ({ pageParam }): Promise<Page> => {
-      const response = await fetch("/api/repositories?page=" + pageParam);
-      if (!response.ok) throw Error(await response.text());
-      return response.json();
-    },
+    queryFn: ({ pageParam }) => api.repositories(pageParam),
     getNextPageParam: (last) => last.nextPage ?? undefined,
   });
   const repositories = query.data?.pages.flatMap((page) => page.repositories) ?? [];

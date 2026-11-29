@@ -1,0 +1,326 @@
+openapi: 3.1.0
+info:
+  title: Zenn Book Studio API
+  version: 0.1.0
+  description: |
+    Internal API between the studio client and its two servers: the local CLI
+    (src/server/handler.ts) and the online Cloudflare Worker (src/cloud/worker.ts).
+    Errors are returned as text/plain messages meant to be shown to the user.
+    Mutations must be sent from the studio origin with Content-Type: application/json.
+servers:
+  - url: /
+paths:
+  /api/session:
+    get:
+      operationId: getSession
+      summary: Current login and repository. Only the online Worker and the local workspace mode serve it.
+      responses:
+        "200":
+          description: Session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/repositories:
+    get:
+      operationId: listRepositories
+      summary: Writable GitHub repositories, most recently pushed first.
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 1
+      responses:
+        "200":
+          description: One page of repositories
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepositoryPage"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/repository:
+    put:
+      operationId: selectRepository
+      summary: Opens a manuscript repository.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repo]
+              properties:
+                repo:
+                  type: string
+                  description: owner/repo
+                branch:
+                  type: string
+                  description: Empty means the default branch. Ignored by the local CLI.
+      responses:
+        "200":
+          $ref: "#/components/responses/Message"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/library:
+    get:
+      operationId: getLibrary
+      summary: Manuscript files in the open repository.
+      responses:
+        "200":
+          description: Library index
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryIndex"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/source:
+    get:
+      operationId: readSource
+      parameters:
+        - $ref: "#/components/parameters/FileId"
+      responses:
+        "200":
+          description: Manuscript text
+          content:
+            text/plain:
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: writeSource
+      summary: Saves a manuscript. Fails when the stored text no longer matches `original`.
+      parameters:
+        - $ref: "#/components/parameters/FileId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, original]
+              properties:
+                source:
+                  type: string
+                original:
+                  type:
+                    - string
+                    - "null"
+                  description: Text the edit started from; null for a new file.
+      responses:
+        "200":
+          $ref: "#/components/responses/Message"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/books:
+    post:
+      operationId: createBook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug, title]
+              properties:
+                slug:
+                  type: string
+                title:
+                  type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Message"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/chapters:
+    post:
+      operationId: createChapter
+      summary: Adds a chapter file and appends it to the book's config.yaml.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug, chapter, title]
+              properties:
+                slug:
+                  type: string
+                chapter:
+                  type: string
+                title:
+                  type: string
+      responses:
+        "200":
+          description: The new chapter
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+        default:
+          $ref: "#/components/responses/Error"
+  /api/book.pdf:
+    get:
+      operationId: getBookPdf
+      summary: Renders a book on the local CLI.
+      parameters:
+        - $ref: "#/components/parameters/Book"
+      responses:
+        "200":
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: "#/components/responses/Error"
+  /api/book-snapshot:
+    get:
+      operationId: getBookSnapshot
+      summary: Typst source and images for rendering a book in the browser (online Worker only).
+      parameters:
+        - $ref: "#/components/parameters/Book"
+      responses:
+        "200":
+          description: Book snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [source, images]
+                properties:
+                  source:
+                    type: string
+                  images:
+                    type: object
+                    description: Base64 image data keyed by the path used in the Typst source.
+                    additionalProperties:
+                      type: string
+        default:
+          $ref: "#/components/responses/Error"
+  /api/preview:
+    get:
+      operationId: getPreview
+      summary: Markdown to preview. A book config resolves to its first chapter (online Worker only).
+      parameters:
+        - $ref: "#/components/parameters/FileId"
+      responses:
+        "200":
+          description: Resolved manuscript
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, source]
+                properties:
+                  id:
+                    type: string
+                  source:
+                    type: string
+        default:
+          $ref: "#/components/responses/Error"
+components:
+  parameters:
+    FileId:
+      name: id
+      in: query
+      required: true
+      description: Manuscript path such as books/my-book/intro.md
+      schema:
+        type: string
+    Book:
+      name: book
+      in: query
+      required: true
+      description: Book slug
+      schema:
+        type: string
+  responses:
+    Message:
+      description: Message to show the user
+      content:
+        text/plain:
+          schema:
+            type: string
+    Error:
+      description: Error message to show the user
+      content:
+        text/plain:
+          schema:
+            type: string
+  schemas:
+    Session:
+      type: object
+      required: [online, login, repo, branch]
+      properties:
+        online:
+          type: boolean
+        local:
+          type: boolean
+          description: Present when the local CLI serves a workspace.
+        login:
+          type:
+            - string
+            - "null"
+        repo:
+          type:
+            - string
+            - "null"
+        branch:
+          type:
+            - string
+            - "null"
+    RepositoryChoice:
+      type: object
+      required: [fullName, description, private, defaultBranch]
+      properties:
+        fullName:
+          type: string
+        description:
+          type:
+            - string
+            - "null"
+        private:
+          type: boolean
+        defaultBranch:
+          type: string
+    RepositoryPage:
+      type: object
+      required: [repositories, nextPage]
+      properties:
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepositoryChoice"
+        nextPage:
+          type:
+            - integer
+            - "null"
+    LibraryIndex:
+      type: object
+      required: [files, zenn]
+      properties:
+        files:
+          type: array
+          items:
+            type: string
+        zenn:
+          type: string
+          description: Base URL of the zenn-cli preview server; empty online.
+        online:
+          type: boolean
+        pdf:
+          type: boolean

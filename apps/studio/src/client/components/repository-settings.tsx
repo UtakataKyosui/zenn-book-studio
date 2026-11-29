@@ -3,6 +3,7 @@ import { RepositoryPicker } from "@/components/repository-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { api } from "@/lib/api";
 
 export function RepositorySettings({
   local,
@@ -34,12 +35,8 @@ export function RepositorySettings({
         setBusy(true);
         setError("");
         try {
-          const response = await fetch("/api/repository", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ repo: selectedRepo, branch: data.get("branch") ?? "" }),
-          });
-          if (!response.ok) throw Error(await response.text());
+          const branch = data.get("branch");
+          await api.selectRepository(selectedRepo, typeof branch === "string" ? branch : "");
           await onSelected();
         } catch (cause) {
           setError(cause instanceof Error ? cause.message : String(cause));

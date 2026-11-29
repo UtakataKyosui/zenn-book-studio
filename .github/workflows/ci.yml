@@ -125,6 +125,9 @@ jobs:
         if: steps.result.outputs.cache-hit != 'true'
       - run: vp check
         if: matrix.node == '24' && steps.result.outputs.cache-hit != 'true'
+      # Fails when src/shared/api.zod.ts was not regenerated after editing openapi.yaml.
+      - run: vp run @utakatakyosui/zenn-book-studio#check:api
+        if: matrix.node == '24' && steps.result.outputs.cache-hit != 'true'
       - run: vp run -r test
         if: steps.result.outputs.cache-hit != 'true'
   pages:

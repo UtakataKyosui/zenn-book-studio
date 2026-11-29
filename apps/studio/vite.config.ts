@@ -59,6 +59,17 @@ export default defineConfig({
         dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
         cache: false,
       },
+      // Orval formats its output with `vp fmt`, which loads this config and needs built dependencies.
+      "generate:api": {
+        command: "orval",
+        dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
+        cache: false,
+      },
+      "check:api": {
+        command: "orval && git diff --exit-code -- src/shared/api.zod.ts",
+        dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
+        cache: false,
+      },
       "test:e2e": {
         command: "playwright test",
         dependsOn: ["build"],

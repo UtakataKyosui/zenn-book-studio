@@ -1,4 +1,12 @@
 import { githubJson, githubErrorResponse } from "./github-request.ts";
+import {
+  CreateBookBody,
+  CreateChapterBody,
+  ListRepositoriesQueryParams,
+  SelectRepositoryBody,
+  WriteSourceBody,
+} from "../shared/api.zod.ts";
+import { decode } from "../shared/validate.ts";
 import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
 import {
   parseDocument,
@@ -151,9 +159,11 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
   if (!privateRoute) return env.ASSETS.fetch(request);
   if (!session) return text("GitHubにログインしてください", 401);
   if (url.pathname === "/api/repositories" && request.method === "GET") {
-    const page = Number(url.searchParams.get("page") ?? 1);
-    if (!Number.isInteger(page) || page < 1 || page > 1000)
-      throw new HttpError(400, "ページ番号が正しくありません");
+    const { page } = decode(
+      ListRepositoriesQueryParams,
+      Object.fromEntries(url.searchParams),
+      () => new HttpError(400, "ページ番号が正しくありません"),
+    );
     const result = await githubJson(
       `https://api.github.com/user/repos?per_page=100&sort=pushed&page=${page}`,
       {
@@ -185,7 +195,11 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     });
   }
   if (url.pathname === "/api/repository" && request.method === "PUT") {
-    const data = await body(request);
+    const data = decode(
+      SelectRepositoryBody,
+      await body(request),
+      () => new HttpError(400, "リポジトリが必要です"),
+    );
     const repo = required(data.repo, "リポジトリ");
     if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repo))
       throw new HttpError(400, "owner/repo形式で指定してください");
@@ -195,10 +209,7 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     }>("");
     if (!info.permissions?.push)
       throw new HttpError(403, "書き込み権限のあるリポジトリを指定してください");
-    const branch =
-      typeof data.branch === "string" && data.branch.trim()
-        ? data.branch.trim()
-        : info.default_branch;
+    const branch = data.branch?.trim() || info.default_branch;
     if (branch.length > 200 || !/^[a-zA-Z0-9_./-]+$/.test(branch) || branch.includes(".."))
       throw new HttpError(400, "ブランチ名を確認してください");
     await new GithubLibrary(session.token, repo, branch).snapshot();
@@ -242,13 +253,12 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
     }
   }
   if (url.pathname === "/api/source" && request.method === "PUT") {
-    const data = await body(request);
+    const data = decode(
+      WriteSourceBody,
+      await body(request),
+      () => new HttpError(400, "本文と保存前の原稿が必要です"),
+    );
     const id = url.searchParams.get("id") ?? "";
-    if (
-      typeof data.source !== "string" ||
-      (data.original !== null && typeof data.original !== "string")
-    )
-      throw new HttpError(400, "本文と保存前の原稿が必要です");
     validateSource(id, data.source);
     await library.commit(
       snapshot,
@@ -258,11 +268,19 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
     return text("GitHubに保存しました");
   }
   if (request.method === "POST" && ["/api/books", "/api/chapters"].includes(url.pathname)) {
-    const data = await body(request);
+    const raw = await body(request);
+    const data =
+      url.pathname === "/api/books"
+        ? decode(CreateBookBody, raw, () => new HttpError(400, "本のIDとタイトルが必要です"))
+        : decode(
+            CreateChapterBody,
+            raw,
+            () => new HttpError(400, "本・章のIDとタイトルが必要です"),
+          );
     const book = slug(data.slug);
     const title = required(data.title, "タイトル");
     const configId = "books/" + book + "/config.yaml";
-    if (url.pathname === "/api/books") {
+    if (!("chapter" in data)) {
       await library.commit(
         snapshot,
         [
