@@ -14,6 +14,57 @@ test("オンライン版の未ログイン画面にGitHubログインを表示�
   await expect(page.locator("#save")).toHaveCount(0);
 });
 
+test("オンライン版でキーを保存し、入力なしで提案を生成した後に削除できる", async ({ page }) => {
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      json: { online: true, login: "author", repo: "author/manuscripts", branch: "main" },
+    }),
+  );
+  await page.route("**/api/library", (route) =>
+    route.fulfill({
+      json: {
+        files: ["books/demo/config.yaml", "books/demo/intro.md"],
+        online: true,
+        zenn: "",
+        pdf: true,
+      },
+    }),
+  );
+  let saved = false;
+  await page.route("**/api/writing-keys", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ json: { anthropic: saved, openai: false } });
+      return;
+    }
+    expect(route.request().postDataJSON()).toEqual({
+      provider: "anthropic",
+      apiKey: saved ? null : "test-key",
+    });
+    saved = !saved;
+    await route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/writing-assist", async (route) => {
+    expect(route.request().postDataJSON()).not.toHaveProperty("apiKey");
+    await route.fulfill({ body: "校正の提案" });
+  });
+  await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  const chapter = page.locator('[data-id="books/demo/intro.md"]');
+  await page.locator("details").filter({ has: chapter }).locator("summary").click();
+  await chapter.click();
+  await page.getByRole("button", { name: "AI 執筆補助" }).click();
+  const dialog = page.getByRole("dialog", { name: "AI 執筆補助" });
+  const key = dialog.getByLabel("Claude Console の API キー");
+  await key.fill("test-key");
+  await dialog.getByRole("button", { name: "このブラウザに保存" }).click();
+  await expect(key).toHaveValue("");
+  await dialog.getByRole("button", { name: "提案を生成" }).click();
+  await expect(dialog.getByLabel("提案", { exact: true })).toHaveValue("校正の提案");
+  await dialog.getByRole("button", { name: "保存済みキーを削除" }).click();
+  await expect(dialog.getByRole("button", { name: "このブラウザに保存" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "提案を生成" })).toBeDisabled();
+});
+
 test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Zenn記法をプレビューする", async ({
   page,
 }, testInfo) => {

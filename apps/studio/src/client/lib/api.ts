@@ -1,17 +1,27 @@
 import { Data, Effect } from "effect";
 import type { z } from "zod";
 import {
+  WritingProgressEvent,
+  writingProgressType,
+  type WritingStage,
+} from "../../shared/writing-progress.ts";
+import {
   CreateChapterResponse,
+  type GenerateWritingSuggestionBody,
+  GenerateWritingSuggestionResponse,
   GetBookSnapshotResponse,
   GetLibraryResponse,
   GetPreviewResponse,
   GetSessionResponse,
+  GetWritingKeysResponse,
   ListRepositoriesResponse,
+  type UpdateWritingKeyBody,
 } from "../../shared/api.zod.ts";
 
 export type LibraryIndex = z.output<typeof GetLibraryResponse>;
 export type Session = z.output<typeof GetSessionResponse>;
 export type RepositoryPage = z.output<typeof ListRepositoriesResponse>;
+export type WritingComparison = z.output<typeof GenerateWritingSuggestionResponse>;
 
 /** The server rejected the request; `message` is its text/plain body, written for the user. */
 export class ApiResponseError extends Data.TaggedError("ApiResponseError")<{
@@ -81,8 +91,63 @@ const send = (method: string, body: unknown): RequestInit => ({
 const query = (name: string, value: string | number) =>
   "?" + name + "=" + encodeURIComponent(value);
 
+async function readWritingComparison(response: Response, onStage: (stage: WritingStage) => void) {
+  if (response.headers.get("Content-Type")?.split(";")[0] !== writingProgressType) {
+    return GenerateWritingSuggestionResponse.parse(await response.json());
+  }
+  if (!response.body) throw Error("Missing comparison response");
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) throw Error("Incomplete comparison response");
+      pending += value;
+      const lines = pending.split("\n");
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
+        const event = WritingProgressEvent.parse(JSON.parse(line));
+        if (event.type === "progress") onStage(event.stage);
+        else if (event.type === "result") return event.result;
+        else throw new ApiResponseError({ status: response.status, message: event.message });
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 /** Studio API calls as Effects. Responses are validated with schemas generated from openapi.yaml. */
 export const apiEffect = {
+  writingKeys: () => json(GetWritingKeysResponse, "/api/writing-keys"),
+  updateWritingKey: (body: z.input<typeof UpdateWritingKeyBody>) =>
+    request("/api/writing-keys", send("PUT", body)).pipe(Effect.asVoid),
+  writingSuggestion: (body: z.input<typeof GenerateWritingSuggestionBody>, signal: AbortSignal) =>
+    text("/api/writing-assist", { ...send("POST", body), signal }),
+  compareWritingSuggestion: (
+    body: z.input<typeof GenerateWritingSuggestionBody>,
+    signal: AbortSignal,
+    onStage: (stage: WritingStage) => void,
+  ) =>
+    request("/api/writing-assist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: writingProgressType },
+      body: JSON.stringify({ ...body, compareRewrite: true }),
+      signal,
+    }).pipe(
+      Effect.flatMap((response) =>
+        Effect.tryPromise({
+          try: () => readWritingComparison(response, onStage),
+          catch: (error) =>
+            error instanceof ApiResponseError
+              ? error
+              : new ApiPayloadError({
+                  message: "独立レビューの結果を受信できませんでした。もう一度生成してください",
+                }),
+        }),
+      ),
+    ),
   /** Null when the local CLI runs without a workspace and has no session API. */
   session: () =>
     json(GetSessionResponse, "/api/session").pipe(

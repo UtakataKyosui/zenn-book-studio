@@ -3,6 +3,8 @@ import {
   CreateBookBody,
   CreateChapterBody,
   DeleteChapterBody,
+  GenerateWritingSuggestionBody,
+  UpdateWritingKeyBody,
   ListRepositoriesQueryParams,
   RenameBookBody,
   SelectRepositoryBody,
@@ -13,6 +15,15 @@ import { bookTitles } from "../shared/book-titles.ts";
 import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
 import { decode } from "../shared/validate.ts";
+import { writingProvider } from "../shared/writing-assist.ts";
+import { writingProgressType } from "../shared/writing-progress.ts";
+import { streamWritingComparison } from "../server/writing-progress.ts";
+import { readWritingKey, writeWritingKey } from "./writing-keys.ts";
+import {
+  generateWritingSuggestion,
+  invalidWritingRequest,
+  WritingGenerationError,
+} from "../server/generate-writing.ts";
 import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
 import {
   parseDocument,
@@ -223,7 +234,45 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
       headers: { "Set-Cookie": await writeSession({ ...session, repo, branch }, env) },
     });
   }
+  if (url.pathname === "/api/writing-keys") {
+    if (!session.userId)
+      throw new HttpError(409, "API キーを保存するには GitHub に再ログインしてください");
+    if (request.method === "GET") {
+      const [anthropic, openai] = await Promise.all([
+        readWritingKey(request, env, session, "anthropic"),
+        readWritingKey(request, env, session, "openai"),
+      ]);
+      return json({ anthropic: !!anthropic, openai: !!openai });
+    }
+    if (request.method === "PUT") {
+      const { provider, apiKey } = decode(
+        UpdateWritingKeyBody,
+        await body(request),
+        () => new HttpError(400, invalidWritingRequest),
+      );
+      return new Response(null, {
+        status: 204,
+        headers: { "Set-Cookie": await writeWritingKey(env, session.userId, provider, apiKey) },
+      });
+    }
+    return text("Method not allowed", 405);
+  }
   if (!session.repo || !session.branch) throw new HttpError(409, "原稿リポジトリを開いてください");
+  if (url.pathname === "/api/writing-assist" && request.method === "POST") {
+    const input = decode(
+      GenerateWritingSuggestionBody,
+      await body(request),
+      () => new HttpError(400, invalidWritingRequest),
+    );
+    const apiKey =
+      input.apiKey ?? (await readWritingKey(request, env, session, writingProvider(input.model)));
+    if (!apiKey) throw new HttpError(400, "選んだ提供元の API キーを入力してください");
+    if (input.compareRewrite && request.headers.get("Accept") === writingProgressType) {
+      return streamWritingComparison({ ...input, apiKey }, request.signal);
+    }
+    const suggestion = await generateWritingSuggestion({ ...input, apiKey }, request.signal);
+    return typeof suggestion === "string" ? text(suggestion) : json(suggestion);
+  }
   return repositoryRoute(request, env, session);
 }
 
@@ -379,10 +428,10 @@ export default {
       response = await handle(request, env);
     } catch (error) {
       response = text(
-        error instanceof HttpError
+        error instanceof HttpError || error instanceof WritingGenerationError
           ? error.message
           : "サーバー内部でエラーが発生しました。時間をおいて再試行してください",
-        error instanceof HttpError ? error.status : 500,
+        error instanceof HttpError || error instanceof WritingGenerationError ? error.status : 500,
       );
     }
     const result = new Response(request.method === "HEAD" ? null : response.body, response);
@@ -390,7 +439,7 @@ export default {
       "Cache-Control",
       new URL(request.url).pathname.startsWith("/vendor/typst/v0.7.0-noto2.003/") && response.ok
         ? "public, max-age=31536000, immutable"
-        : "no-store",
+        : (response.headers.get("Cache-Control") ?? "no-store"),
     );
     result.headers.set("X-Content-Type-Options", "nosniff");
     result.headers.set("Referrer-Policy", "same-origin");

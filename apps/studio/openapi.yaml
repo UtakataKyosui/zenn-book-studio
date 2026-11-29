@@ -10,6 +10,123 @@ info:
 servers:
   - url: /
 paths:
+  /api/writing-keys:
+    get:
+      operationId: getWritingKeys
+      summary: Report which providers have a key saved in this browser.
+      responses:
+        "200":
+          description: Saved key availability
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [anthropic, openai]
+                properties:
+                  anthropic:
+                    type: boolean
+                  openai:
+                    type: boolean
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: updateWritingKey
+      summary: Save a provider key or remove it by sending null.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, apiKey]
+              properties:
+                provider:
+                  type: string
+                  enum: [anthropic, openai]
+                apiKey:
+                  type: [string, "null"]
+                  minLength: 1
+                  maxLength: 512
+                  pattern: "^[!-~]+$"
+                  writeOnly: true
+      responses:
+        "204":
+          description: Key updated
+        default:
+          $ref: "#/components/responses/Error"
+  /api/writing-assist:
+    post:
+      operationId: generateWritingSuggestion
+      summary: Generate a writing suggestion through Mastra using a request-scoped API key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, task, body, instruction]
+              properties:
+                model:
+                  type: string
+                  enum:
+                    - anthropic/claude-sonnet-5-5
+                    - anthropic/claude-opus-5-5
+                    - anthropic/claude-haiku-5-5
+                    - anthropic/claude-fable-5-2
+                    - anthropic/claude-sonnet-4-6
+                    - openai/gpt-6.2-sol
+                    - openai/gpt-6.2-astra
+                    - openai/gpt-6.1-terra
+                    - openai/gpt-6-luna
+                    - openai/gpt-5.4-mini
+                apiKey:
+                  type: string
+                  minLength: 1
+                  maxLength: 512
+                  pattern: "^[!-~]+$"
+                  writeOnly: true
+                task:
+                  type: string
+                  enum: [review, rewrite, continue]
+                compareRewrite:
+                  type: boolean
+                  description: For rewrite, return the original suggestion and its independently reviewed version.
+                effort:
+                  type: string
+                  enum: [low, medium, high]
+                  description: Thinking depth. Omit to use the model's default.
+                researchLinks:
+                  type: boolean
+                  description: Fetch up to five public pages linked from the body and pass excerpts to the model.
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 60000
+                instruction:
+                  type: string
+                  maxLength: 2000
+      responses:
+        "200":
+          description: Writing suggestion
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+                description: When compareRewrite is enabled and requested with Accept, newline-delimited progress, result, or error events.
+            application/json:
+              schema:
+                type: object
+                required: [draft, reviewed]
+                properties:
+                  draft:
+                    $ref: "#/components/schemas/WritingVariant"
+                  reviewed:
+                    $ref: "#/components/schemas/WritingVariant"
+            text/plain:
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/Error"
   /api/session:
     get:
       operationId: getSession
@@ -306,6 +423,18 @@ components:
           schema:
             type: string
   schemas:
+    WritingVariant:
+      type: object
+      required: [text, elapsedMs]
+      properties:
+        text:
+          type: string
+        elapsedMs:
+          type: integer
+          minimum: 0
+        tokens:
+          type: integer
+          minimum: 0
     Session:
       type: object
       required: [online, login, repo, branch]

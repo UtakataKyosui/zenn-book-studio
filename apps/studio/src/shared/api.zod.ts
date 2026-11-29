@@ -12,6 +12,102 @@
 import * as zod from "zod";
 
 /**
+ * @summary Report which providers have a key saved in this browser.
+ */
+export const GetWritingKeysResponse = zod.object({
+  anthropic: zod.boolean(),
+  openai: zod.boolean(),
+});
+
+/**
+ * @summary Save a provider key or remove it by sending null.
+ */
+export const updateWritingKeyBodyApiKeyMax = 512;
+
+export const updateWritingKeyBodyApiKeyRegExp = new RegExp("^[!-~]+$");
+
+export const UpdateWritingKeyBody = zod.object({
+  provider: zod.enum(["anthropic", "openai"]),
+  apiKey: zod
+    .string()
+    .min(1)
+    .max(updateWritingKeyBodyApiKeyMax)
+    .regex(updateWritingKeyBodyApiKeyRegExp)
+    .nullable(),
+});
+
+export const UpdateWritingKeyResponse = zod.void();
+
+/**
+ * @summary Generate a writing suggestion through Mastra using a request-scoped API key.
+ */
+export const generateWritingSuggestionBodyApiKeyMax = 512;
+
+export const generateWritingSuggestionBodyApiKeyRegExp = new RegExp("^[!-~]+$");
+export const generateWritingSuggestionBodyBodyMax = 60000;
+
+export const generateWritingSuggestionBodyInstructionMax = 2000;
+
+export const GenerateWritingSuggestionBody = zod.object({
+  model: zod.enum([
+    "anthropic/claude-sonnet-5-5",
+    "anthropic/claude-opus-5-5",
+    "anthropic/claude-haiku-5-5",
+    "anthropic/claude-fable-5-2",
+    "anthropic/claude-sonnet-4-6",
+    "openai/gpt-6.2-sol",
+    "openai/gpt-6.2-astra",
+    "openai/gpt-6.1-terra",
+    "openai/gpt-6-luna",
+    "openai/gpt-5.4-mini",
+  ]),
+  apiKey: zod
+    .string()
+    .min(1)
+    .max(generateWritingSuggestionBodyApiKeyMax)
+    .regex(generateWritingSuggestionBodyApiKeyRegExp)
+    .optional(),
+  task: zod.enum(["review", "rewrite", "continue"]),
+  compareRewrite: zod
+    .boolean()
+    .optional()
+    .describe(
+      "For rewrite, return the original suggestion and its independently reviewed version.",
+    ),
+  effort: zod
+    .enum(["low", "medium", "high"])
+    .optional()
+    .describe("Thinking depth. Omit to use the model's default."),
+  researchLinks: zod
+    .boolean()
+    .optional()
+    .describe("Fetch up to five public pages linked from the body and pass excerpts to the model."),
+  body: zod.string().min(1).max(generateWritingSuggestionBodyBodyMax),
+  instruction: zod.string().max(generateWritingSuggestionBodyInstructionMax),
+});
+
+export const generateWritingSuggestionResponseDraftElapsedMsMin = 0;
+
+export const generateWritingSuggestionResponseDraftTokensMin = 0;
+
+export const generateWritingSuggestionResponseReviewedElapsedMsMin = 0;
+
+export const generateWritingSuggestionResponseReviewedTokensMin = 0;
+
+export const GenerateWritingSuggestionResponse = zod.object({
+  draft: zod.object({
+    text: zod.string(),
+    elapsedMs: zod.int().min(generateWritingSuggestionResponseDraftElapsedMsMin),
+    tokens: zod.int().min(generateWritingSuggestionResponseDraftTokensMin).optional(),
+  }),
+  reviewed: zod.object({
+    text: zod.string(),
+    elapsedMs: zod.int().min(generateWritingSuggestionResponseReviewedElapsedMsMin),
+    tokens: zod.int().min(generateWritingSuggestionResponseReviewedTokensMin).optional(),
+  }),
+});
+
+/**
  * @summary Current login and repository. Only the online Worker and the local workspace mode serve it.
  */
 export const GetSessionResponse = zod.object({

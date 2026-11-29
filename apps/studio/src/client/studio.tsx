@@ -21,7 +21,9 @@ import {
   Save,
   Trash2,
   Settings2,
+  Sparkles,
 } from "lucide-react";
+import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type Vditor from "vditor";
 import { useDialogs } from "@/components/dialogs";
@@ -34,6 +36,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { VditorEditor } from "@/components/vditor-editor";
+import { WritingAssist } from "@/components/writing-assist";
 import { api, bookOf, defaultPrintSettings, templateFor } from "@/lib/api";
 import { savedLibraryChange } from "@/lib/library-refresh";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
@@ -81,6 +84,9 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   const [status, setStatus] = useState("");
   const [preview, setPreview] = useState<Preview>(null);
   const [dashboard, setDashboard] = useState(true);
+  const [writing, setWriting] = useState<{ session: ManuscriptSession; source: string } | null>(
+    null,
+  );
 
   const doc = session.current;
   const active = doc?.id ?? "";
@@ -133,6 +139,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   }
 
   function open(next: ManuscriptSession | null, settings: PrintSettings) {
+    setWriting(null);
     setDashboard(!next);
     session.current = next;
     print.current = settings;
@@ -612,7 +619,66 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 <ImagePlus />
                 画像を挿入
               </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || !markdown}
+                onClick={() =>
+                  run(() => {
+                    const current = session.current;
+                    if (!current?.markdown) return;
+                    const source = current.current();
+                    if (!splitManuscript(source).body.trim()) {
+                      setStatus("AI 執筆補助を使うには原稿の本文を入力してください");
+                      return;
+                    }
+                    setWriting({ session: current, source });
+                  })
+                }
+              >
+                <Sparkles />
+                AI 執筆補助
+              </Button>
             </div>
+
+            {writing && (
+              <WritingAssist
+                online={library.data?.online === true}
+                body={splitManuscript(writing.source).body}
+                onClose={() => setWriting(null)}
+                onApply={(task, suggestion) => {
+                  const current = writing.session;
+                  if (
+                    busyRef.current ||
+                    session.current !== current ||
+                    current.current() !== writing.source
+                  ) {
+                    throw Error("原稿が変更されました。ダイアログを開き直してください");
+                  }
+                  const { metadata, body } = splitManuscript(writing.source);
+                  const proposed = suggestion.trim() + "\n";
+                  const separator = /\r?\n\r?\n$/.test(body)
+                    ? ""
+                    : body.endsWith("\n")
+                      ? "\n"
+                      : "\n\n";
+                  const nextBody = task === "rewrite" ? proposed : body + separator + proposed;
+                  const next = metadata + nextBody;
+                  if (
+                    splitManuscript(proposed).metadata ||
+                    splitManuscript(next).metadata !== metadata
+                  ) {
+                    throw Error("提案の先頭にある YAML ヘッダーを取り除いてください");
+                  }
+                  const previousMode = current.mode;
+                  show("source");
+                  current.setSource(next);
+                  show(previousMode);
+                  setWriting(null);
+                  setStatus("提案を本文に反映しました（未保存）");
+                }}
+              />
+            )}
 
             <div
               id="visual-pane"

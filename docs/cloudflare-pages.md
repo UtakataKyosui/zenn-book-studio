@@ -46,7 +46,7 @@ CookieはSecure・HttpOnly・SameSite=Laxで、GitHubトークンはAES-GCMで�
 書き込みAPIは同一OriginのJSONリクエストだけを受け付けます。
 
 Productionと別ホストのプレビューデプロイは拒否します。プレビューも動かす場合は別のOAuth Appと環境変数を用意し、`APP_ORIGIN` をその固定ホストに合わせます。
-Pages Functionsの互換日付は `2026-11-29` を指定してください。WorkerはWeb標準APIを使用し、`nodejs_compat` は不要です。
+Pages Functionsの互換日付は `2026-11-29` を指定してください。この日付では、Mastra の実行に必要な Node.js 互換機能が既定で有効になります。
 原稿・画像を配信するすべてのルートをWorkerが認証します。生成する `_routes.json` の `/*` を除外設定に変えないでください。
 
 ## ビルドと配信

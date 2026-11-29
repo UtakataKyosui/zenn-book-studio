@@ -20,6 +20,110 @@ const env: CloudEnv = {
   ASSETS: { fetch: async () => new Response("app") },
 };
 
+test("執筆補助は同一オリジンの認証済みリクエストだけをモデル提供元へ送信する", async () => {
+  const upstream = vi.fn(async () =>
+    Response.json({ error: { message: "test" } }, { status: 401 }),
+  );
+  vi.stubGlobal("fetch", upstream);
+  const cookie = (
+    await writeSession(
+      {
+        token: "user-token",
+        login: "author",
+        repo: "author/manuscripts",
+        branch: "main",
+        expires: Date.now() + 600_000,
+      },
+      env,
+    )
+  ).split(";")[0];
+  const send = (requestOrigin: string, sessionCookie?: string) =>
+    worker.fetch(
+      new Request(origin + "/api/writing-assist", {
+        method: "POST",
+        headers: {
+          Origin: requestOrigin,
+          "Content-Type": "application/json",
+          ...(sessionCookie ? { Cookie: sessionCookie } : {}),
+        },
+        body: JSON.stringify({
+          model: "anthropic/claude-sonnet-4-6",
+          apiKey: "test-claude",
+          task: "review",
+          body: "原稿",
+          instruction: "",
+        }),
+      }),
+      env,
+    );
+  assert.equal((await send("https://other.example", cookie)).status, 403);
+  assert.equal((await send(origin)).status, 401);
+  assert.equal(upstream.mock.calls.length, 0);
+  const result = await send(origin, cookie);
+  assert.equal(result.status, 502);
+  assert.equal(result.headers.get("Cache-Control"), "no-store");
+  assert.equal(upstream.mock.calls.length, 1);
+});
+
+test("保存した API キーは同じ GitHub アカウントだけが再ログイン後も利用できる", async () => {
+  const account = {
+    token: "user-token",
+    login: "author",
+    userId: 123,
+    repo: "author/manuscripts",
+    branch: "main",
+    expires: Date.now() + 600_000,
+  };
+  const first = (await writeSession(account, env)).split(";")[0];
+  const later = (await writeSession({ ...account, token: "new-token" }, env)).split(";")[0];
+  const other = (await writeSession({ ...account, userId: 456 }, env)).split(";")[0];
+  const call = (path: string, cookie: string, data?: object, method = data ? "POST" : "GET") =>
+    worker.fetch(
+      new Request(origin + path, {
+        method,
+        headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/json" },
+        body: data ? JSON.stringify(data) : undefined,
+      }),
+      env,
+    );
+  const path = "/api/writing-keys";
+  const result = await call(
+    path,
+    first,
+    { provider: "anthropic", apiKey: "test-saved-key" },
+    "PUT",
+  );
+  assert.equal(result.status, 204);
+  const header = result.headers.get("Set-Cookie")!;
+  assert.match(header, /Secure; HttpOnly; SameSite=Lax/);
+  assert.doesNotMatch(header, /test-saved-key/);
+  const stored = header.split(";")[0];
+  const signedIn = later + "; " + stored;
+  assert.deepEqual(await (await call(path, signedIn)).json(), { anthropic: true, openai: false });
+  assert.deepEqual(await (await call(path, other + "; " + stored)).json(), {
+    anthropic: false,
+    openai: false,
+  });
+  const upstream = vi.fn(async (_url: string, init?: RequestInit) => {
+    assert.equal(new Headers(init?.headers).get("x-api-key"), "test-saved-key");
+    return Response.json({ error: { message: "mock error" } }, { status: 401 });
+  });
+  vi.stubGlobal("fetch", upstream);
+  const draft = {
+    model: "anthropic/claude-sonnet-5-5",
+    task: "review",
+    body: "原稿",
+    instruction: "",
+  };
+  assert.equal((await call("/api/writing-assist", other + "; " + stored, draft)).status, 400);
+  assert.equal(upstream.mock.calls.length, 0);
+  assert.equal((await call("/api/writing-assist", signedIn, draft)).status, 502);
+  assert.equal(upstream.mock.calls.length, 1);
+  const removed = await call(path, signedIn, { provider: "anthropic", apiKey: null }, "PUT");
+  assert.equal(removed.status, 204);
+  assert.match(removed.headers.get("Set-Cookie")!, /Max-Age=0/);
+});
+
 async function start() {
   let head = "initial";
   let current: Record<string, string> = {};
