@@ -2,6 +2,7 @@
 # Packs every publishable workspace package, installs the tarballs into an empty npm project,
 # and checks that the CLI serves the built client and the editor assets.
 # Run after `vp run -r build`.
+# Pass an absolute output directory to retain the verified tarballs for publishing.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -13,10 +14,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
+archives=${1:-"$work/tgz"}
+mkdir -p "$archives"
+archives=$(cd "$archives" && pwd)
+if [ -n "$(ls -A "$archives")" ]; then
+  echo "Package output directory must be empty: $archives" >&2
+  exit 1
+fi
 for dir in packages/manuscript packages/core apps/studio; do
-  (cd "$root/$dir" && pnpm pack --pack-destination "$work/tgz" >/dev/null)
+  (cd "$root/$dir" && pnpm pack --pack-destination "$archives/$(basename "$dir")" >/dev/null)
 done
-for archive in "$work"/tgz/*.tgz; do
+for archive in "$archives"/*/*.tgz; do
   if [[ "$(tar -xOzf "$archive" package/package.json)" == *'workspace:'* ]]; then
     echo "workspace: protocol leaked into $archive" >&2
     exit 1
@@ -28,7 +36,7 @@ printf "title: 本\nchapters: [intro]\n" > "$work/manuscripts/books/demo/config.
 printf -- "---\ntitle: 章\n---\n\n本文\n" > "$work/manuscripts/books/demo/intro.md"
 cd "$work/app"
 npm init -y >/dev/null
-npm install --no-audit --no-fund "$work"/tgz/*.tgz
+npm install --no-audit --no-fund "$archives"/*/*.tgz
 ./node_modules/.bin/zenn-book-studio --help
 node --input-type=module -e "
 import { openLibrary, renderZenn, renderBookPdf } from '@utakatakyosui/zenn-book-core';
