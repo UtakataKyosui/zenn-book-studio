@@ -134,6 +134,7 @@ test("Dashboardのタブで本と記事の一覧を切り替える", async ({ pa
       json: {
         files: ["books/demo/config.yaml", "articles/hello.md"],
         bookTitles: { demo: "共通の本" },
+        articleTitles: { "articles/hello.md": "サンプル記事" },
         zenn: "/preview",
         online: false,
         pdf: true,
@@ -145,6 +146,9 @@ test("Dashboardのタブで本と記事の一覧を切り替える", async ({ pa
   await expect(page.locator('[data-dashboard-id="articles/hello.md"]')).toHaveCount(0);
   await page.getByRole("tab", { name: /^記事/ }).click();
   await expect(page.locator('[data-dashboard-id="articles/hello.md"]')).toBeVisible();
+  await expect(page.getByRole("heading", { name: "サンプル記事" })).toBeVisible();
+  await page.getByRole("textbox", { name: "記事・本を検索" }).fill("サンプル記事");
+  await expect(page.getByRole("heading", { name: "サンプル記事" })).toBeVisible();
   await expect(page.locator('[data-dashboard-id="books/demo/config.yaml"]')).toHaveCount(0);
   await page.getByRole("textbox", { name: "記事・本を検索" }).fill("共通の本");
   await expect(page.getByText("一致する記事・本がありません。")).toBeVisible();

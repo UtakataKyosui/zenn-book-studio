@@ -338,6 +338,11 @@ components:
           type: array
           items:
             type: string
+        articleTitles:
+          type: object
+          description: Article title from YAML frontmatter, keyed by manuscript path.
+          additionalProperties:
+            type: string
         bookTitles:
           type: object
           description: Book title from each book's config.yaml, keyed by book slug.

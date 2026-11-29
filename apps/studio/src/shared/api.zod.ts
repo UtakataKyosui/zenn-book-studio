@@ -67,6 +67,10 @@ export const SelectRepositoryResponse = zod.string();
  */
 export const GetLibraryResponse = zod.object({
   files: zod.array(zod.string()),
+  articleTitles: zod
+    .record(zod.string(), zod.string())
+    .optional()
+    .describe("Article title from YAML frontmatter, keyed by manuscript path."),
   bookTitles: zod
     .record(zod.string(), zod.string())
     .optional()

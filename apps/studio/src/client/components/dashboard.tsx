@@ -34,7 +34,7 @@ export function Dashboard({
     })),
     ...articles.map((id) => ({
       id,
-      title: id.slice(9, -3),
+      title: library?.articleTitles?.[id] ?? id.slice(9, -3),
       label: id,
       detail: "Markdown",
       kind: "記事",

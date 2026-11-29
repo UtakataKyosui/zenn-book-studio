@@ -10,6 +10,7 @@ import {
   SelectRepositoryBody,
   WriteSourceBody,
 } from "../shared/api.zod.ts";
+import { articleTitles } from "../shared/article-titles.ts";
 import { bookTitles } from "../shared/book-titles.ts";
 import { decode } from "../shared/validate.ts";
 
@@ -102,6 +103,7 @@ export function createStudioHandler({
             JSON.stringify({
               files,
               bookTitles: await bookTitles(files, (id) => library.read(id)),
+              articleTitles: await articleTitles(files, (id) => library.read(id)),
               zenn: zennUrl,
             }),
           );
