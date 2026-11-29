@@ -276,3 +276,137 @@ test.each([
     expect(fetchModel).toHaveBeenCalledTimes(1);
   },
 );
+
+const claudeReply = (text: string, stop_reason = "end_turn") =>
+  Response.json({
+    id: "msg_test",
+    type: "message",
+    role: "assistant",
+    model: "claude-sonnet-5-5",
+    content: [{ type: "text", text }],
+    stop_reason,
+    stop_sequence: null,
+    usage: { input_tokens: 12, output_tokens: 4 },
+  });
+
+const sentInput = async (input: string | Request | URL, init?: RequestInit) => {
+  const request = (await new Request(input, init).json()) as {
+    messages: { content: { text: string }[] }[];
+  };
+  return JSON.parse(request.messages[0].content[0].text) as {
+    manuscript: string;
+    preservedBlocks?: { id: string; raw: string }[];
+  };
+};
+
+const rewrite = (body: string) =>
+  generateWritingSuggestion(
+    {
+      task: "rewrite",
+      body,
+      instruction: "",
+      model: "anthropic/claude-sonnet-5-5",
+      apiKey: "test-key",
+    },
+    signal,
+  );
+
+test("lost Zenn notation is reported with the marked suggestion for a repair", async () => {
+  vi.stubGlobal("fetch", async (input: string | Request | URL, init?: RequestInit) => {
+    const [{ id }] = (await sentInput(input, init)).preservedBlocks!;
+    return claudeReply(
+      "導入。\n\n```zenn-preserved\n" + id + "\n```\n\n```zenn-preserved\n" + id + "\n```",
+    );
+  });
+  const error = await rewrite("導入です。\n\n:::message\n注意点\n:::\n").catch((error) => error);
+  expect(error).toMatchObject({
+    name: "ZennNotationError",
+    status: 422,
+    reason: "zenn-notation",
+    suggestion: expect.stringMatching(/^導入。\n\n```zenn-preserved\nzenn-studio-/),
+  });
+  // Workflow steps serialize errors, so the reason must be an own property.
+  expect(JSON.parse(JSON.stringify(error))).toMatchObject({ status: 422, reason: "zenn-notation" });
+});
+
+test("a truncated rewrite is reported as too long, not as lost notation", async () => {
+  vi.stubGlobal("fetch", async () => claudeReply("導入。", "max_tokens"));
+  await expect(rewrite("導入です。\n\n:::message\n注意点\n:::\n")).rejects.toMatchObject({
+    status: 422,
+    reason: "length",
+    message: expect.stringContaining("長すぎます"),
+  });
+});
+
+test.each([401, 500])("a provider %i error is not retried", async (status) => {
+  const fetchModel = vi.fn(async () => Response.json({ error: { message: "x" } }, { status }));
+  vi.stubGlobal("fetch", fetchModel);
+  const logged = vi.spyOn(console, "error");
+  await expect(rewrite("導入です。")).rejects.toMatchObject({ status: 502 });
+  expect(fetchModel).toHaveBeenCalledTimes(1);
+  // The manuscript stays out of server logs.
+  expect(logged).not.toHaveBeenCalled();
+});
+
+test("concurrent rewrites restore their own Zenn blocks", async () => {
+  vi.stubGlobal("fetch", async (input: string | Request | URL, init?: RequestInit) => {
+    const { manuscript } = await sentInput(input, init);
+    // Answer the second request first so the two generations overlap.
+    if (manuscript.startsWith("一")) await new Promise((resolve) => setTimeout(resolve, 20));
+    return claudeReply(manuscript.replace("です", "でした"));
+  });
+  const bodies = ["一つ目です。\n\n:::message\n一\n:::\n", "二つ目です。\n\n:::details 二\n:::\n"];
+  await expect(Promise.all(bodies.map(rewrite))).resolves.toEqual([
+    "一つ目でした。\n\n\n:::message\n一\n:::",
+    "二つ目でした。\n\n\n:::details 二\n:::",
+  ]);
+});
+
+test("a comparison researches links once and shares them and the markers with the review", async () => {
+  const pages: string[] = [];
+  const inputs: Record<string, unknown>[] = [];
+  vi.stubGlobal("fetch", async (input: string | Request | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (request.url !== "https://api.anthropic.com/v1/messages") {
+      pages.push(request.url);
+      return new Response("<title>Spec</title><p>仕様</p>", {
+        headers: { "Content-Type": "text/html" },
+      });
+    }
+    const sent = (await request.json()) as {
+      messages: { content: { text: string }[] }[];
+      system: unknown;
+    };
+    expect(JSON.stringify(sent.system)).toContain("linkedPages");
+    const payload = JSON.parse(sent.messages[0].content[0].text);
+    inputs.push(payload);
+    return claudeReply(payload.manuscript.replace("です", "でした"));
+  });
+  const progress: string[] = [];
+  const body = "[仕様](https://spec.example.com/) です。\n\n:::message\n注意\n:::\n";
+  const result = await generateWritingSuggestion(
+    {
+      task: "rewrite",
+      body,
+      instruction: "",
+      compareRewrite: true,
+      researchLinks: true,
+      model: "anthropic/claude-sonnet-5-5",
+      apiKey: "test-key",
+    },
+    signal,
+    (stage) => progress.push(stage),
+  );
+  expect(pages).toEqual(["https://spec.example.com/"]);
+  expect(progress).toEqual(["research", "draft", "review", "validate"]);
+  const [draftInput, reviewInput] = inputs;
+  expect(reviewInput).toEqual({
+    manuscript: draftInput.manuscript,
+    draft: (draftInput.manuscript as string).replace("です", "でした").trim(),
+    preservedBlocks: draftInput.preservedBlocks,
+    linkedPages: [{ url: "https://spec.example.com/", title: "Spec", excerpt: "仕様" }],
+  });
+  expect(result).toMatchObject({
+    draft: { text: "[仕様](https://spec.example.com/) でした。\n\n\n:::message\n注意\n:::" },
+  });
+});
