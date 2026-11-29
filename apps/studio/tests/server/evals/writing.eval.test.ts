@@ -51,12 +51,13 @@ const manuscript = [
   "",
 ].join("\n");
 
-const rewrite = (body: string): WritingEvalInput => ({
+const request = (task: WritingEvalInput["task"], body: string): WritingEvalInput => ({
   model: "anthropic/claude-haiku-5-5",
-  task: "rewrite",
+  task,
   body,
-  instruction: "文体を揃える",
+  instruction: "",
 });
+const rewrite = (body: string) => request("rewrite", body);
 
 const target = mastra.getWorkflow("writingWorkflow");
 const requestContext = writingContext("test-key");
@@ -98,4 +99,18 @@ test("YAML ヘッダーを付けた提案はゲートで検出される", { time
   });
   expect(result).toHaveVerdict("failed");
   expect(result.gateResults).toContainEqual({ id: "omits-front-matter", passed: false, score: 0 });
+});
+
+test.for([
+  ["閉じた :::message を含む続きは合格する", ":::message\n保存してから実行します。\n:::", 1],
+  ["::: を閉じ忘れた続きは不合格になる", ":::details 補足\n設定の詳細です。", 0],
+] as const)("%s", { timeout: 30_000 }, async ([, continuation, score]) => {
+  useModel(() => `## 動作確認\n\n${continuation}\n`);
+  const result = await runEvals({
+    target,
+    data: [{ input: request("continue", manuscript), requestContext }],
+    gates,
+    scorers: [],
+  });
+  expect(result.gateResults).toContainEqual({ id: "keeps-zenn-notation", passed: !!score, score });
 });

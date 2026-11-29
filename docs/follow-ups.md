@@ -16,3 +16,11 @@ GitHub Issueに移したら、この項目を削除してください。いず�
 - [ ] 存在しない画像の要求に、`readAsset` が400と絶対パス付きのENOENTを返す。404にしてパスを含めない
 - [ ] BOM付きの原稿で、`renderZenn` がYAMLヘッダーを本文として出力する。`splitManuscript` を使う
 - [ ] `--repo` が `ssh://git@github.com/...`、`https://user@github.com/...`、SSHのホスト別名のoriginを持つ作業コピーを開けず、「owner/repo で指定してください」と誤ったエラーを出す
+
+## AI 執筆補助の evals を実モデルで実行する
+
+`apps/studio/tests/server/evals/writing-live.eval.test.ts` は、まだ実モデルで実行していません。
+
+- [ ] リポジトリのシークレットに `ANTHROPIC_EVAL_API_KEY`（OpenAI も評価するなら `OPENAI_EVAL_API_KEY`）を登録する
+- [ ] Actions の「Writing evals」を手動実行するか、`WRITING_EVAL_API_KEY=<キー> vp run test:evals` をローカルで実行する
+- [ ] 不安定なゲート（Zenn 記法の保持、`keeps-facts`）があれば、合格率（現在は全件合格の `toPass()`）、ケースのデータ、プロンプトのどれを直すか決める

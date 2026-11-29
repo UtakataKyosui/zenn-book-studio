@@ -68,13 +68,40 @@ export const returnsSuggestion = writingScorer(
   (run) => (suggestionOf(run) ? 1 : 0),
 );
 
+/** Whether every code fence and ::: container opened in the Markdown is closed again. */
+function closesZennBlocks(markdown: string) {
+  let fence: string | undefined;
+  let containers = 0;
+  for (const line of markdown.split("\n")) {
+    const marker = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (
+        marker &&
+        marker[1][0] === fence[0] &&
+        marker[1].length >= fence.length &&
+        !marker[2].trim()
+      )
+        fence = undefined;
+    } else if (marker) {
+      fence = marker[1];
+    } else {
+      const container = /^\s*:{3,}(.*)$/.exec(line);
+      if (container) containers += container[1].trim() ? 1 : -1;
+      if (containers < 0) return false;
+    }
+  }
+  return !fence && containers === 0;
+}
+
 export const keepsZennNotation = writingScorer(
   "keeps-zenn-notation",
-  "Share of the manuscript's Zenn blocks that appear unchanged in a rewrite or continuation.",
+  "A rewrite keeps every Zenn block unchanged; a continuation closes the blocks it opens.",
   (run) => {
     const suggestion = suggestionOf(run);
     if (!suggestion || !run.input) return 0;
     if (run.input.task === "review") return 1;
+    // Continuations are appended after the manuscript, so only their own notation is checked.
+    if (run.input.task === "continue") return closesZennBlocks(suggestion) ? 1 : 0;
     const blocks = protectMarkdown(run.input.body).blocks.map(({ raw }) => raw.trim());
     if (!blocks.length) return 1;
     return blocks.filter((raw) => suggestion.includes(raw)).length / blocks.length;
