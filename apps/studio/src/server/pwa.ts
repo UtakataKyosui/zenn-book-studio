@@ -1,0 +1,80 @@
+import { VitePWA } from "vite-plugin-pwa";
+
+/**
+ * Navigations the service worker must leave to the server: their responses depend on the login
+ * session or the open repository, and /auth carries the OAuth redirects. Workbox tests this
+ * against pathname + search.
+ */
+export const privateNavigation = /^\/(api|auth|preview|images|manuscripts)(\/|\?|$)/;
+
+interface RouteMatch {
+  url: URL;
+  sameOrigin: boolean;
+}
+
+// Workbox serializes these with toString(), so they cannot use anything outside their bodies.
+
+/** Built chunks carry a content hash in their names, so a cached copy is always correct. */
+export const isBuiltAsset = ({ url, sameOrigin }: RouteMatch) =>
+  sameOrigin && url.pathname.startsWith("/assets/");
+
+/** The Typst compiler and fonts (28 MB). The version is in the path. */
+export const isTypstAsset = ({ url, sameOrigin }: RouteMatch) =>
+  sameOrigin && url.pathname.startsWith("/vendor/typst/v0.7.0-noto2.003/");
+
+/** Editor files without a version in their path. */
+export const isEditorAsset = ({ url, sameOrigin }: RouteMatch) =>
+  sameOrigin && url.pathname.startsWith("/vendor/vditor/");
+
+/**
+ * Generates /sw.js on build. The app registers it itself (src/client/main.tsx), and the manifest
+ * and icons are served from public/.
+ */
+export function pwa() {
+  return VitePWA({
+    injectRegister: false,
+    manifest: false,
+    // No skipWaiting: open tabs may hold unsaved manuscripts and lazily load chunks of their
+    // version, so a new version waits until they close.
+    registerType: "prompt",
+    workbox: {
+      // Only what the first screen loads. Lazy chunks (hundreds of syntax highlighting
+      // languages, about 11 MB) are cached when first used.
+      globPatterns: ["index.html", "assets/index-*.{js,css}", "manifest.webmanifest", "icon*"],
+      // Precache "/" rather than "/index.html": a host may redirect the latter, and a
+      // redirected response cannot answer a navigation.
+      manifestTransforms: [
+        async (entries) => ({
+          manifest: entries.map((entry) =>
+            entry.url === "index.html" ? { ...entry, url: "/" } : entry,
+          ),
+        }),
+      ],
+      navigateFallback: "/",
+      navigateFallbackDenylist: [privateNavigation],
+      clientsClaim: true,
+      skipWaiting: false,
+      cleanupOutdatedCaches: true,
+      runtimeCaching: [
+        {
+          urlPattern: isBuiltAsset,
+          handler: "CacheFirst",
+          options: {
+            cacheName: "studio-assets",
+            expiration: { maxEntries: 400 },
+          },
+        },
+        {
+          urlPattern: isTypstAsset,
+          handler: "CacheFirst",
+          options: { cacheName: "studio-typst-v0.7.0-noto2.003" },
+        },
+        {
+          urlPattern: isEditorAsset,
+          handler: "StaleWhileRevalidate",
+          options: { cacheName: "studio-vditor" },
+        },
+      ],
+    },
+  });
+}

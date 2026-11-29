@@ -18,3 +18,11 @@ createRoot(document.getElementById("root")!).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+
+// Not in dev: Vite serves modules that change on every edit, and there is no /sw.js.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  // Absolute URL and scope: the document's base element points at /manuscripts/.
+  navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((error: unknown) => {
+    console.warn("Service Workerを登録できませんでした", error);
+  });
+}

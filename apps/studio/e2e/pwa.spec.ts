@@ -1,0 +1,57 @@
+import { test, expect } from "@playwright/test";
+
+test.use({ serviceWorkers: "allow" });
+
+// e2e is type-checked without the DOM library; these are the browser APIs the test reads.
+interface Browser {
+  navigator: { serviceWorker: { ready: Promise<{ scope: string }>; controller: object | null } };
+  caches: {
+    keys(): Promise<string[]>;
+    open(name: string): Promise<{ keys(): Promise<{ url: string }[]> }>;
+  };
+}
+
+test("Service Workerがアプリの画面だけを保存し、オフラインでも画面を開ける", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  const manifest = await page.locator('link[rel="manifest"]').getAttribute("href");
+  expect(manifest).toBe("/manifest.webmanifest");
+  const response = await page.request.get(manifest!);
+  expect(response.headers()["content-type"]).toBe("application/manifest+json");
+  expect((await response.json()).start_url).toBe("/");
+
+  const scope = await page.evaluate(
+    async () => (await (globalThis as unknown as Browser).navigator.serviceWorker.ready).scope,
+  );
+  expect(scope).toBe(new URL("/", page.url()).href);
+  await page.reload();
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!(globalThis as unknown as Browser).navigator.serviceWorker.controller),
+    )
+    .toBe(true);
+  // Load the manuscript list and an image so private routes are requested while controlled.
+  await expect(page.getByTestId("active-file")).not.toBeEmpty();
+  await page.evaluate(() => fetch("/images/sample.png"));
+
+  const cached = await page.evaluate(async () => {
+    const { caches } = globalThis as unknown as Browser;
+    const urls: string[] = [];
+    for (const name of await caches.keys())
+      for (const request of await (await caches.open(name)).keys())
+        urls.push(new URL(request.url).pathname);
+    return urls;
+  });
+  expect(cached).toContain("/");
+  expect(cached.some((path) => path.startsWith("/assets/index-"))).toBe(true);
+  expect(
+    cached.filter((path) => /^\/(api|auth|preview|images|manuscripts)(\/|$)/.test(path)),
+  ).toEqual([]);
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator("#root")).not.toBeEmpty();
+  await context.setOffline(false);
+});

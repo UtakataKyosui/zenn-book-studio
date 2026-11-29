@@ -4,6 +4,7 @@ import { cpSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, lazyPlugins } from "vite-plus";
 import { studioDevServer } from "./src/server/dev-plugin.ts";
+import { pwa } from "./src/server/pwa.ts";
 
 const dir = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -16,7 +17,7 @@ function devManuscripts() {
 
 export default defineConfig({
   resolve: { alias: { "@": dir("./src/client") } },
-  plugins: lazyPlugins(() => [react(), tailwindcss(), studioDevServer(devManuscripts)]),
+  plugins: lazyPlugins(() => [react(), tailwindcss(), studioDevServer(devManuscripts), pwa()]),
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
   worker: { format: "es" },
   build: { outDir: "dist/client", emptyOutDir: true },

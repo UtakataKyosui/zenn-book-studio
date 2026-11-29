@@ -43,6 +43,16 @@ vp run dev        # CMSの開発サーバー http://127.0.0.1:5173
 
 shadcn/uiの部品は `apps/studio` で `vp dlx shadcn@latest add <component>` を実行して `src/client/components/ui` に追加します。
 
+### PWA
+
+画面はインストールでき、オフラインでも開けます。[vite-plugin-pwa](https://vite-pwa-org.netlify.app/) がビルド時に `sw.js` を生成します。設定は `apps/studio/src/server/pwa.ts`、マニフェストとアイコンは `apps/studio/public` にあります。開発サーバーでは登録しません。
+
+- 事前にキャッシュするのは、最初の画面が読み込むファイル（`index.html`、エントリのJS・CSS、マニフェスト、アイコン）だけです。遅延読み込みのチャンクと組版エンジン（`/vendor/typst/…`）は、初めて使ったときにキャッシュします
+- `/api`、`/auth`、`/preview`、`/images`、`/manuscripts` はログインや開いている原稿リポジトリに依存するため、キャッシュせず、保存済みの画面でも代替しません。経路を足すときは `pwa.ts` と `tests/server/pwa.test.ts` も更新してください
+- 新しい版は、開いているタブをすべて閉じた後に有効になります（`skipWaiting` しません）。未保存の原稿を持つタブを再読み込みしないためです
+- オフラインでは画面だけが開き、原稿の読み書きは通信エラーになります
+- Playwrightの `page.route` はService Workerを経由した要求を捕捉できないため、E2Eでは既定でService Workerを無効にしています。PWAの検証は `e2e/pwa.spec.ts` だけで有効にしています
+
 ## Cloudflare Pagesで使う
 
 GitHubログイン、原稿リポジトリの選択、保存時のコミットに対応したオンライン版をビルドできます。
