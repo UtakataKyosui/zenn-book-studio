@@ -168,3 +168,19 @@ test("既存の本と目次にない章を上書きせず、日本語のエラ�
   assert.equal(library.read("books/b/x.md"), "既存原稿");
   assert.equal(library.read("books/b/config.yaml"), config);
 });
+
+test("章削除は目次とファイルを更新し、古い原稿と不正なパスを拒否する", () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-delete-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const library = openLibrary(root);
+  library.createBook("demo", "本");
+  const id = library.createChapter("demo", "intro", "はじめに");
+  library.createChapter("demo", "next", "次の章");
+  const original = library.read(id);
+  assert.throws(() => library.deleteChapter("demo", "intro", "古い原稿"), /更新/);
+  assert.throws(() => library.deleteChapter("demo", "../intro", original), /ID/);
+  assert.equal(library.read(id), original);
+  library.deleteChapter("demo", "intro", original);
+  assert.ok(!library.list().includes(id));
+  assert.deepEqual(parse(library.read("books/demo/config.yaml")).chapters, ["next"]);
+});

@@ -67,6 +67,10 @@ export const SelectRepositoryResponse = zod.string();
  */
 export const GetLibraryResponse = zod.object({
   files: zod.array(zod.string()),
+  articleTitles: zod
+    .record(zod.string(), zod.string())
+    .optional()
+    .describe("Article title from YAML frontmatter, keyed by manuscript path."),
   bookTitles: zod
     .record(zod.string(), zod.string())
     .optional()
@@ -125,6 +129,17 @@ export const CreateChapterBody = zod.object({
 export const CreateChapterResponse = zod.object({
   id: zod.string(),
 });
+
+/**
+ * @summary Deletes a chapter file and removes it from the book's table of contents.
+ */
+export const DeleteChapterBody = zod.object({
+  slug: zod.string(),
+  chapter: zod.string(),
+  original: zod.string(),
+});
+
+export const DeleteChapterResponse = zod.string();
 
 /**
  * @summary Renders a book on the local CLI.

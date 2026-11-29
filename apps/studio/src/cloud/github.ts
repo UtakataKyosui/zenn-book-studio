@@ -93,13 +93,18 @@ export class GithubLibrary {
 
   async commit(
     snapshot: Snapshot,
-    changes: { path: string; source: string; original: string | null }[],
+    changes: { path: string; source: string | null; original: string | null }[],
     message: string,
   ) {
     for (const change of changes) {
       if (!manuscriptPath.test(change.path))
         throw new HttpError(400, "原稿のパスが正しくありません");
-      if (new TextEncoder().encode(change.source).length > maxManuscriptBytes)
+      if (change.source === null && change.original === null)
+        throw new HttpError(400, "削除前の原稿が必要です");
+      if (
+        change.source !== null &&
+        new TextEncoder().encode(change.source).length > maxManuscriptBytes
+      )
         throw new HttpError(413, "ファイルが大きすぎます");
       const entry = snapshot.entries.find((e) => e.path === change.path);
       if (
@@ -111,7 +116,11 @@ export class GithubLibrary {
     }
     await this.push(
       snapshot,
-      changes.map((c) => ({ path: c.path, mode: "100644", type: "blob", content: c.source })),
+      changes.map((c) =>
+        c.source === null
+          ? { path: c.path, mode: "100644", type: "blob", sha: null }
+          : { path: c.path, mode: "100644", type: "blob", content: c.source },
+      ),
       message,
     );
   }

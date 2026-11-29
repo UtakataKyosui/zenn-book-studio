@@ -442,3 +442,44 @@ test("型の合わないリクエストボディとページ番号をGitHubへ�
   }
   assert.ok(calls.every((call) => call.method === "GET"));
 });
+
+test("章削除はファイルと目次を同一コミットで更新し古い原稿を拒否する", async () => {
+  const { call, current, commits } = await start();
+  await call("/api/books", "POST", { slug: "demo", title: "本" });
+  await call("/api/chapters", "POST", { slug: "demo", chapter: "intro", title: "章" });
+  const original = current()["books/demo/intro.md"];
+  assert.equal(
+    (
+      await call("/api/chapters/delete", "POST", {
+        slug: "demo",
+        chapter: "intro",
+        original: "古い原稿",
+      })
+    ).status,
+    409,
+  );
+  assert.equal(current()["books/demo/intro.md"], original);
+  assert.equal(
+    (await call("/api/chapters/delete", "POST", { slug: "demo", chapter: "intro", original }))
+      .status,
+    200,
+  );
+  assert.equal(commits.length, 3);
+  assert.ok(!current()["books/demo/intro.md"]);
+  assert.ok(!current()["books/demo/config.yaml"].includes("intro"));
+});
+
+test("章削除時のブランチ競合ではファイルと目次の両方を保持する", async () => {
+  const { call, current, race } = await start();
+  await call("/api/books", "POST", { slug: "demo", title: "本" });
+  await call("/api/chapters", "POST", { slug: "demo", chapter: "intro", title: "章" });
+  const original = current()["books/demo/intro.md"];
+  race();
+  assert.equal(
+    (await call("/api/chapters/delete", "POST", { slug: "demo", chapter: "intro", original }))
+      .status,
+    409,
+  );
+  assert.equal(current()["books/demo/intro.md"], original);
+  assert.match(current()["books/demo/config.yaml"], /intro/);
+});

@@ -1,8 +1,10 @@
 import { BookOpen, FileText, ArrowUpRight, Search } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
-import type { LibraryIndex } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { api, type LibraryIndex } from "@/lib/api";
+import type { SearchDocument } from "@/lib/semantic-search";
 
 export function Dashboard({
   library,
@@ -15,6 +17,25 @@ export function Dashboard({
 }) {
   const [kind, setKind] = useState("本");
   const [search, setSearch] = useState("");
+  const [result, setResult] = useState<string[] | null>(null);
+  const [progress, setProgress] = useState("");
+  const [error, setError] = useState("");
+  const job = useRef<AbortController | null>(null);
+  const cancel = () => {
+    job.current?.abort();
+    job.current = null;
+    setProgress("");
+    setResult(null);
+    setError("");
+  };
+  useEffect(() => {
+    job.current?.abort();
+    job.current = null;
+    setResult(null);
+    setProgress("");
+    setError("");
+    return () => job.current?.abort();
+  }, [library]);
   const files = library?.files ?? [];
   const books = [
     ...new Set(files.filter((id) => id.startsWith("books/")).map((id) => id.split("/")[1]!)),
@@ -34,20 +55,77 @@ export function Dashboard({
     })),
     ...articles.map((id) => ({
       id,
-      title: id.slice(9, -3),
+      title: library?.articleTitles?.[id] ?? id.slice(9, -3),
       label: id,
       detail: "Markdown",
       kind: "記事",
     })),
   ];
   const current = entries.filter((entry) => entry.kind === kind);
-  const visible = current.filter((entry) => matches(`${entry.title} ${entry.label}`));
+  const visible = result
+    ? result.flatMap((id) => current.filter((entry) => entry.id === id))
+    : current.filter((entry) => matches(`${entry.title} ${entry.label}`));
+
+  async function findSimilar() {
+    cancel();
+    if (!search.trim() || !current.length) return;
+    const controller = new AbortController();
+    job.current = controller;
+    setProgress("検索する原稿を読み込み中…");
+    try {
+      const documents: SearchDocument[] = current.map((entry) => ({
+        id: entry.id,
+        title: entry.title,
+        sources: [],
+      }));
+      const tasks = documents.flatMap((document) => {
+        const paths = document.id.startsWith("books/")
+          ? files.filter(
+              (id) =>
+                id.startsWith(document.id.split("/").slice(0, 2).join("/") + "/") &&
+                (id.endsWith(".md") || id.endsWith("/config.yaml")),
+            )
+          : [document.id];
+        return paths.map((id) => ({ document, id }));
+      });
+      let next = 0;
+      await Promise.all(
+        Array.from({ length: Math.min(4, tasks.length) }, async () => {
+          while (next < tasks.length && !controller.signal.aborted) {
+            const task = tasks[next++]!;
+            task.document.sources.push(await api.read(task.id, controller.signal));
+          }
+        }),
+      );
+      if (controller.signal.aborted) return;
+      const { semanticSearch } = await import("@/lib/semantic-search");
+      const ids = await semanticSearch(search.trim(), documents, controller.signal, (message) => {
+        if (!controller.signal.aborted) setProgress(message);
+      });
+      if (!controller.signal.aborted) setResult(ids);
+    } catch (cause) {
+      controller.abort();
+      if (job.current === controller)
+        setError(cause instanceof Error ? cause.message : "意味検索に失敗しました。");
+    } finally {
+      if (job.current === controller) {
+        job.current = null;
+        setProgress("");
+      }
+    }
+  }
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-10 sm:px-8">
       <p className="eyebrow">YOUR LIBRARY</p>
       <h2 className="mt-2 text-3xl font-semibold">Dashboard</h2>
       <p className="mt-3 text-muted-foreground">記事や本を選んで、執筆をつづけましょう。</p>
-      <Tabs value={kind} onValueChange={setKind}>
+      <Tabs
+        value={kind}
+        onValueChange={(next) => {
+          cancel();
+          setKind(next);
+        }}
+      >
         <div className="my-8 flex flex-wrap items-center justify-between gap-4">
           <TabsList aria-label="原稿の種類">
             <TabsTrigger value="本">
@@ -58,20 +136,54 @@ export function Dashboard({
               記事 ({articles.length})
             </TabsTrigger>
           </TabsList>
-          <div className="relative w-full sm:w-80">
-            <Search
-              className="absolute left-3 top-3 size-4 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              aria-label="記事・本を検索"
-              placeholder="タイトル・ファイル名で検索"
-              className="pl-9"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </div>
+          <form
+            className="flex w-full flex-wrap gap-2 sm:w-auto"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void findSimilar();
+            }}
+          >
+            <div className="relative flex-1 sm:w-80">
+              <Search
+                className="absolute left-3 top-3 size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                aria-label="記事・本を検索"
+                placeholder="キーワードや探したい内容を入力"
+                className="pl-9"
+                value={search}
+                onChange={(event) => {
+                  cancel();
+                  setSearch(event.target.value);
+                }}
+              />
+            </div>
+            <Button
+              type="submit"
+              disabled={!library || !search.trim() || !current.length || !!progress}
+            >
+              意味検索
+            </Button>
+            {(progress || result) && (
+              <Button type="button" variant="outline" onClick={cancel}>
+                {progress ? "キャンセル" : "通常の検索に戻る"}
+              </Button>
+            )}
+          </form>
         </div>
+        <p className="mb-4 text-xs text-muted-foreground">
+          入力中はタイトル・ファイル名で絞り込み。「意味検索」で本文も含めて探せます。初回はモデルをダウンロードします。原稿は外部へ送信しません。
+        </p>
+        <p role="status" aria-live="polite" className="mb-3 text-sm text-muted-foreground">
+          {progress ||
+            (result ? "意味の近い順（上位20件）。関連の薄い原稿が含まれることもあります。" : "")}
+        </p>
+        {error && (
+          <p role="alert" className="mb-3 text-sm text-destructive">
+            {error}
+          </p>
+        )}
         <TabsContent key={kind} value={kind}>
           {!library ? (
             <p role="status">原稿を読み込み中…</p>

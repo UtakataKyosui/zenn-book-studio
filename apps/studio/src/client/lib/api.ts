@@ -96,11 +96,13 @@ export const apiEffect = {
   selectRepository: (repo: string, branch: string) =>
     text("/api/repository", send("PUT", { repo, branch })),
   library: () => json(GetLibraryResponse, "/api/library"),
-  read: (id: string) => text("/api/source" + query("id", id)),
+  read: (id: string, signal?: AbortSignal) => text("/api/source" + query("id", id), { signal }),
   write: (id: string, source: string, original: string | null) =>
     text("/api/source" + query("id", id), send("PUT", { source, original })),
   createBook: (slug: string, title: string) => text("/api/books", send("POST", { slug, title })),
   renameBook: (from: string, to: string) => text("/api/books/rename", send("POST", { from, to })),
+  deleteChapter: (slug: string, chapter: string, original: string) =>
+    text("/api/chapters/delete", send("POST", { slug, chapter, original })),
   createChapter: (slug: string, chapter: string, title: string) =>
     json(CreateChapterResponse, "/api/chapters", send("POST", { slug, chapter, title })).pipe(
       Effect.map(({ id }) => id),

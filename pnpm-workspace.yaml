@@ -5,6 +5,7 @@ packages:
 catalogMode: prefer
 
 catalog:
+  "@huggingface/transformers": 3.8.1
   "@myriaddreamin/typst-ts-node-compiler": 0.7.0
   "@myriaddreamin/typst-ts-web-compiler": 0.7.0
   "@myriaddreamin/typst.ts": 0.7.0
@@ -34,3 +35,6 @@ peerDependencyRules:
     vite: "*"
 allowBuilds:
   esbuild: false
+  onnxruntime-node: false
+  protobufjs: false
+  sharp: false

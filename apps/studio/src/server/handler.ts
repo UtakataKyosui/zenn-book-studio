@@ -5,11 +5,13 @@ import { readAsset } from "./assets.ts";
 import {
   CreateBookBody,
   CreateChapterBody,
+  DeleteChapterBody,
   ListRepositoriesQueryParams,
   RenameBookBody,
   SelectRepositoryBody,
   WriteSourceBody,
 } from "../shared/api.zod.ts";
+import { articleTitles } from "../shared/article-titles.ts";
 import { bookTitles } from "../shared/book-titles.ts";
 import { decode } from "../shared/validate.ts";
 
@@ -102,6 +104,7 @@ export function createStudioHandler({
             JSON.stringify({
               files,
               bookTitles: await bookTitles(files, (id) => library.read(id)),
+              articleTitles: await articleTitles(files, (id) => library.read(id)),
               zenn: zennUrl,
             }),
           );
@@ -124,7 +127,9 @@ export function createStudioHandler({
         (req.method === "PUT" &&
           ["/api/source", ...(workspace ? ["/api/repository"] : [])].includes(url.pathname)) ||
         (req.method === "POST" &&
-          ["/api/books", "/api/books/rename", "/api/chapters"].includes(url.pathname));
+          ["/api/books", "/api/books/rename", "/api/chapters", "/api/chapters/delete"].includes(
+            url.pathname,
+          ));
       if (mutation) {
         if (req.headers.origin !== origin || req.headers["content-type"] !== "application/json") {
           send(res, "text/plain", "Forbidden", 403);
@@ -154,6 +159,13 @@ export function createStudioHandler({
           );
           library.renameBook(from, to);
           send(res, "text/plain; charset=utf-8", "本のIDを変更しました");
+          return true;
+        } else if (url.pathname === "/api/chapters/delete") {
+          const { slug, chapter, original } = decode(DeleteChapterBody, data, () =>
+            Error("本・章のIDと削除前の原稿が必要です"),
+          );
+          library.deleteChapter(slug, chapter, original);
+          send(res, "text/plain; charset=utf-8", "章を削除しました");
           return true;
         } else if (url.pathname === "/api/chapters") {
           const { slug, chapter, title } = decode(CreateChapterBody, data, () =>
