@@ -67,6 +67,10 @@ export const SelectRepositoryResponse = zod.string();
  */
 export const GetLibraryResponse = zod.object({
   files: zod.array(zod.string()),
+  bookTitles: zod
+    .record(zod.string(), zod.string())
+    .optional()
+    .describe("Book title from each book's config.yaml, keyed by book slug."),
   zenn: zod.string().describe("Base URL of the zenn-cli preview server; empty online."),
   online: zod.boolean().optional(),
   pdf: zod.boolean().optional(),

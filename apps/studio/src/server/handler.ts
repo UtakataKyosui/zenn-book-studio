@@ -9,6 +9,7 @@ import {
   SelectRepositoryBody,
   WriteSourceBody,
 } from "../shared/api.zod.ts";
+import { bookTitles } from "../shared/book-titles.ts";
 import { decode } from "../shared/validate.ts";
 
 export interface StudioHandlerOptions {
@@ -93,7 +94,16 @@ export function createStudioHandler({
           return true;
         }
         if (url.pathname === "/api/library") {
-          send(res, "application/json", JSON.stringify({ files: library.list(), zenn: zennUrl }));
+          const files = library.list();
+          send(
+            res,
+            "application/json",
+            JSON.stringify({
+              files,
+              bookTitles: await bookTitles(files, (id) => library.read(id)),
+              zenn: zennUrl,
+            }),
+          );
           return true;
         }
         if (url.pathname === "/api/source") {

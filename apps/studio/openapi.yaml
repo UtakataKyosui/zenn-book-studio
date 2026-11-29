@@ -317,6 +317,11 @@ components:
           type: array
           items:
             type: string
+        bookTitles:
+          type: object
+          description: Book title from each book's config.yaml, keyed by book slug.
+          additionalProperties:
+            type: string
         zenn:
           type: string
           description: Base URL of the zenn-cli preview server; empty online.

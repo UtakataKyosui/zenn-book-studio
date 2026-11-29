@@ -423,6 +423,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
           </div>
           <FileTree
             files={library.data?.files ?? []}
+            bookTitles={library.data?.bookTitles ?? {}}
             active={active}
             disabled={busy}
             onSelect={onSelect}
