@@ -12,6 +12,41 @@
 import * as zod from "zod";
 
 /**
+ * @summary Generate a writing suggestion through Mastra using a request-scoped API key.
+ */
+export const generateWritingSuggestionBodyApiKeyMax = 512;
+
+export const generateWritingSuggestionBodyApiKeyRegExp = new RegExp("^[!-~]+$");
+export const generateWritingSuggestionBodyBodyMax = 60000;
+
+export const generateWritingSuggestionBodyInstructionMax = 2000;
+
+export const GenerateWritingSuggestionBody = zod.object({
+  model: zod.enum([
+    "anthropic/claude-sonnet-5-5",
+    "anthropic/claude-opus-5-5",
+    "anthropic/claude-haiku-5-5",
+    "anthropic/claude-fable-5-2",
+    "anthropic/claude-sonnet-4-6",
+    "openai/gpt-6.2-sol",
+    "openai/gpt-6.2-astra",
+    "openai/gpt-6.1-terra",
+    "openai/gpt-6-luna",
+    "openai/gpt-5.4-mini",
+  ]),
+  apiKey: zod
+    .string()
+    .min(1)
+    .max(generateWritingSuggestionBodyApiKeyMax)
+    .regex(generateWritingSuggestionBodyApiKeyRegExp),
+  task: zod.enum(["review", "rewrite", "continue"]),
+  body: zod.string().min(1).max(generateWritingSuggestionBodyBodyMax),
+  instruction: zod.string().max(generateWritingSuggestionBodyInstructionMax),
+});
+
+export const GenerateWritingSuggestionResponse = zod.string();
+
+/**
  * @summary Current login and repository. Only the online Worker and the local workspace mode serve it.
  */
 export const GetSessionResponse = zod.object({

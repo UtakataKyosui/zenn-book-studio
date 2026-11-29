@@ -99,6 +99,65 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
   expect(errors).toEqual([]);
 });
 
+test("執筆補助は未保存の本文を使い、確認した提案だけをエディターに反映する", async ({
+  page,
+  request,
+}) => {
+  const sourceUrl = "/api/source?id=books/demo/intro.md";
+  const original = await (await request.get(sourceUrl)).text();
+  const metadata = "---\ntitle: 非公開の設定\n---\n";
+  await page.route("/api/writing-assist", async (route) => {
+    const input = route.request().postDataJSON();
+    const rewrite = input.task === "rewrite";
+    expect(input).toEqual({
+      model: rewrite ? "anthropic/claude-opus-5-5" : "openai/gpt-6.2-sol",
+      apiKey: rewrite ? "test-claude-key" : "test-openai-key",
+      task: rewrite ? "rewrite" : "continue",
+      body: rewrite ? "未保存の本文\n" : "推敲した本文\n",
+      instruction: "",
+    });
+    await route.fulfill({
+      contentType: "text/plain",
+      body: rewrite ? "推敲した本文" : "続きの本文",
+    });
+  });
+  await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  const chapter = page.locator('[data-id="books/demo/intro.md"]');
+  await page.locator("details").filter({ has: chapter }).locator("summary").click();
+  await chapter.click();
+  await page.locator("#source-mode").click();
+  const source = page.locator("#source");
+  await source.fill(metadata + "未保存の本文\n");
+  await page.getByRole("button", { name: "AI 執筆補助" }).click();
+  const dialog = page.getByRole("dialog", { name: "AI 執筆補助" });
+  await dialog.getByLabel("依頼内容").selectOption("rewrite");
+  const generate = dialog.getByRole("button", { name: "提案を生成" });
+  await expect(generate).toBeDisabled();
+  await dialog.getByLabel("Claude Console の API キー").fill("test-claude-key");
+  const model = dialog.getByLabel("モデル", { exact: true });
+  await model.selectOption("anthropic/claude-opus-5-5");
+  await expect(dialog.getByLabel("Claude Console の API キー")).toHaveValue("test-claude-key");
+  await generate.click();
+  await expect(dialog.getByLabel("提案", { exact: true })).toHaveValue("推敲した本文");
+  await expect(source).toHaveValue(metadata + "未保存の本文\n");
+  await dialog.getByRole("button", { name: "提案で本文を置き換える" }).click();
+  await expect(source).toHaveValue(metadata + "推敲した本文\n");
+
+  await page.getByRole("button", { name: "AI 執筆補助" }).click();
+  await expect(dialog.getByLabel("Claude Console の API キー")).toHaveValue("");
+  await dialog.getByLabel("Claude Console の API キー").fill("test-claude-key");
+  await model.selectOption("openai/gpt-6.2-sol");
+  await expect(dialog.getByLabel("OpenAI Platform の API キー")).toHaveValue("");
+  await dialog.getByLabel("依頼内容").selectOption("continue");
+  await dialog.getByLabel("OpenAI Platform の API キー").fill("test-openai-key");
+  await generate.click();
+  await expect(dialog.getByLabel("提案", { exact: true })).toHaveValue("続きの本文");
+  await dialog.getByRole("button", { name: "本文の末尾に追加" }).click();
+  await expect(source).toHaveValue(metadata + "推敲した本文\n\n続きの本文\n");
+  expect(await (await request.get(sourceUrl)).text()).toBe(original);
+});
+
 test("画面から本と章を作成し章順を登録する", async ({ page, request }) => {
   await page.goto("/");
   await page.locator("#add-book").click();

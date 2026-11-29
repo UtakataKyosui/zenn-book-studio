@@ -2,6 +2,7 @@ import { Data, Effect } from "effect";
 import type { z } from "zod";
 import {
   CreateChapterResponse,
+  type GenerateWritingSuggestionBody,
   GetBookSnapshotResponse,
   GetLibraryResponse,
   GetPreviewResponse,
@@ -83,6 +84,8 @@ const query = (name: string, value: string | number) =>
 
 /** Studio API calls as Effects. Responses are validated with schemas generated from openapi.yaml. */
 export const apiEffect = {
+  writingSuggestion: (body: z.input<typeof GenerateWritingSuggestionBody>, signal: AbortSignal) =>
+    text("/api/writing-assist", { ...send("POST", body), signal }),
   /** Null when the local CLI runs without a workspace and has no session API. */
   session: () =>
     json(GetSessionResponse, "/api/session").pipe(

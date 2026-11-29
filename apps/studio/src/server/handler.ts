@@ -6,6 +6,7 @@ import {
   CreateBookBody,
   CreateChapterBody,
   DeleteChapterBody,
+  GenerateWritingSuggestionBody,
   ListRepositoriesQueryParams,
   RenameBookBody,
   SelectRepositoryBody,
@@ -16,6 +17,11 @@ import { bookTitles } from "../shared/book-titles.ts";
 import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
 import { decode } from "../shared/validate.ts";
+import {
+  generateWritingSuggestion,
+  invalidWritingRequest,
+  WritingGenerationError,
+} from "./generate-writing.ts";
 
 export interface StudioHandlerOptions {
   library: Library;
@@ -62,6 +68,7 @@ export function createStudioHandler({
   zennUrl,
 }: StudioHandlerOptions) {
   const host = new URL(origin).host;
+  let writing = false;
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
     try {
       if (req.headers.host !== host) {
@@ -131,9 +138,13 @@ export function createStudioHandler({
         (req.method === "PUT" &&
           ["/api/source", ...(workspace ? ["/api/repository"] : [])].includes(url.pathname)) ||
         (req.method === "POST" &&
-          ["/api/books", "/api/books/rename", "/api/chapters", "/api/chapters/delete"].includes(
-            url.pathname,
-          ));
+          [
+            "/api/books",
+            "/api/books/rename",
+            "/api/chapters",
+            "/api/chapters/delete",
+            "/api/writing-assist",
+          ].includes(url.pathname));
       if (mutation) {
         if (req.headers.origin !== origin || req.headers["content-type"] !== "application/json") {
           send(res, "text/plain", "Forbidden", 403);
@@ -142,6 +153,29 @@ export function createStudioHandler({
         const data = await readJson(req);
         if (!data) {
           send(res, "text/plain; charset=utf-8", "原稿が大きすぎます", 413);
+          return true;
+        }
+        if (url.pathname === "/api/writing-assist") {
+          const input = decode(GenerateWritingSuggestionBody, data, () =>
+            Error(invalidWritingRequest),
+          );
+          if (writing) {
+            send(res, "text/plain; charset=utf-8", "別の提案を生成中です", 409);
+            return true;
+          }
+          const controller = new AbortController();
+          const disconnect = () => controller.abort();
+          res.once("close", disconnect);
+          writing = true;
+          try {
+            const suggestion = await generateWritingSuggestion(input, controller.signal);
+            if (!res.destroyed) send(res, "text/plain; charset=utf-8", suggestion);
+          } catch (error) {
+            if (!res.destroyed) throw error;
+          } finally {
+            writing = false;
+            res.off("close", disconnect);
+          }
           return true;
         }
         if (workspace && url.pathname === "/api/repository") {
@@ -200,7 +234,7 @@ export function createStudioHandler({
         res,
         "text/plain; charset=utf-8",
         error instanceof Error ? error.message : String(error),
-        400,
+        error instanceof WritingGenerationError ? error.status : 400,
       );
       return true;
     }

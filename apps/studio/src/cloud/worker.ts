@@ -3,6 +3,7 @@ import {
   CreateBookBody,
   CreateChapterBody,
   DeleteChapterBody,
+  GenerateWritingSuggestionBody,
   ListRepositoriesQueryParams,
   RenameBookBody,
   SelectRepositoryBody,
@@ -13,6 +14,11 @@ import { bookTitles } from "../shared/book-titles.ts";
 import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
 import { decode } from "../shared/validate.ts";
+import {
+  generateWritingSuggestion,
+  invalidWritingRequest,
+  WritingGenerationError,
+} from "../server/generate-writing.ts";
 import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
 import {
   parseDocument,
@@ -224,6 +230,14 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     });
   }
   if (!session.repo || !session.branch) throw new HttpError(409, "原稿リポジトリを開いてください");
+  if (url.pathname === "/api/writing-assist" && request.method === "POST") {
+    const input = decode(
+      GenerateWritingSuggestionBody,
+      await body(request),
+      () => new HttpError(400, invalidWritingRequest),
+    );
+    return text(await generateWritingSuggestion(input, request.signal));
+  }
   return repositoryRoute(request, env, session);
 }
 
@@ -379,10 +393,10 @@ export default {
       response = await handle(request, env);
     } catch (error) {
       response = text(
-        error instanceof HttpError
+        error instanceof HttpError || error instanceof WritingGenerationError
           ? error.message
           : "サーバー内部でエラーが発生しました。時間をおいて再試行してください",
-        error instanceof HttpError ? error.status : 500,
+        error instanceof HttpError || error instanceof WritingGenerationError ? error.status : 500,
       );
     }
     const result = new Response(request.method === "HEAD" ? null : response.body, response);

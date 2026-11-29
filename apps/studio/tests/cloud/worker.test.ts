@@ -20,6 +20,51 @@ const env: CloudEnv = {
   ASSETS: { fetch: async () => new Response("app") },
 };
 
+test("執筆補助は同一オリジンの認証済みリクエストだけをモデル提供元へ送信する", async () => {
+  const upstream = vi.fn(async () =>
+    Response.json({ error: { message: "test" } }, { status: 401 }),
+  );
+  vi.stubGlobal("fetch", upstream);
+  const cookie = (
+    await writeSession(
+      {
+        token: "user-token",
+        login: "author",
+        repo: "author/manuscripts",
+        branch: "main",
+        expires: Date.now() + 600_000,
+      },
+      env,
+    )
+  ).split(";")[0];
+  const send = (requestOrigin: string, sessionCookie?: string) =>
+    worker.fetch(
+      new Request(origin + "/api/writing-assist", {
+        method: "POST",
+        headers: {
+          Origin: requestOrigin,
+          "Content-Type": "application/json",
+          ...(sessionCookie ? { Cookie: sessionCookie } : {}),
+        },
+        body: JSON.stringify({
+          model: "anthropic/claude-sonnet-4-6",
+          apiKey: "test-claude",
+          task: "review",
+          body: "原稿",
+          instruction: "",
+        }),
+      }),
+      env,
+    );
+  assert.equal((await send("https://other.example", cookie)).status, 403);
+  assert.equal((await send(origin)).status, 401);
+  assert.equal(upstream.mock.calls.length, 0);
+  const result = await send(origin, cookie);
+  assert.equal(result.status, 502);
+  assert.equal(result.headers.get("Cache-Control"), "no-store");
+  assert.equal(upstream.mock.calls.length, 1);
+});
+
 async function start() {
   let head = "initial";
   let current: Record<string, string> = {};

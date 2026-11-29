@@ -25,6 +25,7 @@
     "prepublishOnly": "vp run build"
   },
   "dependencies": {
+    "@mastra/core": "catalog:",
     "@myriaddreamin/typst-ts-web-compiler": "catalog:",
     "@myriaddreamin/typst.ts": "catalog:",
     "@utakatakyosui/zenn-book-core": "workspace:*",

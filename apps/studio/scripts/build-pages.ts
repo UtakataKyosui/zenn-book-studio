@@ -1,6 +1,6 @@
 import { build } from "vite-plus";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { createRequire, isBuiltin } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { copyTypstAssets } from "./typst-assets.ts";
@@ -22,6 +22,16 @@ await build({
     emptyOutDir: false,
     target: "es2022",
     minify: true,
+    rolldownOptions: {
+      external: isBuiltin,
+      output: {
+        codeSplitting: false,
+        // Some dependencies use CommonJS to load Node built-ins.
+        banner:
+          'import { createRequire as createBuiltinRequire } from "node:module";\nconst require = createBuiltinRequire(import.meta.url ?? "/_worker.js");',
+        paths: (id) => (id.startsWith("node:") ? id : "node:" + id),
+      },
+    },
     lib: {
       entry: resolve(root, "src/cloud/worker.ts"),
       formats: ["es"],
