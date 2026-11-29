@@ -294,7 +294,10 @@ export function Studio() {
       if (!values || !(await switchable())) return;
       const id = values.id;
       if (library.data?.files.includes(id)) throw Error("同じ名前の原稿があります");
-      if (!newFilePattern.test(id)) throw Error("保存先を確認してください");
+      if (!newFilePattern.test(id))
+        throw Error(
+          "保存先は articles/名前.md または books/本のID/名前.md・config.yaml・print.yaml を指定してください。名前は小文字英数字で始め、小文字英数字・.・_・-を使えます",
+        );
       open(new ManuscriptSession(id, null, templateFor(id)), freshPrint());
       setStatus(id + "（未保存）");
     });

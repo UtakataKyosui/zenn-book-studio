@@ -24,3 +24,16 @@ test("原稿を作成・更新し、Zenn HTMLと本のPDFを出力する", async
     "%PDF-",
   );
 });
+
+test("BOM・CRLF付きのYAMLヘッダーもHTMLから除く", async () => {
+  const body = "本文\n";
+  const expected = await renderZenn(body);
+  for (const newline of ["\n", "\r\n"]) {
+    for (const bom of ["", "\uFEFF"]) {
+      assert.equal(
+        await renderZenn(bom + ["---", "title: T", "---", ""].join(newline) + body),
+        expected,
+      );
+    }
+  }
+});

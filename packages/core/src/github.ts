@@ -14,6 +14,18 @@ export function githubRepository(value: string): string {
 }
 
 // Git uses the user's credential helper or SSH agent; credentials are never stored here.
+function originRepository(value: string): string {
+  const match =
+    /^(?:https:\/\/(?:[^/@]+@)?github\.com\/|ssh:\/\/git@github\.com\/)([^/]+\/[^/]+)$/.exec(value);
+  try {
+    return githubRepository(match ? match[1] : value);
+  } catch {
+    throw Error(
+      "originのGitHubリポジトリを確認できません。SSHホスト別名には対応していません。github.com を使うURLを指定してください",
+    );
+  }
+}
+
 export function openGithubLibrary(repository: string, directory?: string) {
   const repo = githubRepository(repository);
   const target = resolve(directory || repo.split("/")[1]);
@@ -26,7 +38,7 @@ export function openGithubLibrary(repository: string, directory?: string) {
     const root = git(["-C", target, "rev-parse", "--show-toplevel"]);
     if (realpathSync(root) !== realpathSync(target))
       throw Error("取得先はGitリポジトリのルートを指定してください");
-    const remote = githubRepository(git(["-C", target, "remote", "get-url", "origin"]));
+    const remote = originRepository(git(["-C", target, "remote", "get-url", "origin"]));
     if (remote.toLowerCase() !== repo.toLowerCase())
       throw Error("取得先のoriginが指定したGitHubリポジトリと異なります");
   } else {

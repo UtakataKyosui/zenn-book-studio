@@ -55,6 +55,14 @@ export function createStudioHandler({ library, origin, zennUrl }: StudioHandlerO
           send(res, asset.type, asset.data);
           return true;
         }
+        if (
+          ["/images/", "/manuscripts/", "/vendor/vditor/dist/"].some((prefix) =>
+            url.pathname.startsWith(prefix),
+          )
+        ) {
+          send(res, "text/plain", "ファイルが見つかりません", 404);
+          return true;
+        }
         if (url.pathname === "/api/library") {
           send(res, "application/json", JSON.stringify({ files: library.list(), zenn: zennUrl }));
           return true;

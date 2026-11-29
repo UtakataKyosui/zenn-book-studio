@@ -38,3 +38,21 @@ test("紙面ではWeb専用の囲みを本文にし埋め込みをURLにする",
   expect(result).not.toMatch(/:::/);
   expect(splitManuscript(result).metadata).toBe(splitManuscript(source).metadata);
 });
+
+test("コロンの数で入れ子を閉じ、後の段落を保護しない", () => {
+  const raw = "::::details 題\n:::message\n注意\n:::\n```md\n::::\n```\n::::\n";
+  const { markdown, blocks } = protectMarkdown(raw + "後の段落\n", "fixture");
+  expect(blocks).toEqual([{ id: "zenn-studio-fixture-0", raw }]);
+  expect(markdown).toContain("後の段落");
+  expect(restoreMarkdown(markdown, blocks)).toContain(raw);
+  expect(restoreMarkdown(markdown, blocks)).toContain("後の段落");
+  expect(printMarkdown("::::details 題\n:::message\n注意\n:::\n::::\n後の段落")).toBe(
+    "**題**\n\n注意\n\n\n後の段落",
+  );
+});
+
+test("CRLFのコードフェンス内を保持し、ファイル名だけを取り除く", () => {
+  const source =
+    "```md:a.md\r\n:::message\r\nx\r\n:::\r\n```\r\n```ts:src/a.ts\r\nconst x = 1;\r\n```\r\n";
+  expect(printMarkdown(source)).toBe(source.replace("md:a.md", "md").replace("ts:src/a.ts", "ts"));
+});

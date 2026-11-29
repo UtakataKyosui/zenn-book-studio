@@ -16,8 +16,13 @@ test("エディタの配信ファイルと原稿画像だけを配信し、外�
   assert.equal(readAsset("/images/demo.png", root)?.type, "image/png");
   assert.equal(readAsset("/vendor/vditor/dist/js/lute/lute.min.js", root)?.type, "text/javascript");
   assert.throws(() => readAsset("/manuscripts/.git/config", root), /配信/);
-  symlinkSync(join(root, ".."), join(root, "images", "outside"));
+  const outside = mkdtempSync(join(tmpdir(), "studio-outside-"));
+  onTestFinished(() => rmSync(outside, { recursive: true, force: true }));
+  writeFileSync(join(outside, "secret.png"), "secret");
+  symlinkSync(outside, join(root, "images", "outside"));
   assert.throws(() => readAsset("/images/outside/secret.png", root));
+  assert.throws(() => readAsset("/images/../../missing.png", root), /外/);
+  assert.equal(readAsset("/images/missing.png", root), null);
 });
 
 test("ビルド済み画面のファイルだけを配信する", () => {

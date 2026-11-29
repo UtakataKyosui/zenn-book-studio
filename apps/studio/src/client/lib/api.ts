@@ -44,6 +44,7 @@ export const defaultPrintSettings =
   'size: B5\ntitle: ""\nauthor: ""\nedition: ""\ncolophon: |\n  発行サークル・連絡先など\n';
 
 export function templateFor(id: string) {
+  if (id.endsWith("/print.yaml")) return defaultPrintSettings;
   if (id.endsWith("config.yaml"))
     return 'title: 新しい本\nsummary: ""\ntopics: []\npublished: false\nprice: 0\nchapters: []\n';
   if (id.startsWith("articles/"))
@@ -52,4 +53,4 @@ export function templateFor(id: string) {
 }
 
 export const newFilePattern =
-  /^(articles\/[a-z0-9][\w.-]*\.md|books\/[a-z0-9][\w.-]*\/(config\.yaml|[a-z0-9][\w.-]*\.md))$/;
+  /^(articles\/[a-z0-9][a-z0-9._-]*\.md|books\/[a-z0-9][a-z0-9._-]*\/((config|print)\.yaml|[a-z0-9][a-z0-9._-]*\.md))$/;

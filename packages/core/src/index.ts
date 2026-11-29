@@ -86,7 +86,13 @@ export function openLibrary(directory: string): Library {
       if (id.endsWith("/print.yaml")) printConfig(source);
       if (original === null) {
         mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, source, { flag: "wx" });
+        try {
+          writeFileSync(path, source, { flag: "wx" });
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "EEXIST")
+            throw Error("同じ名前のファイルが既にあります");
+          throw error;
+        }
       } else {
         if (readFileSync(path, "utf8") !== original)
           throw Error("原稿が更新されています。再読込してください");

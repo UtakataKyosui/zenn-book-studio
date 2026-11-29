@@ -33,8 +33,16 @@ export function readAsset(pathname: string, root: string): { type: string; data:
   const type = types[extension];
   if (!type || (base === root && ![".png", ".jpg", ".jpeg", ".gif", ".webp"].includes(extension)))
     throw Error("配信できないファイルです");
-  const path = realpathSync(resolve(base, relative));
-  if (!path.startsWith(realpathSync(base) + sep))
+  const requested = resolve(base, relative);
+  if (!requested.startsWith(resolve(base) + sep))
     throw Error("ファイルが配信ディレクトリの外にあります");
-  return { type, data: readFileSync(path) };
+  try {
+    const path = realpathSync(requested);
+    if (!path.startsWith(realpathSync(base) + sep))
+      throw Error("ファイルが配信ディレクトリの外にあります");
+    return { type, data: readFileSync(path) };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
 }
