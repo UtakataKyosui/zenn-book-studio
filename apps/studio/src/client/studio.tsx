@@ -96,6 +96,8 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   const active = doc?.id ?? "";
   const book = bookOf(active);
   const markdown = active.endsWith(".md");
+  const lint = library.data?.lint ?? { markdownlint: false, textlint: false };
+  const lintAvailable = lint.markdownlint || lint.textlint;
 
   const dirty = useCallback(() => {
     const s = session.current;
@@ -647,10 +649,15 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               <Button
                 size="sm"
                 variant="outline"
-                disabled={busy || !markdown}
+                disabled={busy || !markdown || !lintAvailable}
+                title={
+                  lintAvailable
+                    ? undefined
+                    : "原稿ルートの package.json に Textlint または MarkdownLint の依存を追加すると利用できます"
+                }
                 onClick={() => {
                   const current = session.current;
-                  if (current?.markdown)
+                  if (current?.markdown && lintAvailable)
                     setChecking({ session: current, source: current.current() });
                 }}
               >
@@ -661,6 +668,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
             {checking && (
               <ManuscriptCheck
                 source={checking.source}
+                enabled={lint}
                 onClose={() => setChecking(null)}
                 onAI={() => {
                   setWriting(checking);
@@ -676,7 +684,8 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                     return;
                   }
                   show("source");
-                  const lines = checking.source.split("\n");
+                  const normalized = checking.source.replace(/\r\n?/g, "\n");
+                  const lines = normalized.split("\n");
                   const offset =
                     lines
                       .slice(0, issue.line - 1)
@@ -688,7 +697,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                     sourceArea.current?.focus();
                     sourceArea.current?.setSelectionRange(
                       offset,
-                      Math.min(checking.source.length, offset + 1),
+                      Math.min(normalized.length, offset + 1),
                     );
                   });
                 }}

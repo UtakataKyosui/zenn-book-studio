@@ -8,15 +8,17 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { lintManuscript, type ManuscriptIssue } from "@/lib/manuscript-lint";
+import type { RepositoryLint } from "../../shared/repository-lint";
 
 interface Props {
   source: string;
+  enabled: RepositoryLint;
   onClose: () => void;
   onLocate: (issue: ManuscriptIssue) => void;
   onAI: () => void;
 }
 
-export function ManuscriptCheck({ source, onClose, onLocate, onAI }: Props) {
+export function ManuscriptCheck({ source, enabled, onClose, onLocate, onAI }: Props) {
   const [issues, setIssues] = useState<ManuscriptIssue[] | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -26,7 +28,7 @@ export function ManuscriptCheck({ source, onClose, onLocate, onAI }: Props) {
     const controller = new AbortController();
     setIssues(null);
     setError("");
-    lintManuscript(source, controller.signal).then(
+    lintManuscript(source, enabled, controller.signal).then(
       (result) => {
         if (!controller.signal.aborted) setIssues(result.issues);
       },
@@ -36,7 +38,7 @@ export function ManuscriptCheck({ source, onClose, onLocate, onAI }: Props) {
       },
     );
     return () => controller.abort();
-  }, [source, attempt]);
+  }, [source, attempt, enabled.markdownlint, enabled.textlint]);
 
   const visible = issues?.filter((issue) => filter === "all" || issue.engine === filter);
   return (
@@ -50,8 +52,11 @@ export function ManuscriptCheck({ source, onClose, onLocate, onAI }: Props) {
         <DialogHeader>
           <DialogTitle>原稿チェック</DialogTitle>
           <DialogDescription>
-            未保存の変更を含む原稿を MarkdownLint・Textlint で検査します。MyZenns と共通の設定で、AI
-            特有の表現も検出します。原稿はブラウザ内で処理されます。
+            未保存の変更を含む原稿を、連携先リポジトリで導入されている
+            {[enabled.markdownlint && "MarkdownLint", enabled.textlint && "Textlint"]
+              .filter(Boolean)
+              .join("・")}
+            で検査します。検査ルールはアプリの共通設定を使います。原稿はブラウザ内で処理されます。
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap items-center gap-3">
@@ -63,8 +68,8 @@ export function ManuscriptCheck({ source, onClose, onLocate, onAI }: Props) {
             onChange={(event) => setFilter(event.target.value)}
           >
             <option value="all">すべて</option>
-            <option value="MarkdownLint">MarkdownLint</option>
-            <option value="Textlint">Textlint（AI 表現を含む）</option>
+            {enabled.markdownlint && <option value="MarkdownLint">MarkdownLint</option>}
+            {enabled.textlint && <option value="Textlint">Textlint（AI 表現を含む）</option>}
           </select>
           <Button variant="outline" onClick={onAI}>
             yomiyasu で AI 校正

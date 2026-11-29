@@ -34,9 +34,9 @@ vp run dev        # CMSの開発サーバー http://127.0.0.1:5173
 
 ### Markdown と日本語の校正
 
-編集画面の「原稿チェック」から、未保存の原稿を MarkdownLint・Textlint で検査できます。ローカル版・オンライン版ともにブラウザ内の Worker で処理し、検査ルールと日本語辞書はアプリに同梱します。指摘の行番号を押すと Markdown の該当箇所へ移動します。「yomiyasu で AI 校正」からは Mastra 経由の校正を開けます。
+連携先の原稿ルートの `package.json` に Textlint または MarkdownLint が宣言されていると、編集画面の「原稿チェック」が有効になります。未保存の原稿を、導入されている Lint だけで検査できます。ローカル版・オンライン版ともにブラウザ内の Worker で処理し、検査ルールと日本語辞書はアプリに同梱します。指摘の行番号を押すと Markdown の該当箇所へ移動します。「yomiyasu で AI 校正」からは Mastra 経由の校正を開けます。
 
-MyZenns の `.markdownlint.json`、`.markdownlint-cli2.jsonc`、`.textlintrc.json`、`prh.yml` を共通設定として同梱しています。Textlint は日本語の技術文書・スペース・表記辞書に加え、`preset-ai-words-ja` で AI 特有の表現を検出します。開発用には CLI でも実行できます。
+`.markdownlint.json`、`.markdownlint-cli2.jsonc`、`.textlintrc.json`、`prh.yml` を共通設定として同梱しています。Textlint は日本語の技術文書・スペース・表記辞書に加え、`preset-ai-words-ja` で AI 特有の表現を検出します。開発用には CLI でも実行できます。
 
 ```sh
 pnpm lint:md "apps/studio/fixtures/manuscripts/**/*.md"
@@ -45,7 +45,7 @@ pnpm lint:md:fix path/to/article.md
 pnpm lint:text:fix path/to/article.md
 ```
 
-設定は MyZenns からのコピーです。以後の変更は自動同期されません。アプリはこの共通設定を使い、開いた原稿リポジトリ内の設定やプラグインは読み込みません。
+導入判定には、原稿ルートの `package.json` の `dependencies`・`devDependencies`・`optionalDependencies` を使います。Textlint は `textlint`、MarkdownLint は `markdownlint`・`markdownlint-cli`・`markdownlint-cli2` のいずれかが対象です。どちらもなければチェックは無効になります。依存を変更したら画面を再読み込みしてください。子パッケージの探索や、連携先の設定・プラグインの実行は行わず、検査ルールはアプリの共通設定を使います。
 
 ### 原稿API
 

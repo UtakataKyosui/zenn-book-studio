@@ -17,6 +17,7 @@ import { articleTitles } from "../shared/article-titles.ts";
 import { bookTitles } from "../shared/book-titles.ts";
 import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
+import { readRepositoryLint } from "./repository-lint-file.ts";
 import { styleGuideStatus } from "../shared/style-guide.ts";
 import { decode } from "../shared/validate.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
@@ -122,6 +123,7 @@ export function createStudioHandler({
               bookTitles: await bookTitles(files, read),
               articleTitles: await articleTitles(files, read),
               ...(await libraryMetadata(files, read)),
+              lint: readRepositoryLint(library.root),
               zenn: zennUrl,
             }),
           );

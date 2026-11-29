@@ -11,7 +11,11 @@ export interface ManuscriptLintResult {
 }
 
 /** Each check owns its worker so closing the dialog cancels even CPU-bound rules. */
-export function lintManuscript(source: string, signal: AbortSignal): Promise<ManuscriptLintResult> {
+export function lintManuscript(
+  source: string,
+  enabled: RepositoryLint,
+  signal: AbortSignal,
+): Promise<ManuscriptLintResult> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(new DOMException("Cancelled", "AbortError"));
     const worker = new Worker(new URL("./manuscript-lint.worker.ts", import.meta.url), {
@@ -41,6 +45,7 @@ export function lintManuscript(source: string, signal: AbortSignal): Promise<Man
       finish();
       reject(Error("校正用ファイルを読み込めませんでした。通信状況を確認して再試行してください。"));
     };
-    worker.postMessage(source);
+    worker.postMessage({ source, enabled });
   });
 }
+import type { RepositoryLint } from "../../shared/repository-lint";

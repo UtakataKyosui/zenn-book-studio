@@ -13,6 +13,7 @@ import mdConfig from "../../../../../.markdownlint.json";
 import textConfig from "../../../../../.textlintrc.json";
 import dictionary from "../../../../../prh.yml?raw";
 import type { ManuscriptIssue, ManuscriptLintResult } from "./manuscript-lint";
+import type { RepositoryLint } from "../../shared/repository-lint";
 
 type Preset = {
   rules: Record<string, TextlintKernelRule["rule"]>;
@@ -63,13 +64,18 @@ const options = {
 };
 
 /** Both deployments use this same bundled configuration, rules, and local dictionary. */
-export async function checkManuscript(source: string): Promise<ManuscriptLintResult> {
+export async function checkManuscript(
+  source: string,
+  enabled: RepositoryLint,
+): Promise<ManuscriptLintResult> {
   const [markdownResults, textResults] = await Promise.all([
-    lint({
-      strings: { manuscript: source },
-      config: mdConfig as Configuration,
-    }),
-    new TextlintKernel().lintText(source, options),
+    enabled.markdownlint
+      ? lint({
+          strings: { manuscript: source },
+          config: mdConfig as Configuration,
+        })
+      : { manuscript: [] },
+    enabled.textlint ? new TextlintKernel().lintText(source, options) : { messages: [] },
   ]);
   const issues: ManuscriptIssue[] = [
     ...markdownResults.manuscript.map((issue) => ({

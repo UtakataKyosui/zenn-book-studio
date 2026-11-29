@@ -1,3 +1,4 @@
+import { GetLibraryResponse } from "../../src/shared/api.zod.ts";
 import { afterEach, onTestFinished, test, vi } from "vite-plus/test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
@@ -39,6 +40,19 @@ async function start() {
     });
   return { root, library, origin, call, post };
 }
+
+test("the library reports only tools declared in its own root manifest", async () => {
+  const { root, call } = await start();
+  assert.deepEqual(GetLibraryResponse.parse(await (await call("/api/library")).json()).lint, {
+    markdownlint: false,
+    textlint: false,
+  });
+  writeFileSync(join(root, "package.json"), JSON.stringify({ devDependencies: { textlint: "*" } }));
+  assert.deepEqual(GetLibraryResponse.parse(await (await call("/api/library")).json()).lint, {
+    markdownlint: false,
+    textlint: true,
+  });
+});
 
 test("APIで本と章を作成し、楽観的排他で原稿を保存する", async () => {
   const { library, call, post } = await start();

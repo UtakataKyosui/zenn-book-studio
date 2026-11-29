@@ -552,6 +552,15 @@ components:
       type: object
       required: [files, zenn]
       properties:
+        lint:
+          type: object
+          description: Tools declared in the manuscript root package.json dependencies.
+          required: [markdownlint, textlint]
+          properties:
+            markdownlint:
+              type: boolean
+            textlint:
+              type: boolean
         files:
           type: array
           items:

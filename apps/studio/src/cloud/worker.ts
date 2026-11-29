@@ -14,6 +14,7 @@ import { articleTitles } from "../shared/article-titles.ts";
 import { bookTitles } from "../shared/book-titles.ts";
 import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
+import { maxLintManifestBytes, repositoryLint } from "../shared/repository-lint.ts";
 import {
   maxStyleGuideBytes,
   styleGuide,
@@ -315,6 +316,14 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
   const snapshot = await library.snapshot();
   if (request.method === "GET") {
     if (url.pathname === "/api/library") {
+      const manifest = snapshot.entries.find(
+        (entry) =>
+          entry.path === "package.json" && entry.type === "blob" && entry.mode === "100644",
+      );
+      const lint =
+        manifest && (manifest.size ?? 0) <= maxLintManifestBytes
+          ? repositoryLint(new TextDecoder().decode(await library.blob(snapshot, "package.json")))
+          : repositoryLint(null);
       const files = library.files(snapshot);
       const read = memoRead((id) => library.read(snapshot, id));
       return json({
@@ -322,6 +331,7 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
         bookTitles: await bookTitles(files, read),
         articleTitles: await articleTitles(files, read),
         ...(await libraryMetadata(files, read)),
+        lint,
         zenn: "",
         online: true,
         pdf: true,
