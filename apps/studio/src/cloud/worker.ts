@@ -1,3 +1,4 @@
+import { githubJson, githubErrorResponse } from "./github-request.ts";
 import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
 import { parseDocument, stringify, validateSource } from "@utakatakyosui/zenn-book-core/config";
 import { browserBook } from "@utakatakyosui/zenn-book-core/browser";
@@ -49,7 +50,12 @@ async function body(request: Request) {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  const data = JSON.parse(new TextDecoder().decode(bytes));
+  let data: unknown;
+  try {
+    data = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new HttpError(400, "JSONの形式が正しくありません");
+  }
   if (!data || typeof data !== "object" || Array.isArray(data))
     throw new HttpError(400, "JSONオブジェクトが必要です");
   return data as Record<string, unknown>;
@@ -127,7 +133,7 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     const page = Number(url.searchParams.get("page") ?? 1);
     if (!Number.isInteger(page) || page < 1 || page > 1000)
       throw new HttpError(400, "ページ番号が正しくありません");
-    const response = await fetch(
+    const result = await githubJson(
       `https://api.github.com/user/repos?per_page=100&sort=pushed&page=${page}`,
       {
         headers: {
@@ -139,12 +145,19 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
         redirect: "error",
       },
     );
-    if (!response.ok)
+    if (result._tag === "Failure") {
+      const error = githubErrorResponse(result.failure);
+      throw new HttpError(error.status, error.message);
+    }
+    if (
+      !Array.isArray(result.success) ||
+      result.success.some((repo) => !repo || typeof repo !== "object")
+    )
       throw new HttpError(
-        response.status === 401 ? 401 : 502,
-        "GitHubのリポジトリを取得できません。認証と権限を確認してください",
+        502,
+        "GitHubのリポジトリ一覧の形式が正しくありません。再読み込みしてください",
       );
-    const repos = (await response.json()) as GithubRepositoryInfo[];
+    const repos = result.success as GithubRepositoryInfo[];
     return json({
       repositories: repositoryChoices(repos),
       nextPage: repos.length === 100 ? page + 1 : null,
@@ -215,7 +228,14 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
       (data.original !== null && typeof data.original !== "string")
     )
       throw new HttpError(400, "本文と保存前の原稿が必要です");
-    validateSource(id, data.source);
+    try {
+      validateSource(id, data.source);
+    } catch {
+      throw new HttpError(
+        400,
+        "原稿の設定が正しくありません。config.yamlのtitle・chapters、print.yamlの設定を確認してください",
+      );
+    }
     await library.commit(
       snapshot,
       [{ path: id, source: data.source, original: data.original }],
@@ -279,8 +299,8 @@ export default {
       response = text(
         error instanceof HttpError
           ? error.message
-          : "処理に失敗しました。入力とサーバー設定を確認してください",
-        error instanceof HttpError ? error.status : 400,
+          : "サーバー内部でエラーが発生しました。時間をおいて再試行してください",
+        error instanceof HttpError ? error.status : 500,
       );
     }
     const result = new Response(request.method === "HEAD" ? null : response.body, response);

@@ -341,3 +341,33 @@ test("ログイン後は原稿選択前にもリポジトリ一覧を取得で�
   });
   assert.equal((await worker.fetch(new Request(origin + "/api/repositories"), env)).status, 401);
 });
+
+test("一覧取得の通信失敗と応答形式の不正を502で返し、内部例外を公開しない", async () => {
+  const cookie = (
+    await writeSession({ token: "user-token", login: "author", expires: Date.now() + 60_000 }, env)
+  ).split(";")[0];
+  const request = () => new Request(origin + "/api/repositories", { headers: { Cookie: cookie } });
+  vi.stubGlobal("fetch", async () => {
+    throw Error("private token and infrastructure details");
+  });
+  const network = await worker.fetch(request(), env);
+  assert.equal(network.status, 502);
+  assert.match(await network.text(), /GitHubに接続できません/);
+  vi.stubGlobal("fetch", async () => Response.json({ unexpected: true }));
+  const payload = await worker.fetch(request(), env);
+  assert.equal(payload.status, 502);
+  assert.match(await payload.text(), /一覧の形式/);
+});
+
+test("内部障害を入力ミスとして返さず、秘密を公開しない", async () => {
+  const response = await worker.fetch(new Request(origin + "/"), {
+    ...env,
+    ASSETS: {
+      fetch: async () => {
+        throw Error("private infrastructure details");
+      },
+    },
+  });
+  assert.equal(response.status, 500);
+  assert.match(await response.text(), /サーバー内部/);
+});

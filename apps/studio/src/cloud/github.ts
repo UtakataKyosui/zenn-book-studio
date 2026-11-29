@@ -1,3 +1,4 @@
+import { githubJson, githubErrorResponse } from "./github-request.ts";
 export const manuscriptPath =
   /^(articles\/[a-z0-9][a-z0-9._-]*\.md|books\/[a-z0-9][a-z0-9._-]*\/([a-z0-9][a-z0-9._-]*\.md|(?:config|print)\.yaml))$/;
 export const slugPattern = /^[a-z0-9][a-z0-9._-]*$/;
@@ -36,7 +37,7 @@ export class GithubLibrary {
   ) {}
 
   async api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-    const response = await fetch("https://api.github.com/repos/" + this.repo + path, {
+    const result = await githubJson("https://api.github.com/repos/" + this.repo + path, {
       method,
       headers: {
         Authorization: "Bearer " + this.token,
@@ -48,18 +49,11 @@ export class GithubLibrary {
       body: body === undefined ? undefined : JSON.stringify(body),
       redirect: "error",
     });
-    if (!response.ok) {
-      if (response.status === 401) throw new HttpError(401, "GitHubに再ログインしてください");
-      if ([409, 422].includes(response.status))
-        throw new HttpError(
-          409,
-          "GitHubの更新と競合しました。再読込してください（ブランチ保護設定も確認してください）",
-        );
-      if (response.status === 404)
-        throw new HttpError(404, "リポジトリ・ブランチ・ファイルが見つかりません");
-      throw new HttpError(502, "GitHub APIを利用できません。権限・利用制限を確認してください");
+    if (result._tag === "Failure") {
+      const error = githubErrorResponse(result.failure);
+      throw new HttpError(error.status, error.message);
     }
-    return response.json() as Promise<T>;
+    return result.success as T;
   }
 
   async snapshot(): Promise<Snapshot> {

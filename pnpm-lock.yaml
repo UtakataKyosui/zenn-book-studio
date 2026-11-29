@@ -201,6 +201,9 @@ catalogs:
     cn:
       specifier: ^0.5.2
       version: 0.5.2
+    effect:
+      specifier: ^4.1.7
+      version: 4.1.7
     mdast-util-from-markdown:
       specifier: ^2.1.0
       version: 2.1.0
@@ -246,6 +249,9 @@ importers:
       '@utakatakyosui/zenn-book-core':
         specifier: workspace:*
         version: link:../../packages/core
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.7
       vditor:
         specifier: 4.0.1
         version: 4.0.1
@@ -2944,6 +2950,9 @@ packages:
 
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
+
+  effect@4.1.7:
+    resolution: {integrity: sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing==}
 
   electron-to-chromium@1.5.495:
     resolution: {integrity: sha512-dZcmtNbDI5oeT9uP9Z+D7h/H5C1mvBewDTLgZgo9WgyPmqOXSt2cmoCK99evPygUOn9lyXZ4w0Eb8APrkBjqBA==}
@@ -7203,6 +7212,8 @@ snapshots:
       version-range: 4.15.0
 
   ee-first@1.1.1: {}
+
+  effect@4.1.7: {}
 
   electron-to-chromium@1.5.495: {}
 
