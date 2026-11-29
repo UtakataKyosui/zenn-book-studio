@@ -174,3 +174,57 @@ test("ローカル版の設定モーダルからリポジトリを選び直せ�
   await expect(page.getByTestId("active-file")).toBeVisible();
   expect(opened).toBe(true);
 });
+
+test("未保存の原稿があっても切り替え後は新しいリポジトリだけを編集する", async ({ page }) => {
+  let selected = false;
+  let unloads = 0;
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      json: {
+        online: true,
+        login: "author",
+        repo: selected ? "author/new" : "author/old",
+        branch: "main",
+      },
+    }),
+  );
+  await page.route("**/api/library", (route) =>
+    route.fulfill({
+      json: { files: [selected ? "articles/new.md" : "articles/old.md"], zenn: "", online: true },
+    }),
+  );
+  await page.route("**/api/source?*", (route) =>
+    route.fulfill({ body: selected ? "新しいリポジトリの本文" : "元のリポジトリの本文" }),
+  );
+  await page.route("**/api/repositories?*", (route) =>
+    route.fulfill({
+      json: {
+        repositories: [
+          { fullName: "author/new", description: null, private: false, defaultBranch: "main" },
+        ],
+        nextPage: null,
+      },
+    }),
+  );
+  await page.route("**/api/repository", async (route) => {
+    selected = true;
+    await route.fulfill({ body: "opened" });
+  });
+  page.on("dialog", async (dialog) => {
+    if (dialog.type() === "beforeunload") {
+      unloads++;
+      await dialog.dismiss();
+    } else await dialog.accept();
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("active-file")).toHaveText("articles/old.md");
+  await page.locator("#source-mode").click();
+  await page.locator("#source").fill("未保存の変更");
+  await page.getByRole("button", { name: "設定", exact: true }).click();
+  await page.getByRole("button", { name: "author/new", exact: true }).click();
+  await page.getByRole("button", { name: "開く", exact: true }).click();
+  await expect(page.getByTestId("active-file")).toHaveText("articles/new.md");
+  await page.locator("#source-mode").click();
+  await expect(page.locator("#source")).toHaveValue("新しいリポジトリの本文");
+  expect(unloads).toBe(0);
+});

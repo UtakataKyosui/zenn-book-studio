@@ -9,11 +9,13 @@ export function RepositorySettings({
   repo,
   branch,
   confirmSwitch = false,
+  onSelected,
 }: {
   local: boolean;
   repo: string | null;
   branch: string | null;
   confirmSwitch?: boolean;
+  onSelected: () => Promise<void>;
 }) {
   const [selectedRepo, setSelectedRepo] = useState(local ? "" : (repo ?? ""));
   const [busy, setBusy] = useState(false);
@@ -38,7 +40,7 @@ export function RepositorySettings({
             body: JSON.stringify({ repo: selectedRepo, branch: data.get("branch") ?? "" }),
           });
           if (!response.ok) throw Error(await response.text());
-          window.location.assign("/");
+          await onSelected();
         } catch (cause) {
           setError(cause instanceof Error ? cause.message : String(cause));
         } finally {

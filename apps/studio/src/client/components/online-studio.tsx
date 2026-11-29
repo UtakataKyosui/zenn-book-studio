@@ -6,7 +6,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { BookOpen, LogIn, Layers3, PenLine } from "lucide-react";
 import { StudioMark } from "@/components/studio-mark";
@@ -32,6 +32,26 @@ async function getSession(): Promise<OnlineSession | null> {
 export function OnlineStudio() {
   const session = useQuery({ queryKey: ["session"], queryFn: getSession, retry: false });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const queryClient = useQueryClient();
+  async function onRepositorySelected() {
+    // Unmount the old editor and its unload guard before loading the new workspace.
+    setResetting(true);
+    setSettingsOpen(false);
+    try {
+      await queryClient.cancelQueries({ queryKey: ["library"] });
+      queryClient.removeQueries({ queryKey: ["library"] });
+      await session.refetch();
+    } finally {
+      setResetting(false);
+    }
+  }
+  if (resetting)
+    return (
+      <p role="status" className="p-6">
+        リポジトリを切り替え中…
+      </p>
+    );
   if (session.isPending) return <p className="p-6">読み込み中…</p>;
   if (session.error)
     return (
@@ -122,7 +142,12 @@ export function OnlineStudio() {
               Zennの記事を管理するリポジトリを選んで、執筆をはじめましょう。
             </p>
           </div>
-          <RepositorySettings local={!!user.local} repo={user.repo} branch={user.branch} />
+          <RepositorySettings
+            local={!!user.local}
+            repo={user.repo}
+            branch={user.branch}
+            onSelected={onRepositorySelected}
+          />
         </main>
       ) : (
         <>
@@ -150,6 +175,7 @@ export function OnlineStudio() {
                 repo={user.repo}
                 branch={user.branch}
                 confirmSwitch
+                onSelected={onRepositorySelected}
               />
               {!user.local && (
                 <form

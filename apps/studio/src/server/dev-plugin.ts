@@ -1,5 +1,3 @@
-import { localWorkspace } from "./workspace.ts";
-import { stopZennPreview } from "./zenn.ts";
 import type { Plugin } from "vite-plus";
 
 /**
@@ -13,10 +11,16 @@ export function studioDevServer(defaultRoot: () => string): Plugin {
     apply: (_config, env) => env.command === "serve" && !process.env.VITEST,
     async configureServer(server) {
       // Imported lazily so loading vite.config.ts does not require the built workspace packages.
-      const [{ openLibrary }, { createStudioHandler }, { startZennPreview }] = await Promise.all([
+      const [
+        { openLibrary },
+        { createStudioHandler },
+        { startZennPreview, stopZennPreview },
+        { localWorkspace },
+      ] = await Promise.all([
         import("@utakatakyosui/zenn-book-core"),
         import("./handler.ts"),
         import("./zenn.ts"),
+        import("./workspace.ts"),
       ]);
       const host = "127.0.0.1";
       const port = server.config.server.port ?? 5173;
