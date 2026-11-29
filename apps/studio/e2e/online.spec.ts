@@ -59,6 +59,7 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
       external.push(request.url());
   });
   await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
   await page.locator("#web").click();
   await expect(page.locator("#status")).toHaveText("Zenn記法プレビュー（オンライン版）");
@@ -130,6 +131,7 @@ test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存
   await page.getByLabel("リポジトリを検索").fill("manuscripts");
   await page.getByRole("button", { name: /author\/manuscripts/ }).click();
   await page.getByRole("button", { name: "開く", exact: true }).click();
+  await page.locator('[data-dashboard-id="articles/demo.md"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("articles/demo.md");
   await page.locator("#source-mode").click();
   await page.locator("#source").fill(source + "オンラインで追記\n");
@@ -171,7 +173,7 @@ test("ローカル版の設定モーダルからリポジトリを選び直せ�
     "author/zenn",
   );
   await page.getByRole("button", { name: "開く", exact: true }).click();
-  await expect(page.getByTestId("active-file")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
   expect(opened).toBe(true);
 });
 
@@ -217,12 +219,14 @@ test("未保存の原稿があっても切り替え後は新しいリポジト�
     } else await dialog.accept();
   });
   await page.goto("/");
+  await page.locator('[data-dashboard-id="articles/old.md"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("articles/old.md");
   await page.locator("#source-mode").click();
   await page.locator("#source").fill("未保存の変更");
   await page.getByRole("button", { name: "設定", exact: true }).click();
   await page.getByRole("button", { name: "author/new", exact: true }).click();
   await page.getByRole("button", { name: "開く", exact: true }).click();
+  await page.locator('[data-dashboard-id="articles/new.md"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("articles/new.md");
   await page.locator("#source-mode").click();
   await expect(page.locator("#source")).toHaveValue("新しいリポジトリの本文");

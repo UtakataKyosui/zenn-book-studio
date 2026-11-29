@@ -8,10 +8,31 @@ async function fill(page: Page, values: Record<string, string>, submit: string) 
   await expect(dialog).toBeHidden();
 }
 
+test("Dashboardから本を検索して編集し、未保存の変更を確認して戻る", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+  await expect(page.getByTestId("active-file")).toHaveCount(0);
+  await page.getByRole("textbox", { name: "記事・本を検索" }).fill("見つからない原稿");
+  await expect(page.getByText("一致する記事・本がありません。")).toBeVisible();
+  await page.getByRole("textbox", { name: "記事・本を検索" }).fill("共通の本");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await page.locator("#source").fill("未保存の編集");
+  await page.getByRole("button", { name: "Dashboardに戻る" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "キャンセル" }).click();
+  await expect(page.locator("#source")).toHaveValue("未保存の編集");
+  await page.getByRole("button", { name: "Dashboardに戻る" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "破棄する", exact: true })
+    .click();
+  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+});
+
 test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
   const group = page
     .locator("details")
@@ -79,6 +100,7 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
 
 test("画面から本と章を作成し章順を登録する", async ({ page, request }) => {
   await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
   await expect(page.getByTestId("active-file")).toBeVisible();
   await page.locator("#add-book").click();
   await fill(page, { slug: "new-book", title: "新しい技術書" }, "作成");

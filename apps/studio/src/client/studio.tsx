@@ -7,6 +7,7 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { StudioMark } from "@/components/studio-mark";
+import { Dashboard } from "@/components/dashboard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookPlus,
@@ -76,6 +77,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   const [metadata, setMetadata] = useState("");
   const [status, setStatus] = useState("");
   const [preview, setPreview] = useState<Preview>(null);
+  const [dashboard, setDashboard] = useState(true);
 
   const doc = session.current;
   const active = doc?.id ?? "";
@@ -128,6 +130,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   }
 
   function open(next: ManuscriptSession | null, settings: PrintSettings) {
+    setDashboard(!next);
     session.current = next;
     print.current = settings;
     setManuscriptBase(next?.id ?? "");
@@ -225,14 +228,6 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
     if (error) setStatus(error);
     setEditorState((previous) => (vditor ? "ready" : previous === "ready" ? "loading" : "failed"));
   }, []);
-
-  // Open the first manuscript once the editor has settled (or failed to load).
-  const started = useRef(false);
-  useEffect(() => {
-    if (started.current || editorState === "loading" || !library.data) return;
-    started.current = true;
-    void run(() => select(library.data.files[0] ?? "", library.data.files));
-  });
 
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
@@ -381,28 +376,65 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
           {isNew && <Badge variant="secondary">未保存</Badge>}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Button id="save" onClick={() => run(save)} disabled={busy || !active}>
-            <Save />
-            保存
-          </Button>
-          <Button
-            id="web"
-            variant="outline"
-            onClick={() => run(() => showPreview(false))}
-            disabled={busy || !active}
-          >
-            <Eye />
-            Zennで確認
-          </Button>
-          <Button
-            id="print"
-            variant="outline"
-            onClick={() => run(() => showPreview(true))}
-            disabled={busy || !book || library.data?.pdf === false}
-          >
-            <Printer />
-            技術書典向けPDF
-          </Button>
+          {!dashboard && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  if (await switchable()) open(null, freshPrint());
+                })
+              }
+            >
+              Dashboardに戻る
+            </Button>
+          )}
+          {dashboard && (
+            <>
+              <Button onClick={addBook} disabled={busy || editorState === "loading"}>
+                <BookPlus />
+                本を作成
+              </Button>
+              <Button
+                variant="outline"
+                onClick={addFile}
+                disabled={busy || editorState === "loading"}
+              >
+                <FilePlus />
+                ファイルを作成
+              </Button>
+              {onOpenSettings && (
+                <Button variant="ghost" onClick={onOpenSettings}>
+                  <Settings2 />
+                  設定
+                </Button>
+              )}
+            </>
+          )}
+          <div className={dashboard ? "hidden" : "flex flex-wrap gap-2"}>
+            <Button id="save" onClick={() => run(save)} disabled={busy || !active}>
+              <Save />
+              保存
+            </Button>
+            <Button
+              id="web"
+              variant="outline"
+              onClick={() => run(() => showPreview(false))}
+              disabled={busy || !active}
+            >
+              <Eye />
+              Zennで確認
+            </Button>
+            <Button
+              id="print"
+              variant="outline"
+              onClick={() => run(() => showPreview(true))}
+              disabled={busy || !book || library.data?.pdf === false}
+            >
+              <Printer />
+              技術書典向けPDF
+            </Button>
+          </div>
         </div>
       </header>
       <output
@@ -415,7 +447,20 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
           "原稿を選んで執筆をはじめましょう。変更は「保存」で反映されます。"}
       </output>
 
-      <div className="workspace-grid grid flex-1 gap-5 p-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
+      {dashboard && (
+        <Dashboard
+          library={library.data}
+          disabled={busy || editorState === "loading"}
+          onSelect={onSelect}
+        />
+      )}
+      <div
+        className={
+          dashboard
+            ? "hidden"
+            : "workspace-grid grid flex-1 gap-5 p-5 lg:grid-cols-[14rem_minmax(0,1fr)]"
+        }
+      >
         <aside className="manuscript-sidebar flex min-w-0 flex-col gap-5 rounded-lg border p-4">
           <div>
             <p className="eyebrow">LIBRARY</p>
