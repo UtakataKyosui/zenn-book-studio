@@ -6,6 +6,8 @@ catalogMode: prefer
 
 catalog:
   "@myriaddreamin/typst-ts-node-compiler": 0.7.0
+  "@myriaddreamin/typst-ts-web-compiler": 0.7.0
+  "@myriaddreamin/typst.ts": 0.7.0
   "@types/mdast": ^4.0.4
   "@types/node": ^26.6.6
   cn: ^0.5.2

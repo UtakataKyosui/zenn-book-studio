@@ -12,7 +12,7 @@ import {
 import { dirname, join, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import { parse, parseDocument, stringify } from "yaml";
-import markdownHtml from "zenn-markdown-html";
+export { renderZenn } from "./render.ts";
 import { printMarkdown, splitManuscript } from "@utakatakyosui/zenn-manuscript";
 import type { PrintBook } from "./pdf.ts";
 
@@ -170,10 +170,6 @@ function printConfig(source: string): PrintConfig {
     );
   }
   return config;
-}
-
-export function renderZenn(source: string) {
-  return markdownHtml(source.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, ""));
 }
 
 export interface RenderBookPdfOptions {

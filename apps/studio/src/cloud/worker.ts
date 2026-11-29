@@ -1,0 +1,269 @@
+import { parseDocument, stringify, validateSource } from "@utakatakyosui/zenn-book-core/config";
+import { browserBook } from "@utakatakyosui/zenn-book-core/browser";
+import { authRoute, readSession, writeSession, type CloudEnv, type Session } from "./auth.ts";
+import {
+  GithubLibrary,
+  HttpError,
+  imagePath,
+  manuscriptPath,
+  slugPattern,
+  type Snapshot,
+} from "./github.ts";
+
+const maxBody = 8 * 1024 * 1024;
+
+function text(body: string, status = 200) {
+  return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+}
+function json(body: unknown) {
+  return Response.json(body);
+}
+function required(value: unknown, label: string): string {
+  if (typeof value !== "string" || !value.trim()) throw new HttpError(400, label + "が必要です");
+  return value;
+}
+function slug(value: unknown) {
+  const s = required(value, "ID");
+  if (!slugPattern.test(s)) throw new HttpError(400, "IDが正しくありません");
+  return s;
+}
+async function body(request: Request) {
+  const reader = request.body?.getReader();
+  if (!reader) throw new HttpError(400, "JSONが必要です");
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBody) {
+      await reader.cancel();
+      throw new HttpError(413, "原稿が大きすぎます");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const data = JSON.parse(new TextDecoder().decode(bytes));
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    throw new HttpError(400, "JSONオブジェクトが必要です");
+  return data as Record<string, unknown>;
+}
+
+async function bookSnapshot(request: Request, library: GithubLibrary, snapshot: Snapshot) {
+  const book = slug(new URL(request.url).searchParams.get("book"));
+  const files: Record<string, string> = {};
+  let size = 0;
+  for (const path of library.files(snapshot).filter((p) => p.startsWith("books/" + book + "/"))) {
+    files[path] = await library.read(snapshot, path);
+    size += new TextEncoder().encode(files[path]).length;
+    if (size > maxBody / 2) throw new HttpError(413, "本が大きすぎます");
+  }
+  const document = browserBook(files, book);
+  const images: Record<string, string> = {};
+  for (const [path, shadow] of Object.entries(document.images)) {
+    const bytes = await library.blob(snapshot, path);
+    size += bytes.length * 1.4;
+    if (size > maxBody / 2) throw new HttpError(413, "画像を含む本が大きすぎます");
+    images[shadow] = btoa(Array.from(bytes, (n) => String.fromCharCode(n)).join(""));
+  }
+  return json({ source: document.source, images });
+}
+
+async function previewSource(request: Request, library: GithubLibrary, snapshot: Snapshot) {
+  let id = new URL(request.url).searchParams.get("id") ?? "";
+  if (!manuscriptPath.test(id)) throw new HttpError(400, "プレビューするMarkdownを選んでください");
+  if (id.endsWith(".yaml")) {
+    const configId = "books/" + id.split("/")[1] + "/config.yaml";
+    const source = await library.read(snapshot, configId);
+    validateSource(configId, source);
+    const chapter = (parseDocument(source).toJS() as { chapters: string[] }).chapters[0];
+    if (!chapter) throw new HttpError(400, "本に章を追加してからプレビューしてください");
+    id = "books/" + id.split("/")[1] + "/" + chapter + ".md";
+  }
+  return json({ id, source: await library.read(snapshot, id) });
+}
+async function handle(request: Request, env: CloudEnv): Promise<Response> {
+  const url = new URL(request.url);
+  if (
+    !env.APP_ORIGIN ||
+    new URL(env.APP_ORIGIN).origin !== env.APP_ORIGIN ||
+    !env.APP_ORIGIN.startsWith("https://")
+  )
+    return text("APP_ORIGINに公開先のHTTPSオリジンを設定してください", 503);
+  // Preview deployment hostnames never share production OAuth credentials or repository access.
+  if (url.origin !== env.APP_ORIGIN)
+    return text("このホストではオンラインCMSを利用できません", 403);
+  if (
+    !["GET", "HEAD"].includes(request.method) &&
+    (request.headers.get("Origin") !== env.APP_ORIGIN ||
+      request.headers.get("Content-Type") !== "application/json") &&
+    url.pathname !== "/auth/logout"
+  )
+    return text("Forbidden", 403);
+  const auth = await authRoute(request, env);
+  if (auth) return auth;
+  const session = await readSession(request, env);
+  if (url.pathname === "/api/session")
+    return json({
+      online: true,
+      login: session?.login ?? null,
+      repo: session?.repo ?? null,
+      branch: session?.branch ?? null,
+    });
+  const privateRoute =
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/preview/") ||
+    url.pathname.startsWith("/images/") ||
+    url.pathname.startsWith("/manuscripts/");
+  if (!privateRoute) return env.ASSETS.fetch(request);
+  if (!session) return text("GitHubにログインしてください", 401);
+  if (url.pathname === "/api/repository" && request.method === "PUT") {
+    const data = await body(request);
+    const repo = required(data.repo, "リポジトリ");
+    if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repo))
+      throw new HttpError(400, "owner/repo形式で指定してください");
+    const info = await new GithubLibrary(session.token, repo, "").api<{
+      default_branch: string;
+      permissions?: { push?: boolean };
+    }>("");
+    if (!info.permissions?.push)
+      throw new HttpError(403, "書き込み権限のあるリポジトリを指定してください");
+    const branch =
+      typeof data.branch === "string" && data.branch.trim()
+        ? data.branch.trim()
+        : info.default_branch;
+    if (branch.length > 200 || !/^[a-zA-Z0-9_./-]+$/.test(branch) || branch.includes(".."))
+      throw new HttpError(400, "ブランチ名を確認してください");
+    await new GithubLibrary(session.token, repo, branch).snapshot();
+    return new Response("リポジトリを開きました", {
+      headers: { "Set-Cookie": await writeSession({ ...session, repo, branch }, env) },
+    });
+  }
+  if (!session.repo || !session.branch) throw new HttpError(409, "原稿リポジトリを開いてください");
+  return repositoryRoute(request, env, session);
+}
+
+async function repositoryRoute(request: Request, env: CloudEnv, session: Session) {
+  const url = new URL(request.url);
+  const library = new GithubLibrary(session.token, session.repo!, session.branch!);
+  const snapshot = await library.snapshot();
+  if (request.method === "GET") {
+    if (url.pathname === "/api/library")
+      return json({
+        files: library.files(snapshot),
+        zenn: "",
+        online: true,
+        pdf: true,
+      });
+    if (url.pathname === "/api/source")
+      return text(await library.read(snapshot, url.searchParams.get("id") ?? ""));
+    if (url.pathname === "/api/book-snapshot") return bookSnapshot(request, library, snapshot);
+    if (url.pathname === "/api/preview") return previewSource(request, library, snapshot);
+    if (url.pathname.startsWith("/images/") || url.pathname.startsWith("/manuscripts/")) {
+      const path = decodeURIComponent(
+        url.pathname.startsWith("/images/")
+          ? url.pathname.slice(1)
+          : url.pathname.slice("/manuscripts/".length),
+      );
+      if (!imagePath.test(path) || path.split("/").includes(".."))
+        throw new HttpError(400, "画像のパスが正しくありません");
+      const bytes = await library.blob(snapshot, path);
+      const extension = path.split(".").at(-1)!.toLowerCase();
+      return new Response(bytes, {
+        headers: { "Content-Type": "image/" + (extension === "jpg" ? "jpeg" : extension) },
+      });
+    }
+  }
+  if (url.pathname === "/api/source" && request.method === "PUT") {
+    const data = await body(request);
+    const id = url.searchParams.get("id") ?? "";
+    if (
+      typeof data.source !== "string" ||
+      (data.original !== null && typeof data.original !== "string")
+    )
+      throw new HttpError(400, "本文と保存前の原稿が必要です");
+    validateSource(id, data.source);
+    await library.commit(
+      snapshot,
+      [{ path: id, source: data.source, original: data.original }],
+      "studio: update " + id,
+    );
+    return text("GitHubに保存しました");
+  }
+  if (request.method === "POST" && ["/api/books", "/api/chapters"].includes(url.pathname)) {
+    const data = await body(request);
+    const book = slug(data.slug);
+    const title = required(data.title, "タイトル");
+    const configId = "books/" + book + "/config.yaml";
+    if (url.pathname === "/api/books") {
+      await library.commit(
+        snapshot,
+        [
+          {
+            path: configId,
+            source: stringify({
+              title,
+              summary: "",
+              topics: [],
+              published: false,
+              price: 0,
+              chapters: [],
+            }),
+            original: null,
+          },
+        ],
+        "studio: create book " + book,
+      );
+      return text("本を作成しました");
+    }
+    const chapter = slug(data.chapter);
+    const original = await library.read(snapshot, configId);
+    validateSource(configId, original);
+    const config = parseDocument(original);
+    const chapters = (config.toJS() as { chapters: string[] }).chapters;
+    if (chapters.includes(chapter)) throw new HttpError(409, "同じ章が目次に登録されています");
+    config.set("chapters", [...chapters, chapter]);
+    const id = "books/" + book + "/" + chapter + ".md";
+    await library.commit(
+      snapshot,
+      [
+        { path: id, source: "---\n" + stringify({ title }) + "---\n\n", original: null },
+        { path: configId, source: config.toString(), original },
+      ],
+      "studio: add chapter " + chapter,
+    );
+    return json({ id });
+  }
+  return text("Not found", 404);
+}
+
+export default {
+  async fetch(request: Request, env: CloudEnv) {
+    let response: Response;
+    try {
+      response = await handle(request, env);
+    } catch (error) {
+      response = text(
+        error instanceof HttpError
+          ? error.message
+          : "処理に失敗しました。入力とサーバー設定を確認してください",
+        error instanceof HttpError ? error.status : 400,
+      );
+    }
+    const result = new Response(request.method === "HEAD" ? null : response.body, response);
+    result.headers.set(
+      "Cache-Control",
+      new URL(request.url).pathname.startsWith("/vendor/typst/v0.7.0-noto2.003/") && response.ok
+        ? "public, max-age=31536000, immutable"
+        : "no-store",
+    );
+    result.headers.set("X-Content-Type-Options", "nosniff");
+    result.headers.set("Referrer-Policy", "same-origin");
+    return result;
+  },
+};

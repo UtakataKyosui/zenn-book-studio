@@ -2,6 +2,8 @@ export interface LibraryIndex {
   files: string[];
   /** Base URL of the zenn-cli preview server. */
   zenn: string;
+  online?: boolean;
+  pdf?: boolean;
 }
 
 async function request(url: string, options?: RequestInit) {
@@ -24,8 +26,16 @@ export const api = {
   createBook: (slug: string, title: string) => request("/api/books", json("POST", { slug, title })),
   createChapter: async (slug: string, chapter: string, title: string): Promise<string> =>
     (await (await request("/api/chapters", json("POST", { slug, chapter, title }))).json()).id,
-  bookPdf: async (slug: string) =>
-    (await request("/api/book.pdf?book=" + encodeURIComponent(slug))).blob(),
+  bookPdf: async (slug: string, online = false) => {
+    if (!online) return (await request("/api/book.pdf?book=" + encodeURIComponent(slug))).blob();
+    const input = await (
+      await request("/api/book-snapshot?book=" + encodeURIComponent(slug))
+    ).json();
+    const { browserPdf } = await import("./browser-pdf.ts");
+    return browserPdf(input);
+  },
+  preview: async (id: string): Promise<{ id: string; source: string }> =>
+    (await request("/api/preview?id=" + encodeURIComponent(id))).json(),
 };
 
 export const bookOf = (id: string) => (id.startsWith("books/") ? id.split("/")[1] : "");

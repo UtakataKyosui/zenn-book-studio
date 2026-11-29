@@ -1,0 +1,292 @@
+import assert from "node:assert/strict";
+import { test, vi, afterEach } from "vite-plus/test";
+import worker from "../../src/cloud/worker.ts";
+import {
+  readSession,
+  seal,
+  sessionCookie,
+  unseal,
+  writeSession,
+  type CloudEnv,
+} from "../../src/cloud/auth.ts";
+
+afterEach(() => vi.unstubAllGlobals());
+const origin = "https://studio.example";
+const env: CloudEnv = {
+  APP_ORIGIN: origin,
+  GITHUB_CLIENT_ID: "client",
+  GITHUB_CLIENT_SECRET: "test-secret",
+  SESSION_SECRET: "test-session-secret-at-least-32-characters",
+  ASSETS: { fetch: async () => new Response("app") },
+};
+
+async function start() {
+  let head = "initial";
+  let current: Record<string, string> = {};
+  let pending: Record<string, string> = {};
+  const commits: { message: string; tree: Record<string, string> }[] = [];
+  const calls: {
+    url: string;
+    method: string;
+    body: Record<string, unknown>;
+    auth: string | null;
+  }[] = [];
+  let conflict = false;
+  vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
+    const url = new URL(input);
+    const method = init.method ?? "GET";
+    const body = typeof init.body === "string" ? JSON.parse(init.body) : {};
+    const auth = new Headers(init.headers).get("Authorization");
+    calls.push({ url: url.href, method, body, auth });
+    assert.equal(auth, "Bearer user-token");
+    assert.ok(url.pathname.startsWith("/repos/author/manuscripts"));
+    const path = url.pathname.slice("/repos/author/manuscripts".length);
+    if (!path) return Response.json({ permissions: { push: true }, default_branch: "main" });
+    if (path === "/git/ref/heads/main") return Response.json({ object: { sha: head } });
+    if (path.startsWith("/git/commits/") && method === "GET")
+      return Response.json({ tree: { sha: "tree" } });
+    if (path === "/git/trees/tree")
+      return Response.json({
+        truncated: false,
+        tree: Object.entries(current).map(([path, content]) => ({
+          path,
+          sha: Buffer.from(path).toString("hex"),
+          type: "blob",
+          mode: "100644",
+          size: Buffer.byteLength(content),
+        })),
+      });
+    if (path.startsWith("/git/blobs/"))
+      return Response.json({
+        encoding: "base64",
+        content: Buffer.from(
+          current[Buffer.from(path.slice("/git/blobs/".length), "hex").toString()],
+        ).toString("base64"),
+      });
+    if (path === "/git/trees" && method === "POST") {
+      pending = { ...current };
+      for (const entry of body.tree) pending[entry.path] = entry.content;
+      return Response.json({ sha: "new-tree" });
+    }
+    if (path === "/git/commits" && method === "POST") {
+      assert.deepEqual(body.parents, [head]);
+      commits.push({ message: body.message, tree: pending });
+      return Response.json({ sha: "commit-" + commits.length });
+    }
+    if (path === "/git/refs/heads/main" && method === "PATCH") {
+      assert.equal(body.force, false);
+      if (conflict) return Response.json({}, { status: 422 });
+      current = pending;
+      head = body.sha;
+      return Response.json({ object: { sha: head } });
+    }
+    throw Error("Unexpected GitHub request " + input);
+  });
+  const session = {
+    token: "user-token",
+    login: "author",
+    repo: "author/manuscripts",
+    branch: "main",
+    expires: Date.now() + 600_000,
+  };
+  const cookie = (await writeSession(session, env)).split(";")[0];
+  const call = (
+    path: string,
+    method = "GET",
+    data?: unknown,
+    headers: Record<string, string> = {},
+  ) =>
+    worker.fetch(
+      new Request(origin + path, {
+        method,
+        headers: {
+          Cookie: cookie,
+          ...(data === undefined ? {} : { Origin: origin, "Content-Type": "application/json" }),
+          ...headers,
+        },
+        body: data === undefined ? undefined : JSON.stringify(data),
+      }),
+      env,
+    );
+  return {
+    call,
+    calls,
+    commits,
+    current: () => current,
+    race: () => {
+      conflict = true;
+    },
+  };
+}
+
+test("暗号化セッションは改ざん・用途変更・期限切れを拒否する", async () => {
+  const session = { token: "private-token", login: "author", expires: Date.now() + 60_000 };
+  const sealed = await seal(session, env.SESSION_SECRET, sessionCookie);
+  assert.ok(!sealed.includes("private-token"));
+  assert.equal(
+    (await unseal<typeof session>(sealed, env.SESSION_SECRET, sessionCookie))?.token,
+    session.token,
+  );
+  assert.equal(
+    await unseal(sealed.slice(0, 5) + "z" + sealed.slice(6), env.SESSION_SECRET, sessionCookie),
+    null,
+  );
+  assert.equal(await unseal(sealed, env.SESSION_SECRET, "other"), null);
+  assert.equal(
+    await unseal(
+      await seal({ ...session, expires: 0 }, env.SESSION_SECRET, sessionCookie),
+      env.SESSION_SECRET,
+      sessionCookie,
+    ),
+    null,
+  );
+});
+
+test("未ログイン・別ホスト・別Originから原稿APIを呼べない", async () => {
+  const { call, calls } = await start();
+  assert.equal((await worker.fetch(new Request(origin + "/api/library"), env)).status, 401);
+  assert.equal(
+    (await worker.fetch(new Request("https://preview.example/api/session"), env)).status,
+    403,
+  );
+  assert.equal(
+    (
+      await call(
+        "/api/books",
+        "POST",
+        { slug: "demo", title: "本" },
+        { Origin: "https://evil.example" },
+      )
+    ).status,
+    403,
+  );
+  assert.equal(calls.length, 0);
+  const info = await (await call("/api/session")).text();
+  assert.ok(!info.includes("user-token"));
+  assert.match(info, /author/);
+});
+
+test("本と章を作成し目次と章を同一コミットに保存、古い原稿を拒否する", async () => {
+  const { call, commits, current } = await start();
+  assert.equal(
+    (await call("/api/books", "POST", { slug: "demo", title: "日本語の本" })).status,
+    200,
+  );
+  const response = await call("/api/chapters", "POST", {
+    slug: "demo",
+    chapter: "intro",
+    title: "はじめに",
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { id: "books/demo/intro.md" });
+  assert.equal(commits.length, 2);
+  assert.match(commits[1].tree["books/demo/config.yaml"], /intro/);
+  assert.match(commits[1].tree["books/demo/intro.md"], /はじめに/);
+  const id = "books/demo/intro.md";
+  const original = await (await call("/api/source?id=" + id)).text();
+  assert.equal(
+    (await call("/api/source?id=" + id, "PUT", { source: original + "本文", original })).status,
+    200,
+  );
+  assert.equal(
+    (await call("/api/source?id=" + id, "PUT", { source: "上書き", original })).status,
+    409,
+  );
+  assert.equal(current()[id], original + "本文");
+  assert.equal(
+    (await call("/api/source?id=../secrets", "PUT", { source: "x", original: null })).status,
+    400,
+  );
+  assert.equal(
+    (
+      await call("/api/source?id=books/demo/config.yaml", "PUT", {
+        source: "title: broken",
+        original: current()["books/demo/config.yaml"],
+      })
+    ).status,
+    400,
+  );
+});
+
+test("ブランチの競合時に章と目次の片方だけが反映されない", async () => {
+  const { call, race, current } = await start();
+  await call("/api/books", "POST", { slug: "demo", title: "本" });
+  race();
+  assert.equal(
+    (await call("/api/chapters", "POST", { slug: "demo", chapter: "intro", title: "章" })).status,
+    409,
+  );
+  assert.ok(!current()["books/demo/intro.md"]);
+  assert.ok(!current()["books/demo/config.yaml"].includes("intro"));
+});
+
+test("認証済みの本をブラウザ組版用のスナップショットとして取得する", async () => {
+  const { call, calls, current } = await start();
+  await call("/api/books", "POST", { slug: "demo", title: "本" });
+  await call("/api/chapters", "POST", { slug: "demo", chapter: "intro", title: "章" });
+  const id = "books/demo/intro.md";
+  const original = current()[id];
+  await call("/api/source?id=" + id, "PUT", {
+    source: original + "![画像][pic]\n\n[pic]: ../../images/sample.png\n",
+    original,
+  });
+  current()["images/sample.png"] = "image-content";
+  const pdf = await call("/api/book-snapshot?book=demo");
+  assert.equal(pdf.status, 200);
+  const input = (await pdf.json()) as { source: string; images: Record<string, string> };
+  assert.match(input.source, /set page/);
+  assert.match(input.source, /本/);
+  assert.ok(!JSON.stringify(input).includes("user-token"));
+  assert.deepEqual(input.images, {
+    "/images/0.png": Buffer.from("image-content").toString("base64"),
+  });
+  assert.ok(calls.every((c) => c.url.startsWith("https://api.github.com/")));
+  assert.equal(pdf.headers.get("Cache-Control"), "no-store");
+  assert.equal(
+    (await worker.fetch(new Request(origin + "/api/book-snapshot?book=demo"), env)).status,
+    401,
+  );
+  const preview = await call("/api/preview?id=books/demo/config.yaml");
+  assert.equal(preview.status, 200);
+  assert.deepEqual(await preview.json(), { id, source: current()[id] });
+});
+
+test("OAuthはstateとPKCEを使い、ユーザーを確認してHttpOnlyセッションを発行する", async () => {
+  const login = await worker.fetch(new Request(origin + "/auth/login"), env);
+  assert.equal(login.status, 302);
+  const target = new URL(login.headers.get("Location")!);
+  assert.equal(target.searchParams.get("code_challenge_method"), "S256");
+  const cookie = login.headers.get("Set-Cookie")!.split(";")[0];
+  assert.match(login.headers.get("Set-Cookie")!, /Secure; HttpOnly; SameSite=Lax/);
+  const bad = await worker.fetch(
+    new Request(origin + "/auth/callback?state=wrong&code=test", { headers: { Cookie: cookie } }),
+    env,
+  );
+  assert.equal(bad.status, 400);
+  vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
+    if (input.endsWith("/access_token")) {
+      assert.equal(typeof init.body, "string");
+      const data = JSON.parse(init.body as string);
+      assert.ok(data.code_verifier);
+      assert.equal(data.redirect_uri, origin + "/auth/callback");
+      return Response.json({ access_token: "oauth-token", expires_in: 3600 });
+    }
+    assert.equal(input, "https://api.github.com/user");
+    return Response.json({ login: "signed-in-user" });
+  });
+  const callback = await worker.fetch(
+    new Request(origin + "/auth/callback?code=test&state=" + target.searchParams.get("state"), {
+      headers: { Cookie: cookie },
+    }),
+    env,
+  );
+  assert.equal(callback.status, 302);
+  const saved = callback.headers.getSetCookie().find((s) => s.startsWith(sessionCookie + "="))!;
+  const session = await readSession(
+    new Request(origin, { headers: { Cookie: saved.split(";")[0] } }),
+    env,
+  );
+  assert.equal(session?.login, "signed-in-user");
+  assert.equal(session?.token, "oauth-token");
+  assert.ok(session!.expires <= Date.now() + 3600_000);
+});
