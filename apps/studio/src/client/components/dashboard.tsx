@@ -1,5 +1,6 @@
 import { BookOpen, FileText, ArrowUpRight, Search } from "lucide-react";
 import { useState } from "react";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import type { LibraryIndex } from "@/lib/api";
 
@@ -12,6 +13,7 @@ export function Dashboard({
   disabled: boolean;
   onSelect: (id: string) => void;
 }) {
+  const [kind, setKind] = useState("本");
   const [search, setSearch] = useState("");
   const files = library?.files ?? [];
   const books = [
@@ -38,64 +40,77 @@ export function Dashboard({
       kind: "記事",
     })),
   ];
-  const visible = entries.filter((entry) => matches(`${entry.title} ${entry.label}`));
+  const current = entries.filter((entry) => entry.kind === kind);
+  const visible = current.filter((entry) => matches(`${entry.title} ${entry.label}`));
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-10 sm:px-8">
       <p className="eyebrow">YOUR LIBRARY</p>
       <h2 className="mt-2 text-3xl font-semibold">Dashboard</h2>
       <p className="mt-3 text-muted-foreground">記事や本を選んで、執筆をつづけましょう。</p>
-      <div className="my-8 flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-muted-foreground">
-          本 {books.length} 冊 / 記事 {articles.length} 件
-        </p>
-        <div className="relative w-full sm:w-80">
-          <Search
-            className="absolute left-3 top-3 size-4 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            aria-label="記事・本を検索"
-            placeholder="タイトル・ファイル名で検索"
-            className="pl-9"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
+      <Tabs value={kind} onValueChange={setKind}>
+        <div className="my-8 flex flex-wrap items-center justify-between gap-4">
+          <TabsList aria-label="原稿の種類">
+            <TabsTrigger value="本">
+              <BookOpen />本 ({books.length})
+            </TabsTrigger>
+            <TabsTrigger value="記事">
+              <FileText />
+              記事 ({articles.length})
+            </TabsTrigger>
+          </TabsList>
+          <div className="relative w-full sm:w-80">
+            <Search
+              className="absolute left-3 top-3 size-4 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              aria-label="記事・本を検索"
+              placeholder="タイトル・ファイル名で検索"
+              className="pl-9"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
         </div>
-      </div>
-      {!library ? (
-        <p role="status">原稿を読み込み中…</p>
-      ) : visible.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
-          {entries.length
-            ? "一致する記事・本がありません。"
-            : "原稿がありません。「本を作成」「記事を作成」から執筆をはじめましょう。"}
-        </p>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {visible.map((entry) => {
-            const Icon = entry.kind === "本" ? BookOpen : FileText;
-            return (
-              <button
-                key={entry.id}
-                data-dashboard-id={entry.id}
-                type="button"
-                disabled={disabled}
-                onClick={() => onSelect(entry.id)}
-                className="group flex min-w-0 flex-col items-start rounded-xl border bg-background p-6 text-left transition-colors hover:border-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
-              >
-                <div className="mb-6 flex w-full items-center gap-2 text-sm text-muted-foreground">
-                  <Icon className="size-5 text-primary" />
-                  {entry.kind}
-                  <ArrowUpRight className="ml-auto size-4" />
-                </div>
-                <h3 className="w-full break-words text-lg font-semibold">{entry.title}</h3>
-                <p className="mt-2 w-full truncate text-sm text-muted-foreground">{entry.label}</p>
-                <p className="mt-6 text-xs text-muted-foreground">{entry.detail} · 編集する</p>
-              </button>
-            );
-          })}
-        </div>
-      )}
+        <TabsContent key={kind} value={kind}>
+          {!library ? (
+            <p role="status">原稿を読み込み中…</p>
+          ) : visible.length === 0 ? (
+            <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
+              {search.trim()
+                ? "一致する記事・本がありません。"
+                : `${kind}がありません。「${kind}を作成」から執筆をはじめましょう。`}
+            </p>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {visible.map((entry) => {
+                const Icon = entry.kind === "本" ? BookOpen : FileText;
+                return (
+                  <button
+                    key={entry.id}
+                    data-dashboard-id={entry.id}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onSelect(entry.id)}
+                    className="group flex min-w-0 flex-col items-start rounded-xl border bg-background p-6 text-left transition-colors hover:border-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
+                  >
+                    <div className="mb-6 flex w-full items-center gap-2 text-sm text-muted-foreground">
+                      <Icon className="size-5 text-primary" />
+                      {entry.kind}
+                      <ArrowUpRight className="ml-auto size-4" />
+                    </div>
+                    <h3 className="w-full break-words text-lg font-semibold">{entry.title}</h3>
+                    <p className="mt-2 w-full truncate text-sm text-muted-foreground">
+                      {entry.label}
+                    </p>
+                    <p className="mt-6 text-xs text-muted-foreground">{entry.detail} · 編集する</p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
     </main>
   );
 }

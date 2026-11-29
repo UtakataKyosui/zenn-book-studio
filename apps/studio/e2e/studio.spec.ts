@@ -127,3 +127,27 @@ test("Dashboardから記事を作成して保存する", async ({ page, request 
     "title: 新しい記事",
   );
 });
+
+test("Dashboardのタブで本と記事の一覧を切り替える", async ({ page }) => {
+  await page.route("**/api/library", (route) =>
+    route.fulfill({
+      json: {
+        files: ["books/demo/config.yaml", "articles/hello.md"],
+        bookTitles: { demo: "共通の本" },
+        zenn: "/preview",
+        online: false,
+        pdf: true,
+      },
+    }),
+  );
+  await page.goto("/");
+  await expect(page.locator('[data-dashboard-id="books/demo/config.yaml"]')).toBeVisible();
+  await expect(page.locator('[data-dashboard-id="articles/hello.md"]')).toHaveCount(0);
+  await page.getByRole("tab", { name: /^記事/ }).click();
+  await expect(page.locator('[data-dashboard-id="articles/hello.md"]')).toBeVisible();
+  await expect(page.locator('[data-dashboard-id="books/demo/config.yaml"]')).toHaveCount(0);
+  await page.getByRole("textbox", { name: "記事・本を検索" }).fill("共通の本");
+  await expect(page.getByText("一致する記事・本がありません。")).toBeVisible();
+  await page.getByRole("tab", { name: /^本/ }).click();
+  await expect(page.locator('[data-dashboard-id="books/demo/config.yaml"]')).toBeVisible();
+});

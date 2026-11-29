@@ -131,6 +131,7 @@ test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存
   await page.getByLabel("リポジトリを検索").fill("manuscripts");
   await page.getByRole("button", { name: /author\/manuscripts/ }).click();
   await page.getByRole("button", { name: "開く", exact: true }).click();
+  await page.getByRole("tab", { name: /^記事/ }).click();
   await page.locator('[data-dashboard-id="articles/demo.md"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("articles/demo.md");
   await expect(page.locator(".manuscript-sidebar")).toHaveCount(0);
@@ -220,6 +221,7 @@ test("未保存の原稿があっても切り替え後は新しいリポジト�
     } else await dialog.accept();
   });
   await page.goto("/");
+  await page.getByRole("tab", { name: /^記事/ }).click();
   await page.locator('[data-dashboard-id="articles/old.md"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("articles/old.md");
   await page.locator("#source-mode").click();
@@ -227,6 +229,7 @@ test("未保存の原稿があっても切り替え後は新しいリポジト�
   await page.getByRole("button", { name: "設定", exact: true }).click();
   await page.getByRole("button", { name: "author/new", exact: true }).click();
   await page.getByRole("button", { name: "開く", exact: true }).click();
+  await page.getByRole("tab", { name: /^記事/ }).click();
   await page.locator('[data-dashboard-id="articles/new.md"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("articles/new.md");
   await page.locator("#source-mode").click();
