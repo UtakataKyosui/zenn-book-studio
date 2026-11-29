@@ -70,3 +70,15 @@ PDFは [Typst](https://typst.app/) で組版します。TypstとNode.jsから呼
 フォントをインストールできない環境では、OTFまたはTTFのフォントファイルを原稿ディレクトリ内に置き、`print.yaml` の `fontDir` に本のディレクトリからの相対パスを指定します。
 
 Source Han SerifとNoto Serif CJKは [SIL Open Font License](https://openfontlicense.org/) で提供されており、販売する本のPDFにも埋め込めます。Hiragino Mincho ProNはmacOSに付属するフォントです。販売する本に使う場合は、macOSの使用許諾を確認してください。
+
+### 画面からGitHubのリポジトリを選ぶ
+
+ローカル版でも左サイドバー下の「設定」から、GitHub上の原稿リポジトリを選べます。
+一覧の取得と新しい作業コピーの取得にはGitHub CLI（`gh`）が必要です。
+事前にターミナルで `gh auth login` を実行してください。認証情報はブラウザへ送信しません。
+
+一覧は書き込み可能なリポジトリを更新順に表示し、名前の絞り込み・追加読み込み・直接入力に対応します。
+選んだリポジトリは `~/.cache/zenn-book-studio/repositories/owner/repo` に取得します。
+既存の作業コピーはpullやresetをせず再利用し、未コミットの原稿を維持します。
+切り替え後の「保存」はその作業コピーへの書き込みです。GitHubへ反映するには、別途commit・pushしてください。
+オンライン版はGitHubログイン後に初回のリポジトリを選択し、以降は「設定」から切り替えます。

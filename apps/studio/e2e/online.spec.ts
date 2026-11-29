@@ -64,6 +64,7 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   await expect(page.locator("#status")).toHaveText("Zenn記法プレビュー（オンライン版）");
   await expect(page.frameLocator("#preview").locator("body")).toContainText("Zennの注意書き");
   await expect(page.frameLocator("#preview").locator("img")).toBeVisible();
+  await page.getByRole("button", { name: "閉じて執筆に戻る" }).click();
   await page.locator("#print").click();
   await expect(page.locator("#status")).toHaveText("技術書典向け 本文PDF", { timeout: 60_000 });
   const downloadPromise = page.waitForEvent("download");
@@ -79,6 +80,21 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
 });
 
 test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存する", async ({ page }) => {
+  await page.route("**/api/repositories?*", (route) =>
+    route.fulfill({
+      json: {
+        repositories: [
+          {
+            fullName: "author/manuscripts",
+            description: "Zenn原稿",
+            private: true,
+            defaultBranch: "main",
+          },
+        ],
+        nextPage: null,
+      },
+    }),
+  );
   let selected = false;
   let source = "---\ntitle: オンライン記事\n---\n\n本文\n";
   let saved = "";
@@ -111,7 +127,8 @@ test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存
     } else await route.fulfill({ body: source });
   });
   await page.goto("/");
-  await page.getByLabel("GitHubリポジトリ（owner/repo）").fill("author/manuscripts");
+  await page.getByLabel("リポジトリを検索").fill("manuscripts");
+  await page.getByRole("button", { name: /author\/manuscripts/ }).click();
   await page.getByRole("button", { name: "開く", exact: true }).click();
   await expect(page.getByTestId("active-file")).toHaveText("articles/demo.md");
   await page.locator("#source-mode").click();
@@ -119,4 +136,41 @@ test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存
   await page.locator("#save").click();
   await expect(page.locator("#status")).toHaveText("GitHubに保存しました");
   expect(saved).toContain("オンラインで追記");
+});
+
+test("ローカル版の設定モーダルからリポジトリを選び直せる", async ({ page }) => {
+  await page.route("**/api/repositories?*", (route) =>
+    route.fulfill({
+      json: {
+        repositories: [
+          {
+            fullName: "author/zenn",
+            description: "記事管理",
+            private: false,
+            defaultBranch: "main",
+          },
+        ],
+        nextPage: null,
+      },
+    }),
+  );
+  let opened = false;
+  await page.route("**/api/repository", async (route) => {
+    expect(route.request().postDataJSON().repo).toBe("author/zenn");
+    opened = true;
+    await route.fulfill({ body: "opened" });
+  });
+  await page.goto("/");
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "設定", exact: true }).click();
+  await expect(
+    page.getByText("GitHubへの反映には別途コミット・pushが必要です。", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /author\/zenn/ }).click();
+  await expect(page.getByLabel("リポジトリ名（一覧から選択、または直接入力）")).toHaveValue(
+    "author/zenn",
+  );
+  await page.getByRole("button", { name: "開く", exact: true }).click();
+  await expect(page.getByTestId("active-file")).toBeVisible();
+  expect(opened).toBe(true);
 });

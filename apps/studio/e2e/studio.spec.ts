@@ -13,10 +13,23 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
   await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  const group = page
+    .locator("details")
+    .filter({ has: page.locator('[data-id="books/demo/intro.md"]') });
+  await expect(group).not.toHaveAttribute("open");
+  await group.locator("summary").click();
   await page.locator('[data-id="books/demo/intro.md"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
   await expect(page.locator("#visual-pane")).toBeVisible();
   const document = page.locator('.vditor-wysiwyg [contenteditable="true"]');
+  await expect(document).toContainText("本文です。");
+  await expect(page.locator("#preview")).toHaveCount(0);
+  await page.locator("#web").click();
+  const previewDialog = page.getByRole("dialog", { name: "Zennプレビュー" });
+  await expect(previewDialog).toBeVisible();
+  await expect(previewDialog.locator("#preview")).toBeVisible();
+  await previewDialog.getByRole("button", { name: "閉じて執筆に戻る" }).click();
+  await expect(previewDialog).toHaveCount(0);
   await expect(document).toContainText("本文です。");
   const sourceUrl = "/api/source?id=books/demo/intro.md";
   const original = await (await request.get(sourceUrl)).text();

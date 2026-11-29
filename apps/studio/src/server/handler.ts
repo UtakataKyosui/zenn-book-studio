@@ -1,9 +1,11 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { renderBookPdf, type Library } from "@utakatakyosui/zenn-book-core";
+import type { LocalWorkspace } from "./workspace.ts";
 import { readAsset } from "./assets.ts";
 
 export interface StudioHandlerOptions {
   library: Library;
+  workspace?: LocalWorkspace;
   /** The only origin allowed to call the API, e.g. http://127.0.0.1:4310 */
   origin: string;
   /** Base URL of the zenn-cli preview server shown in the preview pane. */
@@ -39,7 +41,12 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown> |
  * Serves the studio API, the editor's vendor files and manuscript images.
  * Resolves to false for any other path so the caller can serve the client app.
  */
-export function createStudioHandler({ library, origin, zennUrl }: StudioHandlerOptions) {
+export function createStudioHandler({
+  library: initialLibrary,
+  workspace,
+  origin,
+  zennUrl,
+}: StudioHandlerOptions) {
   const host = new URL(origin).host;
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
     try {
@@ -48,8 +55,20 @@ export function createStudioHandler({ library, origin, zennUrl }: StudioHandlerO
         return true;
       }
       const url = new URL(req.url ?? "/", origin);
+      const library = workspace?.library ?? initialLibrary;
       const id = url.searchParams.get("id") ?? "";
       if (req.method === "GET" || req.method === "HEAD") {
+        if (workspace && url.pathname === "/api/session") {
+          send(res, "application/json", JSON.stringify(workspace.session()));
+          return true;
+        }
+        if (workspace && url.pathname === "/api/repositories") {
+          const page = Number(url.searchParams.get("page") ?? 1);
+          if (!Number.isInteger(page) || page < 1 || page > 1000)
+            throw Error("ページ番号が正しくありません");
+          send(res, "application/json", JSON.stringify(await workspace.repositories(page)));
+          return true;
+        }
         const asset = readAsset(decodeURIComponent(url.pathname), library.root);
         if (asset) {
           send(res, asset.type, asset.data);
@@ -81,7 +100,8 @@ export function createStudioHandler({ library, origin, zennUrl }: StudioHandlerO
         }
       }
       const mutation =
-        (req.method === "PUT" && url.pathname === "/api/source") ||
+        (req.method === "PUT" &&
+          ["/api/source", ...(workspace ? ["/api/repository"] : [])].includes(url.pathname)) ||
         (req.method === "POST" && ["/api/books", "/api/chapters"].includes(url.pathname));
       if (mutation) {
         if (req.headers.origin !== origin || req.headers["content-type"] !== "application/json") {
@@ -91,6 +111,12 @@ export function createStudioHandler({ library, origin, zennUrl }: StudioHandlerO
         const data = await readJson(req);
         if (!data) {
           send(res, "text/plain; charset=utf-8", "原稿が大きすぎます", 413);
+          return true;
+        }
+        if (workspace && url.pathname === "/api/repository") {
+          if (typeof data.repo !== "string") throw Error("リポジトリを選択してください");
+          await workspace.select(data.repo);
+          send(res, "text/plain; charset=utf-8", "リポジトリを開きました");
           return true;
         }
         if (url.pathname === "/api/books")

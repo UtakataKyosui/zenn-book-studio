@@ -1,3 +1,5 @@
+import { localWorkspace } from "./workspace.ts";
+import { stopZennPreview } from "./zenn.ts";
 import type { Plugin } from "vite-plus";
 
 /**
@@ -20,12 +22,17 @@ export function studioDevServer(defaultRoot: () => string): Plugin {
       const port = server.config.server.port ?? 5173;
       const zennPort = Number(process.env.ZENN_PORT || 4311);
       const library = openLibrary(process.env.STUDIO_ROOT || defaultRoot());
+      let zenn = startZennPreview(library.root, host, zennPort);
+      const workspace = localWorkspace(library, async (next) => {
+        await stopZennPreview(zenn);
+        zenn = startZennPreview(next.root, host, zennPort);
+      });
       const handle = createStudioHandler({
+        workspace,
         library,
         origin: "http://" + host + ":" + port,
         zennUrl: "http://" + host + ":" + zennPort,
       });
-      const zenn = startZennPreview(library.root, host, zennPort);
       server.httpServer?.once("close", () => zenn.kill());
       server.middlewares.use((req, res, next) => {
         handle(req, res).then((handled) => {

@@ -5,7 +5,8 @@ import { openLibrary } from "@utakatakyosui/zenn-book-core";
 import { openGithubLibrary } from "@utakatakyosui/zenn-book-core/github";
 import { createStudioHandler } from "./handler.ts";
 import { serveClient } from "./static.ts";
-import { startZennPreview } from "./zenn.ts";
+import { localWorkspace } from "./workspace.ts";
+import { startZennPreview, stopZennPreview } from "./zenn.ts";
 
 if (process.argv.includes("--help")) {
   console.log(
@@ -28,17 +29,23 @@ const zennPort = Number(process.env.ZENN_PORT || 4311);
 const host = "127.0.0.1";
 const origin = "http://" + host + ":" + port;
 const clientDir = fileURLToPath(new URL("../client", import.meta.url));
-const handle = createStudioHandler({ library, origin, zennUrl: "http://" + host + ":" + zennPort });
+let zenn: ReturnType<typeof startZennPreview>;
+const workspace = localWorkspace(library, async (next) => {
+  await stopZennPreview(zenn);
+  zenn = startZennPreview(next.root, host, zennPort);
+});
+const handle = createStudioHandler({
+  library,
+  workspace,
+  origin,
+  zennUrl: "http://" + host + ":" + zennPort,
+});
 const server = createServer(async (req, res) => {
   if (!(await handle(req, res))) serveClient(req, res, clientDir, origin);
 });
 server.listen(port, host, () => {
-  const zenn = startZennPreview(library.root, host, zennPort);
+  zenn = startZennPreview(library.root, host, zennPort);
   process.on("exit", () => zenn.kill());
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => process.exit());
-  zenn.once("exit", (code) => {
-    console.error("Zennプレビューが終了しました");
-    process.exit(code || 0);
-  });
   console.log("CMS " + origin);
 });
