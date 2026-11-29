@@ -16,13 +16,15 @@ const fetchTimeout = 5000;
 
 export function manuscriptLinks(markdown: string) {
   const links = new Set<string>();
+  // URLs in code samples are not references.
+  const prose = markdown.replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1[ \t]*$/gm, "");
   const patterns = [
     /\]\((https?:\/\/[^\s)]+)/g, // [text](url), ![alt](url), @[card](url)
     /<(https?:\/\/[^\s>]+)>/g,
     /^\s*(https?:\/\/\S+)\s*$/gm, // Zenn renders URL-only lines as cards.
   ];
   for (const pattern of patterns)
-    for (const [, url] of markdown.matchAll(pattern)) {
+    for (const [, url] of prose.matchAll(pattern)) {
       if (links.size >= maxLinks) return [...links];
       if (publicUrl(url)) links.add(url);
     }
@@ -116,7 +118,6 @@ async function fetchPage(link: string, signal: AbortSignal): Promise<LinkedPage>
     for (let redirects = 0; url && redirects <= maxRedirects; redirects++) {
       const response = await fetch(url, {
         redirect: "manual",
-        credentials: "omit",
         headers: { Accept: "text/html, text/plain;q=0.9, text/markdown;q=0.9" },
         signal: timeout,
       });

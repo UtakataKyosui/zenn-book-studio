@@ -18,6 +18,9 @@ test("manuscript links include Markdown links, cards and URL-only lines but neve
     "[local](http://localhost:3000) [ip](http://127.0.0.1/) [v6](http://[::1]/)",
     "[meta](http://169.254.169.254/latest) [lan](https://nas.local/) [ftp](ftp://example.com/)",
     "[dup](https://docs.example.com/guide)",
+    "```sh",
+    "https://sample.example.com/in-code",
+    "```",
   ].join("\n");
   expect(manuscriptLinks(body)).toEqual([
     "https://docs.example.com/guide",
