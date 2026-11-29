@@ -192,6 +192,29 @@ paths:
                     type: string
         default:
           $ref: "#/components/responses/Error"
+  /api/chapters/delete:
+    post:
+      operationId: deleteChapter
+      summary: Deletes a chapter file and removes it from the book's table of contents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug, chapter, original]
+              properties:
+                slug:
+                  type: string
+                chapter:
+                  type: string
+                original:
+                  type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Message"
+        default:
+          $ref: "#/components/responses/Error"
   /api/book.pdf:
     get:
       operationId: getBookPdf

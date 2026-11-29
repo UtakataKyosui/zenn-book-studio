@@ -2,6 +2,7 @@ import { githubJson, githubErrorResponse } from "./github-request.ts";
 import {
   CreateBookBody,
   CreateChapterBody,
+  DeleteChapterBody,
   ListRepositoriesQueryParams,
   RenameBookBody,
   SelectRepositoryBody,
@@ -273,6 +274,33 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
       "studio: update " + id,
     );
     return text("GitHubに保存しました");
+  }
+  if (request.method === "POST" && url.pathname === "/api/chapters/delete") {
+    const data = decode(
+      DeleteChapterBody,
+      await body(request),
+      () => new HttpError(400, "本・章のIDと削除前の原稿が必要です"),
+    );
+    const book = slug(data.slug);
+    const chapter = slug(data.chapter);
+    const configId = "books/" + book + "/config.yaml";
+    const original = await library.read(snapshot, configId);
+    validateSource(configId, original);
+    const config = parseDocument(original);
+    const chapters = (config.toJS() as { chapters: string[] }).chapters;
+    config.set(
+      "chapters",
+      chapters.filter((value) => value !== chapter),
+    );
+    await library.commit(
+      snapshot,
+      [
+        { path: "books/" + book + "/" + chapter + ".md", source: null, original: data.original },
+        { path: configId, source: config.toString(), original },
+      ],
+      "studio: delete chapter " + chapter,
+    );
+    return text("章を削除しました");
   }
   if (request.method === "POST" && url.pathname === "/api/books/rename") {
     const data = decode(

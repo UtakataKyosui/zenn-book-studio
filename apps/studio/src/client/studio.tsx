@@ -19,6 +19,7 @@ import {
   Pencil,
   Printer,
   Save,
+  Trash2,
   Settings2,
 } from "lucide-react";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
@@ -284,6 +285,23 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       setStatus("本のIDを変更しました");
     });
 
+  const deleteChapter = () =>
+    run(async () => {
+      const current = session.current;
+      if (!current || !book || !markdown || current.original === null) return;
+      if (
+        !(await dialogs.confirm({
+          title: "この章を削除しますか？",
+          description: `${current.id} と本の目次への登録を削除します。未保存の変更も失われます。`,
+          action: "章を削除する",
+        }))
+      )
+        return;
+      await api.deleteChapter(book, active.split("/").pop()!.slice(0, -3), current.original);
+      await select(`books/${book}/config.yaml`, await refresh());
+      setStatus("章を削除しました");
+    });
+
   const addChapter = () =>
     run(async () => {
       if (!(await switchable())) return;
@@ -429,15 +447,17 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               <Eye />
               Zennで確認
             </Button>
-            <Button
-              id="print"
-              variant="outline"
-              onClick={() => run(() => showPreview(true))}
-              disabled={busy || !book || library.data?.pdf === false}
-            >
-              <Printer />
-              技術書典向けPDF
-            </Button>
+            {book && (
+              <Button
+                id="print"
+                variant="outline"
+                onClick={() => run(() => showPreview(true))}
+                disabled={busy || !book || library.data?.pdf === false}
+              >
+                <Printer />
+                技術書典向けPDF
+              </Button>
+            )}
           </div>
         </div>
       </header>
@@ -486,6 +506,18 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 <FilePlus />
                 章を追加
               </Button>
+              {markdown && (
+                <Button
+                  id="delete-chapter"
+                  size="sm"
+                  variant="outline"
+                  onClick={deleteChapter}
+                  disabled={busy || isNew}
+                >
+                  <Trash2 />
+                  章を削除
+                </Button>
+              )}
               <Button
                 id="rename-book"
                 size="sm"

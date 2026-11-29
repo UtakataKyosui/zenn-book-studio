@@ -113,6 +113,21 @@ test("画面から本と章を作成し章順を登録する", async ({ page, re
   expect(await (await request.get("/api/source?id=books/new-book/config.yaml")).text()).toMatch(
     /chapters:\n\s+- intro/,
   );
+  await expect(page.locator("#delete-chapter")).toBeVisible();
+  await page.locator("#delete-chapter").click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "キャンセル" }).click();
+  await expect(page.getByTestId("active-file")).toHaveText("books/new-book/intro.md");
+  await page.locator("#delete-chapter").click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "章を削除する", exact: true })
+    .click();
+  await expect(page.getByTestId("active-file")).toHaveText("books/new-book/config.yaml");
+  const library = await (await request.get("/api/library")).json();
+  expect(library.files).not.toContain("books/new-book/intro.md");
+  expect(await (await request.get("/api/source?id=books/new-book/config.yaml")).text()).toContain(
+    "chapters: []",
+  );
 });
 
 test("Dashboardから記事を作成して保存する", async ({ page, request }) => {
@@ -121,6 +136,7 @@ test("Dashboardから記事を作成して保存する", async ({ page, request 
   await fill(page, { id: "dashboard-post" }, "作成");
   await expect(page.getByTestId("active-file")).toHaveText("articles/dashboard-post.md");
   await expect(page.locator(".manuscript-sidebar")).toHaveCount(0);
+  await expect(page.locator("#print")).toHaveCount(0);
   await page.locator("#save").click();
   await expect(page.locator("#status")).toHaveText("保存しました");
   expect(await (await request.get("/api/source?id=articles/dashboard-post.md")).text()).toContain(

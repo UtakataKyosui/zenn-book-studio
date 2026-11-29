@@ -131,6 +131,17 @@ export const CreateChapterResponse = zod.object({
 });
 
 /**
+ * @summary Deletes a chapter file and removes it from the book's table of contents.
+ */
+export const DeleteChapterBody = zod.object({
+  slug: zod.string(),
+  chapter: zod.string(),
+  original: zod.string(),
+});
+
+export const DeleteChapterResponse = zod.string();
+
+/**
  * @summary Renders a book on the local CLI.
  */
 export const GetBookPdfQueryParams = zod.object({

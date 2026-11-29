@@ -45,6 +45,7 @@ export interface Library {
   /** Renames the book directory, keeping every file in it. */
   renameBook(from: string, to: string): void;
   createChapter(slug: string, chapter: string, title: string): string;
+  deleteChapter(slug: string, chapter: string, original: string): void;
 }
 
 export function openLibrary(directory: string): Library {
@@ -128,6 +129,34 @@ export function openLibrary(directory: string): Library {
       if (!books.some((e) => e.isDirectory() && e.name === from)) throw Error("本が見つかりません");
       if (books.some((e) => e.name === to)) throw Error("同じIDの本が既にあります");
       renameSync(join(root, "books", from), join(root, "books", to));
+    },
+    deleteChapter(slug: string, chapter: string, original: string) {
+      if (
+        [slug, chapter].some(
+          (value) => typeof value !== "string" || !new RegExp("^" + name + "$").test(value),
+        )
+      )
+        throw Error("本または章のIDが正しくありません");
+      const id = "books/" + slug + "/" + chapter + ".md";
+      const path = pathFor(id);
+      if (library.read(id) !== original) throw Error("原稿が更新されています。再読込してください");
+      const configId = "books/" + slug + "/config.yaml";
+      const configSource = library.read(configId);
+      const config = bookConfig(configSource);
+      const document = parseDocument(configSource);
+      document.set(
+        "chapters",
+        config.chapters.filter((value) => value !== chapter),
+      );
+      const temporary = path + "." + randomUUID();
+      renameSync(path, temporary);
+      try {
+        library.save(configId, document.toString(), configSource);
+      } catch (error) {
+        renameSync(temporary, path);
+        throw error;
+      }
+      rmSync(temporary);
     },
     createChapter(slug: string, chapter: string, title: string) {
       if (
