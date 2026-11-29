@@ -79,6 +79,21 @@ Wasm本体は約27MiBで、Pagesの1ファイル25MiB上限を超えるため、
 Typst・typst.tsはApache-2.0、NotoフォントはSIL Open Font License 1.1です。販売する本の組版にも利用できます。
 オンライン版は同梱フォントを使用します。`print.yaml` の `fontDir` を使う原稿は、その設定を削除して開いてください。
 
+## GitHub Actionsからのデプロイ
+
+`main` へのpushでCIが全て成功すると、`deploy` ジョブが `apps/studio/dist/pages` をProductionへデプロイします。プルリクエストやマージキューではデプロイしません。
+
+GitHubのリポジトリに次を設定します。`deploy` ジョブは `production` Environmentで実行されるため、シークレットはそのEnvironmentに登録します。
+
+| 名前                       | 種類     | 内容                                                         |
+| -------------------------- | -------- | ------------------------------------------------------------ |
+| `CLOUDFLARE_API_TOKEN`     | Secret   | 権限が「Account / Cloudflare Pages / Edit」だけのAPIトークン |
+| `CLOUDFLARE_ACCOUNT_ID`    | Secret   | CloudflareのアカウントID                                     |
+| `CLOUDFLARE_PAGES_PROJECT` | Variable | Pagesのプロジェクト名                                        |
+
+Pagesプロジェクトは事前に作成し、Production branchを `main` にします。上の「Pagesの設定」の環境変数は、Pagesのダッシュボードで設定します。
+Direct Uploadのプロジェクトは、後からGit連携へ切り替えられません。
+
 ## 動作確認
 
 1. 未ログインで `/api/library` と `/api/book-snapshot` が401を返すことを確認します。
