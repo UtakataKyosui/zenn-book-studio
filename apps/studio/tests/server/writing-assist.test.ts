@@ -346,6 +346,32 @@ test.each([401, 500])("a provider %i error is not retried", async (status) => {
   expect(fetchModel).toHaveBeenCalledTimes(1);
   // The manuscript stays out of server logs.
   expect(logged).not.toHaveBeenCalled();
+  logged.mockRestore();
+});
+
+test("a disconnect aborts the provider request", async () => {
+  let sentSignal: AbortSignal | undefined;
+  vi.stubGlobal("fetch", (input: string | Request | URL, init?: RequestInit) => {
+    sentSignal = new Request(input, init).signal;
+    return new Promise((_, reject) =>
+      sentSignal!.addEventListener("abort", () => reject(sentSignal!.reason)),
+    );
+  });
+  const disconnected = new AbortController();
+  const result = generateWritingSuggestion(
+    {
+      task: "rewrite",
+      body: "導入です。",
+      instruction: "",
+      model: "anthropic/claude-sonnet-5-5",
+      apiKey: "test-key",
+    },
+    disconnected.signal,
+  );
+  await vi.waitFor(() => expect(sentSignal).toBeDefined());
+  disconnected.abort();
+  await expect(result).rejects.toMatchObject({ status: 502 });
+  expect(sentSignal!.aborted).toBe(true);
 });
 
 test("concurrent rewrites restore their own Zenn blocks", async () => {

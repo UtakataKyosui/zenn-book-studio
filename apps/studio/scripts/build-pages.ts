@@ -17,9 +17,10 @@ const workerShims = {
   enforce: "pre" as const,
   // The magic comments would keep the bundler from resolving these imports at all.
   transform(code: string) {
-    return code.replace(optionalImport, (_, id: string) =>
+    const next = code.replace(optionalImport, (_, id: string) =>
       optionalModules.has(id) ? `import(${JSON.stringify(id)})` : _,
     );
+    if (next !== code) return next;
   },
   resolveId(id: string) {
     if (id === "xxhash-wasm") return resolve(root, "scripts/xxhash-wasm.ts");
