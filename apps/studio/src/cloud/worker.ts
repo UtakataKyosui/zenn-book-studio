@@ -10,6 +10,7 @@ import {
 } from "../shared/api.zod.ts";
 import { articleTitles } from "../shared/article-titles.ts";
 import { bookTitles } from "../shared/book-titles.ts";
+import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
 import { decode } from "../shared/validate.ts";
 import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
@@ -233,11 +234,12 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
   if (request.method === "GET") {
     if (url.pathname === "/api/library") {
       const files = library.files(snapshot);
+      const read = memoRead((id) => library.read(snapshot, id));
       return json({
         files,
-        bookTitles: await bookTitles(files, (id) => library.read(snapshot, id)),
-        articleTitles: await articleTitles(files, (id) => library.read(snapshot, id)),
-        ...(await libraryMetadata(files, (id) => library.read(snapshot, id))),
+        bookTitles: await bookTitles(files, read),
+        articleTitles: await articleTitles(files, read),
+        ...(await libraryMetadata(files, read)),
         zenn: "",
         online: true,
         pdf: true,
