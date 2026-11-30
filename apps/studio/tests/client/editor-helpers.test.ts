@@ -28,3 +28,13 @@ test("WYSIWYGで保持するZenn記法に種類と中身のラベルを付ける
     "メッセージ「" + "長".repeat(40) + "…」",
   );
 });
+
+test("長い原稿の差分も一定のメモリで求め、前後の一致行を残す", () => {
+  const before = Array.from({ length: 30_000 }, (_, i) => "a" + i).join("\n");
+  const after = Array.from({ length: 30_000 }, (_, i) => "b" + i).join("\n");
+  const lines = lineDiff("先頭\n" + before + "\n末尾", "先頭\n" + after + "\n末尾");
+  expect(lines[0]).toEqual({ kind: "same", text: "先頭" });
+  expect(lines.at(-1)).toEqual({ kind: "same", text: "末尾" });
+  expect(lines.filter((line) => line.kind === "removed")).toHaveLength(30_000);
+  expect(lines.filter((line) => line.kind === "added")).toHaveLength(30_000);
+});

@@ -116,8 +116,15 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
     action: string;
     afterSave?: () => Promise<void>;
   } | null>(null);
-  /** The text before the last AI suggestion was applied, so it can be undone. */
-  const [undo, setUndo] = useState<{ session: ManuscriptSession; source: string } | null>(null);
+  /**
+   * The text before the last AI suggestion was applied, and the text it produced. Undo is only
+   * offered while the manuscript still equals `applied`, so later writing is never discarded.
+   */
+  const [undo, setUndo] = useState<{
+    session: ManuscriptSession;
+    source: string;
+    applied: string;
+  } | null>(null);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [printOpen, setPrintOpen] = useState(false);
   const inputFrame = useRef(0);
@@ -517,13 +524,26 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
     show("source");
     current.setSource(next);
     show(previousMode);
-    setUndo({ session: current, source: snapshot.source });
+    setUndo({ session: current, source: snapshot.source, applied: current.current() });
     setStatus("提案を本文に反映しました（未保存）");
+  }
+
+  /** Whether undo would only revert the suggestion, with no writing done since. */
+  function undoable() {
+    if (!undo || session.current !== undo.session) return false;
+    try {
+      return undo.session.current() === undo.applied;
+    } catch {
+      return false;
+    }
   }
 
   function undoWriting() {
     const last = undo;
-    if (!last || busyRef.current || session.current !== last.session) return;
+    if (!last || busyRef.current || !undoable()) {
+      setUndo(null);
+      return;
+    }
     const previousMode = last.session.mode;
     show("source");
     last.session.setSource(last.source);
@@ -722,7 +742,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
           (active
             ? ""
             : "原稿を選んで執筆をはじめましょう。変更は「保存」（Ctrl+S / ⌘S）で反映されます。")}
-        {undo && session.current === undo.session && (
+        {undoable() && (
           <Button
             variant="link"
             size="sm"

@@ -239,6 +239,12 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   await expect(dialog.getByText(/変更点を確認（\+1 行 \/ −1 行）/)).toBeVisible();
   await dialog.getByRole("button", { name: "提案で本文を置き換える" }).click();
   await expect(source).toHaveValue(metadata + "レビュー済みの本文\n");
+  // Undo would discard later writing, so it disappears once the writer edits.
+  const undo = page.locator("#status").getByRole("button", { name: "元に戻す" });
+  await expect(undo).toBeVisible();
+  await source.fill(metadata + "レビュー済みの本文\n手で追記\n");
+  await expect(undo).toHaveCount(0);
+  await source.fill(metadata + "レビュー済みの本文\n");
 
   await page.getByRole("button", { name: "AI 執筆補助" }).click();
   await expect(dialog.getByLabel("Claude Console の API キー")).toHaveValue("");
