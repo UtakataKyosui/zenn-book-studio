@@ -1,4 +1,4 @@
-import { useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookOpenCheck,
@@ -76,7 +76,14 @@ const promises: { icon: Icon; label: string }[] = [
 ];
 
 function CopyBlock({ label, language, text }: { label: string; language: string; text: string }) {
-  const [copied, setCopied] = useState(false);
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const reset = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(reset.current), []);
+  const show = (next: "copied" | "failed") => {
+    setState(next);
+    clearTimeout(reset.current);
+    reset.current = setTimeout(() => setState("idle"), 2000);
+  };
   return (
     <div className="min-w-0 overflow-hidden rounded-md bg-slate-900 ring-1 ring-slate-800 dark:bg-slate-950">
       <div className="flex items-center justify-between gap-2 border-b border-slate-700/70 bg-slate-800/80 px-3 py-1">
@@ -86,25 +93,35 @@ function CopyBlock({ label, language, text }: { label: string; language: string;
         <Button
           size="sm"
           variant="ghost"
-          className="h-6 text-slate-200 hover:bg-slate-700 hover:text-white"
+          className="h-6 text-slate-200 hover:bg-slate-700 hover:text-white focus-visible:ring-slate-400"
           aria-label={label + "をコピー"}
           onClick={() =>
             navigator.clipboard.writeText(text).then(
-              () => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              },
-              () => setCopied(false),
+              () => show("copied"),
+              () => show("failed"),
             )
           }
         >
-          {copied ? <Check className="text-emerald-400" /> : <Copy />}
-          {copied ? "コピーしました" : "コピー"}
+          {state === "copied" ? <Check className="text-emerald-400" /> : <Copy />}
+          {state === "copied" ? "コピーしました" : "コピー"}
         </Button>
       </div>
-      <pre className="overflow-x-auto p-3 text-xs leading-relaxed whitespace-pre text-slate-100">
+      <pre
+        translate="no"
+        className="overflow-x-auto p-3 text-xs leading-relaxed whitespace-pre text-slate-100"
+      >
         {text}
       </pre>
+      <p
+        aria-live="polite"
+        className={state === "failed" ? "px-3 pb-2 text-xs text-amber-300" : "sr-only"}
+      >
+        {state === "copied"
+          ? label + "をコピーしました"
+          : state === "failed"
+            ? "コピーできませんでした。上の内容を選択してコピーしてください。"
+            : ""}
+      </p>
     </div>
   );
 }
@@ -150,7 +167,7 @@ export function McpGuide({ online }: { online: boolean }) {
       <CollapsibleTrigger asChild>
         <button
           type="button"
-          className="group flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-accent/40"
+          className="group flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         >
           <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-sm">
             <Plug className="size-5" />
@@ -171,7 +188,7 @@ export function McpGuide({ online }: { online: boolean }) {
                 : "Claude Code・Claude Desktop から、この AI 執筆補助と保存前チェックを実行できます"}
             </span>
           </span>
-          <ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+          <ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
         </button>
       </CollapsibleTrigger>
       <CollapsibleContent className="grid min-w-0 gap-5 border-t border-primary/15 bg-background/80 px-3 py-4 text-sm">
@@ -258,7 +275,7 @@ export function McpGuide({ online }: { online: boolean }) {
                   </span>
                   <span className="grid min-w-0 gap-0.5">
                     <span className="text-xs leading-snug">{summary}</span>
-                    <code className="text-[11px] break-words text-muted-foreground">
+                    <code translate="no" className="text-[11px] break-words text-muted-foreground">
                       /mcp__{mcpServerName}__
                       <wbr />
                       {name}
@@ -281,9 +298,9 @@ export function McpGuide({ online }: { online: boolean }) {
         </Step>
 
         <details className="group/tools rounded-md border bg-card">
-          <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 font-medium">
+          <summary className="flex cursor-pointer list-none items-center justify-between rounded-md px-3 py-2 font-medium outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring">
             使われる MCP ツール（{mcpTools.length}）
-            <ChevronDown className="size-4 text-muted-foreground transition-transform group-open/tools:rotate-180" />
+            <ChevronDown className="size-4 text-muted-foreground transition-transform group-open/tools:rotate-180 motion-reduce:transition-none" />
           </summary>
           <div className="grid gap-3 border-t px-3 py-3">
             {(Object.keys(mcpToolGroups) as McpToolGroup[]).map((group) => (
@@ -294,7 +311,9 @@ export function McpGuide({ online }: { online: boolean }) {
                     .filter((tool) => tool.group === group)
                     .map(({ name, summary }) => (
                       <li key={name} className="text-xs">
-                        <code className="rounded bg-muted px-1 py-0.5 text-[11px]">{name}</code>
+                        <code translate="no" className="rounded bg-muted px-1 py-0.5 text-[11px]">
+                          {name}
+                        </code>
                         <span className="text-muted-foreground"> {summary}</span>
                       </li>
                     ))}
