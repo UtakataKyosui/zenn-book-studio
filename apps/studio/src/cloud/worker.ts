@@ -17,7 +17,7 @@ import { bookTitles } from "../shared/book-titles.ts";
 import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
 import { maxLintManifestBytes, repositoryLint } from "../shared/repository-lint.ts";
-import { decodeCover } from "../shared/book-cover.ts";
+import { decodeCover, maxCoverBytes, validateCover } from "../shared/book-cover.ts";
 import {
   maxStyleGuideBytes,
   styleGuide,
@@ -131,10 +131,18 @@ async function bookSnapshot(request: Request, library: GithubLibrary, snapshot: 
   validateSource(configId, files[configId]);
   const printId = `books/${book}/print.yaml`;
   if (files[printId] !== undefined) validateSource(printId, files[printId]);
-  const cover = snapshot.entries.some(
+  // An unusable cover falls back to the generated title page, as in the local PDF.
+  let cover = false;
+  const coverEntry = snapshot.entries.find(
     (entry) =>
       entry.path === `books/${book}/cover.png` && entry.type === "blob" && entry.mode === "100644",
   );
+  if (coverEntry && (coverEntry.size ?? 0) <= maxCoverBytes) {
+    try {
+      validateCover(await library.blob(snapshot, coverEntry.path));
+      cover = true;
+    } catch {}
+  }
   const document = browserBook(files, book, { cover });
   const images: Record<string, string> = {};
   for (const [path, shadow] of Object.entries(document.images)) {
@@ -457,9 +465,13 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
       const headers: Record<string, string> = {
         "Content-Type": "image/" + (extension === "jpg" ? "jpeg" : extension),
       };
-      // The revision is the blob hash, so the bytes behind this URL never change.
-      if (url.searchParams.has("revision"))
-        headers["Cache-Control"] = "private, max-age=31536000, immutable";
+      // Only a URL whose revision matches the served blob is immutable; a stale one is not cached.
+      const revision = url.searchParams.get("revision");
+      if (revision) {
+        const current = snapshot.entries.find((entry) => entry.path === path)?.sha;
+        headers["Cache-Control"] =
+          revision === current ? "private, max-age=31536000, immutable" : "no-store";
+      }
       return new Response(bytes, { headers });
     }
   }

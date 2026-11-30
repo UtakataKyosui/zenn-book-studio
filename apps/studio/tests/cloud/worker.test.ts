@@ -584,14 +584,41 @@ test("remote branch listing works before a repository is selected and encodes pa
 test("online PDF snapshots include the book cover without a Markdown reference", async () => {
   const { call, current } = await start();
   current()["books/demo/config.yaml"] = "title: 表紙付きの本\nchapters: []\n";
-  current()["books/demo/cover.png"] = "cover-bytes";
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  current()["books/demo/cover.png"] = "$binary$" + png.toString("base64");
   const response = await call("/api/book-snapshot?book=demo");
   assert.equal(response.status, 200);
   const payload = (await response.json()) as { source: string; images: Record<string, string> };
   assert.deepEqual(payload.images, {
-    "/images/0.png": Buffer.from("cover-bytes").toString("base64"),
+    "/images/0.png": png.toString("base64"),
   });
   assert.match(payload.source, /#page\(margin: 0pt/);
+});
+
+test("online PDF snapshots fall back to the title page for an invalid cover", async () => {
+  const { call, current } = await start();
+  current()["books/demo/config.yaml"] = "title: 本\nchapters: []\n";
+  current()["books/demo/cover.png"] = "not a png";
+  const payload = (await (await call("/api/book-snapshot?book=demo")).json()) as {
+    source: string;
+    images: Record<string, string>;
+  };
+  assert.deepEqual(payload.images, {});
+  assert.doesNotMatch(payload.source, /#page\(margin: 0pt/);
+});
+
+test("cover images are cached as immutable only for the current revision", async () => {
+  const { call, current } = await start();
+  current()["books/demo/cover.png"] = "x";
+  const { bookCovers } = (await (await call("/api/library")).json()) as {
+    bookCovers: Record<string, string>;
+  };
+  const url = "/manuscripts/books/demo/cover.png?revision=";
+  assert.match((await call(url + bookCovers.demo)).headers.get("Cache-Control") ?? "", /immutable/);
+  assert.equal((await call(url + "stale")).headers.get("Cache-Control"), "no-store");
 });
 
 test("online cover uploads commit PNG bytes and reject stale replacements", async () => {

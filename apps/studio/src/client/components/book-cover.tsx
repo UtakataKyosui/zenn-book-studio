@@ -24,7 +24,11 @@ export function BookCover({
   disabled: boolean;
 }) {
   const queryClient = useQueryClient();
-  const [candidate, setCandidate] = useState<{ bytes: Uint8Array; url: string } | null>(null);
+  const [candidate, setCandidate] = useState<{
+    bytes: Uint8Array;
+    url: string;
+    revision: string | null;
+  } | null>(null);
   const [viewing, setViewing] = useState(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
@@ -54,7 +58,8 @@ export function BookCover({
       const decoded = await createImageBitmap(file);
       decoded.close();
       if (!mounted.current) return;
-      setCandidate({ bytes, url: URL.createObjectURL(file) });
+      // Keep the revision seen now, so a later refresh cannot hide another editor's change.
+      setCandidate({ bytes, url: URL.createObjectURL(file), revision: revision ?? null });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "PNG画像を読み込めませんでした");
     } finally {
@@ -67,7 +72,7 @@ export function BookCover({
     setPending(true);
     setMessage("");
     try {
-      await api.updateBookCover(book, coverBase64(candidate.bytes), revision ?? null);
+      await api.updateBookCover(book, coverBase64(candidate.bytes), candidate.revision);
       await queryClient.invalidateQueries({ queryKey: ["library"] });
       setCandidate(null);
       setMessage(online ? "選択中のブランチに表紙を保存しました" : "表紙を保存しました");
