@@ -98,17 +98,16 @@ CIはmainへのpushとPull Requestで実行します。変更されたファイ�
 
 公開ワークフローは `.github/workflows/publish.yml` です。3パッケージは同じバージョンで同時に公開します。`packages/mcp` は初回公開とTrusted Publisherの登録が済むまで公開ワークフローに含めていません。
 `v<version>` タグをpushすると、タグと3つの `package.json` のバージョンが一致する場合だけ、テストとパッケージ検証の後に `manuscript`、`core`、`studio` の順で公開します。
-`pnpm pack` で `workspace:*` を実際のバージョンに置き換えたtgzを、npmのTrusted Publishing（OIDC）で公開します。`NPM_TOKEN` は不要です。
+`pnpm pack` で `workspace:*` を実際のバージョンに置き換えたtgzを、GitHubの `npm` environmentの `NPM_TOKEN` で公開します。公開時にはprovenanceも付与します。
 
 次の外部設定が必要です。
 
-1. npmで `@utakatakyosui` スコープへの公開権限を用意します。未公開の各パッケージは、最初に権限のある端末で `pnpm pack` したtgzを `npm publish <tgz> --access public` で初回公開します。
-2. GitHubリポジトリに `npm` environmentを作り、必要に応じて承認者と公開可能なタグを設定します。
-3. npmの各パッケージ設定のTrusted Publisherに、GitHub Actions、owner `UtakataKyosui`、repository `zenn-book-studio`、workflow `publish.yml`、environment `npm` を登録します。Trusted Publisherはパッケージごとに登録が必要です。
+1. npmで `@utakatakyosui` スコープの3パッケージへの公開権限を持つトークンを用意します。CIから公開できるよう、トークンのBypass 2FAを有効にします。
+2. GitHubリポジトリの `npm` environmentに、environment secretとして `NPM_TOKEN` を登録します。必要に応じて承認者と公開可能なタグを設定します。
+3. 初回公開も同じCIで実行できます。npmのTrusted Publisherの登録は不要です。
 4. リリース時は3つの `package.json` の `version` を同じ値に更新してコミットし、`v<version>` タグを付けてpushします。
 
 CI/CDの定義を置くだけでは公開されません。タグのpushで公開が始まるため、公開対象の内容を確認してから操作してください。
-詳細は[npmのTrusted Publishing公式ドキュメント](https://docs.npmjs.com/trusted-publishers/)を参照してください。
 
 ### Actionsと依存関係の更新
 
