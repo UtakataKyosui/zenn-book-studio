@@ -454,6 +454,7 @@ textarea {
   content: attr(data-zenn-preserved);
   /* Vditor positions its own block markers with ::before; the chip stays in the text column. */
   position: static !important;
+  float: none !important;
   inset: auto !important;
   transform: none !important;
   margin: 0 !important;
