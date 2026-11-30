@@ -43,6 +43,8 @@ Markdown の編集画面で「AI 執筆補助」を開くと、校正・改善�
 
 ローカル版とオンライン版で、Claude と OpenAI のモデルを提供元ごとに選択できます。Claude は [Claude Console](https://platform.claude.com/)、GPT は [OpenAI Platform](https://platform.openai.com/api-keys) で発行した API キーを入力し、「提案を生成」を押します。Studio のサーバーが Mastra のモデルルーターを使って選択した提供元に直接リクエストします。API 利用料は各提供元でサブスクと別に計算されます。
 
+送信データは原則としてモデルの学習に使われません。ただし、提供元との契約や API アカウントのデータ共有設定による例外があります。また、学習に使われない場合も、不正利用の監視などで提供元に保持される場合があります。OpenAI へのリクエストには `store: false` を指定していますが、すべての保持を禁止するものではありません。詳しくは [Claude の API データの扱い](https://privacy.claude.com/en/articles/7996875-can-you-delete-data-that-i-sent-via-api)と [OpenAI のデータ管理方針](https://developers.openai.com/api/docs/guides/your-data)を確認してください。
+
 オンライン版の「このブラウザに保存」は、提供元ごとのキーを GitHub アカウントに紐づけた暗号化 Cookie に90日間保存します。次回はキー欄を空にして生成できます。同じ画面で更新・削除でき、ブラウザのサイトデータを消去しても削除されます。保存機能の追加前からログインしている場合は、GitHub に再ログインしてください。
 
 変更した Markdown の「保存」を押すと、保存前チェックを開きます。未保存の本文に対して導入済みの Lint を自動実行し、yomiyasu・tsuzuri の方針で AI 校正します。指摘の有無だけでは保存を止めず、「確認して保存」で保存します。指摘の修正案を反映すると未保存の編集画面へ戻り、次の保存時に再チェックします。キャンセルすると原稿を保存せずに戻ります。保存を伴うプレビューも同じチェックを通ります。未変更の Markdown と YAML 設定だけの保存には AI チェックを行いません。
