@@ -45,7 +45,8 @@ async function createRemoteBranch(runGh: typeof gh, name: string, branch: string
     base ||
     (JSON.parse(await runGh(["api", `repos/${name}`])) as { default_branch: string })
       .default_branch;
-  const ref = JSON.parse(await runGh(["api", `repos/${name}/git/ref/heads/${from}`])) as {
+  const encodedFrom = from.split("/").map(encodeURIComponent).join("/");
+  const ref = JSON.parse(await runGh(["api", `repos/${name}/git/ref/heads/${encodedFrom}`])) as {
     object: { sha: string };
   };
   try {

@@ -131,7 +131,11 @@ test("ローカルのセッションは開いている原稿ディレクトリ�
   assert.equal(localWorkspace(library, async () => {}).session().mcp, undefined);
 });
 
-test("ローカルで article/ か book/ のブランチを作成元から作ってから開く", async () => {
+test.each([
+  ["", "main"],
+  ["book/base#draft", "book/base%23draft"],
+  ["book/base%draft", "book/base%25draft"],
+])("ローカルで作成元 %s から新しいブランチを作って開く", async (base, encodedBase) => {
   const root = mkdtempSync(join(tmpdir(), "studio-new-branch-"));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const calls: string[][] = [];
@@ -140,7 +144,7 @@ test("ローカルで article/ か book/ のブランチを作成元から作っ
     runGh: async (args) => {
       calls.push(args);
       if (args[1] === "repos/author/zenn") return JSON.stringify({ default_branch: "main" });
-      if (args[1] === "repos/author/zenn/git/ref/heads/main")
+      if (args[1] === "repos/author/zenn/git/ref/heads/" + encodedBase)
         return JSON.stringify({ object: { sha: "base-sha" } });
       if (args[0] === "api") return "{}";
       const target = args[3];
@@ -161,8 +165,10 @@ test("ローカルで article/ か book/ のブランチを作成元から作っ
     /article\/ か book\//,
   );
   assert.equal(calls.length, 0);
-  await workspace.select("author/zenn", "article/my-first-post", { base: "" });
-  assert.deepEqual(calls[2], [
+  await workspace.select("author/zenn", "article/my-first-post", { base });
+  const offset = base ? 0 : 1;
+  assert.equal(calls[offset][1], "repos/author/zenn/git/ref/heads/" + encodedBase);
+  assert.deepEqual(calls[offset + 1], [
     "api",
     "--method",
     "POST",
@@ -172,6 +178,6 @@ test("ローカルで article/ か book/ のブランチを作成元から作っ
     "-f",
     "sha=base-sha",
   ]);
-  assert.deepEqual(calls[3].slice(0, 3), ["repo", "clone", "author/zenn"]);
+  assert.deepEqual(calls[offset + 2].slice(0, 3), ["repo", "clone", "author/zenn"]);
   assert.equal(workspace.session().branch, "article/my-first-post");
 });
