@@ -196,6 +196,16 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   await source.fill(metadata + "未保存の本文\n");
   await page.getByRole("button", { name: "AI 執筆補助" }).click();
   const dialog = page.getByRole("dialog", { name: "AI 執筆補助" });
+  // The local CLI shows a registration command for the manuscripts it serves.
+  const guide = dialog.locator("#mcp-guide");
+  await expect(guide.getByText("ローカルで利用")).toHaveCount(0);
+  await guide.getByRole("button", { name: /MCP 連携/ }).click();
+  await expect(guide.locator("pre")).toContainText(
+    /^claude mcp add zenn-book-studio -- \S+ \S*cli\.mjs mcp \S+$/,
+  );
+  await guide.getByRole("tab", { name: "Claude Desktop" }).click();
+  await expect(guide.locator("pre")).toContainText('"mcpServers"');
+  await guide.getByRole("button", { name: /MCP 連携/ }).click();
   await dialog.getByLabel("依頼内容").selectOption("rewrite");
   const generate = dialog.getByRole("button", { name: "提案を生成" });
   await expect(generate).toBeDisabled();

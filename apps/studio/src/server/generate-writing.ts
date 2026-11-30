@@ -7,7 +7,9 @@ import type { z } from "zod";
 import type { GenerateWritingSuggestionBody } from "../shared/api.zod.ts";
 import { writingInstructions } from "../shared/writing-assist.ts";
 import type { WritingStage } from "../shared/writing-progress.ts";
-import { researchLinks } from "./link-research.ts";
+import { technicalEditingGuide, zennNotationGuide } from "@utakatakyosui/zenn-manuscript";
+import { proofreadingGuideUsage } from "@utakatakyosui/zenn-manuscript/guides";
+import { researchLinks } from "@utakatakyosui/zenn-manuscript/links";
 import { yomiyasuSkill } from "./yomiyasu.ts";
 import { tsuzuriSkill } from "./tsuzuri.ts";
 import { rejected, WritingGenerationError } from "./writing-errors.ts";
@@ -47,24 +49,13 @@ const writingGateway = new WritingModelGateway();
 const editingSkill = createSkill({
   name: "zenn-technical-editing",
   description: "Zenn の技術記事で推敲時に維持する内容と記法。",
-  instructions:
-    "原稿の技術的な意味、手順と前提条件、コードの挙動、リンク先、Zenn 固有の記法を保持してください。バージョン、測定結果、出典を推測で補わないでください。表記と用語を揃え、原稿と同じ文体で書いてください。",
+  instructions: technicalEditingGuide,
 });
 
-// Summarized from https://zenn.dev/zenn/articles/markdown-guide. Models otherwise treat these as plain text.
 const zennNotationSkill = createSkill({
   name: "zenn-markdown",
   description: "Zenn 独自の Markdown 記法。",
-  instructions: [
-    "原稿は Zenn の Markdown です。通常の Markdown に加えて、次の Zenn 独自記法があります。",
-    "- :::message と ::: で囲むとメッセージ枠、:::message alert は警告枠になります。:::details タイトル は折りたたみです。入れ子にするときは外側を ::::（コロン4つ）にします。",
-    "- コードブロックは ```js:ファイル名 で言語とファイル名を指定します。```diff js は差分のハイライトで、行頭の + - が意味を持ちます。```mermaid は図、```html-embed は HTML と CSS の図として表示されます。",
-    "- 前後を空行で挟んだ URL だけの行はリンクカードや埋め込みになります（GitHub のファイル、X のポスト、YouTube など）。@[card](URL)、@[gist](URL)、@[codepen](URL)、@[speakerdeck](ID) などの埋め込み記法もあります。",
-    "- 画像は ![alt](URL =250x) で幅を指定でき、直後の行の *テキスト* はキャプションになります。",
-    "- $$ で囲むと KaTeX の数式ブロック、$...$ はインライン数式です。脚注は [^1] と [^1]: 内容、またはインラインの ^[内容] で書きます。",
-    "- <!-- --> は公開ページに表示されない著者用のメモです。HTML タグは <br> 以外は表示されません。",
-    "これらの記法は崩さず、URL を普通の文中に埋めてカードを消したり、::: の閉じを失ったりしないでください。",
-  ].join("\n"),
+  instructions: zennNotationGuide,
 });
 
 /** The author's rules, delimited so the model can tell where they end. */
@@ -219,11 +210,7 @@ async function writing<T>(
             zennNotationSkill.instructions,
             ...(task === "continue"
               ? []
-              : [
-                  yomiyasuSkill.instructions,
-                  tsuzuriSkill.instructions,
-                  "yomiyasu の方針は校正の判断に使ってください。回答の形式は依頼内容に従い、校正では指定された JSON スキーマ、推敲では本文だけを返してください。コード、識別子、引用、正式名称を禁止語として書き換えないでください。機械的な Lint を実行したと報告しないでください。",
-                ]),
+              : [yomiyasuSkill.instructions, tsuzuriSkill.instructions, proofreadingGuideUsage]),
             ...(styleRules ? [styleGuideInstructions(styleRules)] : []),
           ].join("\n"),
           input,

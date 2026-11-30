@@ -40,6 +40,8 @@ export function localWorkspace(
   options: {
     directory?: string;
     runGh?: typeof gh;
+    /** How an MCP client starts Studio's MCP server for a manuscript root. */
+    mcpServer?: (root: string) => { command: string; args: string[] };
   } = {},
 ) {
   const runGh = options.runGh ?? gh;
@@ -60,6 +62,7 @@ export function localWorkspace(
         login: "ローカル",
         repo: repo ?? library.root,
         branch,
+        ...(options.mcpServer ? { mcp: options.mcpServer(library.root) } : {}),
       };
     },
     async repositories(page: number) {

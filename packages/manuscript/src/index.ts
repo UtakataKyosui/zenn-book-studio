@@ -115,3 +115,12 @@ export function printMarkdown(source: string): string {
   });
   return metadata + lines.join("\n");
 }
+
+export {
+  checkSuggestion,
+  notationProblem,
+  protectedSources,
+  technicalEditingGuide,
+  zennNotationGuide,
+  type SuggestionFailure,
+} from "./suggestion.ts";

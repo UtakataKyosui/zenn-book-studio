@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import { manuscriptLinks, researchLinks } from "../../src/server/link-research.ts";
+import { manuscriptLinks, researchLinks } from "@utakatakyosui/zenn-manuscript/links";
 import { generateWritingSuggestion } from "../../src/server/generate-writing.ts";
 
 const signal = new AbortController().signal;

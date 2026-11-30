@@ -1,4 +1,6 @@
-export type WritingFailure = "zenn-notation" | "yaml-header";
+import type { SuggestionFailure } from "@utakatakyosui/zenn-manuscript";
+
+export type WritingFailure = SuggestionFailure;
 
 export class WritingGenerationError extends Error {
   readonly status: number;
