@@ -33,6 +33,10 @@ vp run dev        # CMSの開発サーバー http://127.0.0.1:5173
 | `vp run @utakatakyosui/zenn-book-studio#test:e2e` | CMSをビルドしてPlaywrightで画面を検証。事前に `apps/studio` で `vp exec playwright install chromium` を実行                 |
 | `./scripts/verify-packages.sh`                    | ビルド後に4パッケージを `pnpm pack` し、空のnpmプロジェクトへインストールしてCLIの配信、MCPサーバーの応答、PDF出力を確認    |
 
+### UI デザイン用の Claude Code スキル
+
+`.claude/skills/` に、UI の設計・レビュー用のスキル（impeccable、hallmark、web-design-guidelines、GSAP）を同梱しています。Claude Code で `/impeccable critique apps/studio/src/client/components/...` や `/web-design-guidelines <ファイル>` のように使えます。出典とライセンスは [.claude/THIRD_PARTY_SKILLS.md](.claude/THIRD_PARTY_SKILLS.md) を参照してください。
+
 ### Markdown と日本語の校正
 
 変更した Markdown を保存すると「保存前チェック」を開きます。導入済みの Lint を実行し、yomiyasu・tsuzuri の方針を組み込んだ AI 校正で確認します。指摘があっても「確認して保存」で保存できます。AI キー未設定時や実行失敗時は、明示的に省略して保存できます。保存済みキーのあるオンライン版では AI 校正が自動実行され、API 利用料が発生します。
