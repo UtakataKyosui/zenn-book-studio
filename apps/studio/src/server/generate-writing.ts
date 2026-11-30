@@ -9,13 +9,13 @@ import { writingInstructions } from "../shared/writing-assist.ts";
 import type { WritingStage } from "../shared/writing-progress.ts";
 import { technicalEditingGuide, zennNotationGuide } from "@utakatakyosui/zenn-manuscript";
 import { proofreadingGuideUsage } from "@utakatakyosui/zenn-manuscript/guides";
-import { researchLinks } from "@utakatakyosui/zenn-manuscript/links";
 import { yomiyasuSkill } from "./yomiyasu.ts";
 import { tsuzuriSkill } from "./tsuzuri.ts";
 import { rejected, WritingGenerationError } from "./writing-errors.ts";
 import {
   finishSuggestion,
   linkResearchProcessor,
+  sessionLinks,
   writingClockProcessor,
   writingRequestContext,
   zennNotationProcessor,
@@ -161,6 +161,8 @@ type WritingRequest = WritingInput & {
   apiKey: string;
   /** The style guide the server read for a request with `styleGuide`, already capped. */
   styleRules?: string;
+  /** Checked before each link request, so the Node server can refuse private addresses. */
+  allowHost?: (host: string) => Promise<boolean>;
 };
 
 interface WritingRun {
@@ -184,6 +186,7 @@ async function writing<T>(
     compareRewrite,
     researchLinks: research,
     styleRules,
+    allowHost,
   }: WritingRequest,
   disconnected: AbortSignal,
   run: (run: WritingRun) => Promise<T>,
@@ -197,7 +200,7 @@ async function writing<T>(
     const agent = writingAgent(
       new ModelRouterLanguageModel({ id: model, apiKey }, [writingGateway]),
     );
-    const session: WritingSession = { task, body, research: !!research, signal };
+    const session: WritingSession = { task, body, research: !!research, signal, allowHost };
     return await run({
       session,
       generate: (stage, base, input, schema) =>
@@ -238,7 +241,7 @@ async function generateOnce(
 ) {
   if (session.research) {
     onStage?.("research");
-    await (session.linkedPages = researchLinks(session.body, session.signal));
+    await sessionLinks(session);
   }
   onStage?.("draft");
   return generate(

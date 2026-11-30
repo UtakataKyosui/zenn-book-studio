@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
 import { renderBookPdf, type Library } from "@utakatakyosui/zenn-book-core";
+import { publicHost } from "@utakatakyosui/zenn-book-core/hosts";
 import type { LocalWorkspace } from "./workspace.ts";
 import { readAsset } from "./assets.ts";
 import {
@@ -213,6 +214,8 @@ export function createStudioHandler({
             ...input,
             apiKey: input.apiKey,
             styleRules: input.styleGuide ? readStyleGuide(library.root)?.text : undefined,
+            // Link research runs on the author's machine, so names resolving to it or its LAN are refused.
+            allowHost: (host: string) => publicHost(host),
           };
           const controller = new AbortController();
           const disconnect = () => controller.abort();

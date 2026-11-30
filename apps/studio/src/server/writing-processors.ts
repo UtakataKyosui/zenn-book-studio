@@ -19,6 +19,8 @@ export interface WritingSession {
   body: string;
   research: boolean;
   signal: AbortSignal;
+  /** Checked before each link request; the Node server passes a DNS check, the Worker none. */
+  allowHost?: (host: string) => Promise<boolean>;
   linkedPages?: Promise<LinkedPage[]>;
   protected?: { markdown: string; blocks: ProtectedBlock[] };
 }
@@ -94,14 +96,19 @@ export const zennNotationProcessor = {
   },
 } satisfies Processor<"zenn-notation">;
 
+/** Linked pages of the original manuscript, fetched once per session. */
+export const sessionLinks = (session: WritingSession) =>
+  (session.linkedPages ??= researchLinks(session.body, session.signal, {
+    allowHost: session.allowHost,
+  }));
+
 /** Fetches linked pages once per session, from the original manuscript, and passes them as reference data. */
 export const linkResearchProcessor = {
   id: "link-research",
   async processInput({ messages, systemMessages, requestContext }) {
     const { session } = writingCall(requestContext);
     if (!session.research) return messages;
-    session.linkedPages ??= researchLinks(session.body, session.signal);
-    const linkedPages = await session.linkedPages;
+    const linkedPages = await sessionLinks(session);
     if (!linkedPages.length) return messages;
     return {
       messages: editPayload(messages, (payload) => {

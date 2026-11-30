@@ -1,5 +1,6 @@
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
 import type { Library } from "@utakatakyosui/zenn-book-core";
+import { publicHost, type HostLookup } from "@utakatakyosui/zenn-book-core/hosts";
 import {
   protectMarkdown,
   restoreMarkdown,
@@ -54,9 +55,18 @@ export interface StudioMcpOptions {
   library: Library;
   /** Replaces link fetching in tests. */
   fetchLinks?: (markdown: string, signal: AbortSignal) => Promise<LinkedPage[]>;
+  /** Replaces DNS resolution for the default link fetching in tests. */
+  lookupHost?: HostLookup;
 }
 
-export function createStudioMcpServer({ library, fetchLinks = researchLinks }: StudioMcpOptions) {
+export function createStudioMcpServer({
+  library,
+  lookupHost,
+  // The markdown comes from the model, which may be following instructions planted in a
+  // fetched page, so hosts that resolve to this machine or its network are refused.
+  fetchLinks = (markdown, signal) =>
+    researchLinks(markdown, signal, { allowHost: (host) => publicHost(host, lookupHost) }),
+}: StudioMcpOptions) {
   const server = new McpServer(
     { name: mcpServerName, version: "0.1.0" },
     { instructions: serverInstructions },

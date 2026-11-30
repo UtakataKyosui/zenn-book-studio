@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { openLibrary } from "@utakatakyosui/zenn-book-core";
-import { afterEach, beforeEach, expect, test } from "vite-plus/test";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { mcpPrompts, mcpRegistration, mcpTools } from "../src/catalog.ts";
 import { createStudioMcpServer, revisionOf, serverInstructions } from "../src/index.ts";
 
@@ -408,4 +408,60 @@ test("レビュー指摘への対応: 改行コード・前付け・復元エラ
   writeFileSync(join(root, ".zenn-studio", "style.md"), Buffer.from([0x82, 0xa0]));
   const style = await call("start_writing_assist", { markdown: "本文", task: "review" });
   expect(style.content[0].text).toBe("スタイルガイドを UTF-8 で保存してください");
+});
+
+test("既定のリンク取得はプライベートアドレスに解決されるホストへリクエストしない", async () => {
+  const requested: string[] = [];
+  vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+    requested.push(new Request(input).url);
+    return new Response("<title>Doc</title><p>公開ページ</p>", {
+      headers: { "Content-Type": "text/html" },
+    });
+  });
+  const resolved: Record<string, string> = {
+    "docs.example.com": "93.184.215.14",
+    "127.0.0.1.nip.io": "127.0.0.1",
+    "localtest.me": "::1",
+    "nas.example.com": "10.0.0.5",
+  };
+  const server = createStudioMcpServer({
+    library: openLibrary(root),
+    lookupHost: async (host) => [{ address: resolved[host] ?? "0.0.0.0" }],
+  });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const direct = new Client({ name: "test", version: "1.0.0" });
+  try {
+    await Promise.all([server.connect(serverTransport), direct.connect(clientTransport)]);
+    const markdown = [
+      "[公開](https://docs.example.com/guide)",
+      "[ループバック](http://127.0.0.1.nip.io:8080/)",
+      "[v6](https://localtest.me/)",
+      "[LAN](https://nas.example.com/)",
+    ].join(" ");
+    const linked = (await direct.callTool({
+      name: "fetch_linked_pages",
+      arguments: { markdown },
+    })) as { structuredContent?: Record<string, any> };
+    expect(linked.structuredContent?.linkedPages).toEqual([
+      { url: "https://docs.example.com/guide", title: "Doc", excerpt: "公開ページ" },
+      { url: "http://127.0.0.1.nip.io:8080/", unavailable: true },
+      { url: "https://localtest.me/", unavailable: true },
+      { url: "https://nas.example.com/", unavailable: true },
+    ]);
+    const assist = (await direct.callTool({
+      name: "start_writing_assist",
+      arguments: {
+        markdown: "[LAN](https://nas.example.com/)",
+        task: "review",
+        researchLinks: true,
+      },
+    })) as { structuredContent?: Record<string, any> };
+    expect(assist.structuredContent?.linkedPages).toEqual([
+      { url: "https://nas.example.com/", unavailable: true },
+    ]);
+    expect(requested).toEqual(["https://docs.example.com/guide"]);
+  } finally {
+    await direct.close();
+    vi.unstubAllGlobals();
+  }
 });
