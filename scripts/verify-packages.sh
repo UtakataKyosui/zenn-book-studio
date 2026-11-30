@@ -21,7 +21,7 @@ if [ -n "$(ls -A "$archives")" ]; then
   echo "Package output directory must be empty: $archives" >&2
   exit 1
 fi
-for dir in packages/manuscript packages/core apps/studio; do
+for dir in packages/manuscript packages/core packages/mcp apps/studio; do
   (cd "$root/$dir" && pnpm pack --pack-destination "$archives/$(basename "$dir")" >/dev/null)
 done
 for archive in "$archives"/*/*.tgz; do
@@ -38,6 +38,22 @@ cd "$work/app"
 npm init -y >/dev/null
 npm install --no-audit --no-fund "$archives"/*/*.tgz
 ./node_modules/.bin/zenn-book-studio --help
+./node_modules/.bin/zenn-book-mcp --help
+# The MCP server answers an initialize request over stdio and lists the manuscripts.
+mcp=$(printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"verify","version":"1"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_manuscripts","arguments":{}}}' |
+  timeout 20 ./node_modules/.bin/zenn-book-mcp "$work/manuscripts")
+[[ "$mcp" == *'books/demo/intro.md'* ]] || { echo "zenn-book-mcp did not list manuscripts" >&2; exit 1; }
+echo "zenn-book-mcp ok"
+mcp=$(printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"verify","version":"1"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_manuscripts","arguments":{}}}' |
+  timeout 20 ./node_modules/.bin/zenn-book-studio mcp "$work/manuscripts")
+[[ "$mcp" == *'books/demo/intro.md'* ]] || { echo "zenn-book-studio mcp did not list manuscripts" >&2; exit 1; }
+echo "zenn-book-studio mcp ok"
 node --input-type=module -e "
 import { openLibrary, renderZenn, renderBookPdf } from '@utakatakyosui/zenn-book-core';
 import { openGithubLibrary } from '@utakatakyosui/zenn-book-core/github';

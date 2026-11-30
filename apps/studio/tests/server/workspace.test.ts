@@ -116,3 +116,17 @@ test("remote branches use separate local copies and preserve edits when switchin
   assert.equal(clones, 2);
   await assert.rejects(workspace.select("author/zenn", "--force"));
 });
+
+test("ローカルのセッションは開いている原稿ディレクトリ用のMCPサーバーの起動方法を返す", () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-mcp-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const library = openLibrary(root);
+  const workspace = localWorkspace(library, async () => {}, {
+    mcpServer: (manuscripts) => ({ command: "node", args: ["cli.mjs", "mcp", manuscripts] }),
+  });
+  assert.deepEqual(workspace.session().mcp, {
+    command: "node",
+    args: ["cli.mjs", "mcp", library.root],
+  });
+  assert.equal(localWorkspace(library, async () => {}).session().mcp, undefined);
+});

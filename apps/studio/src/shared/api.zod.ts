@@ -183,6 +183,15 @@ export const GetSessionResponse = zod.object({
   login: zod.string().nullable(),
   repo: zod.string().nullable(),
   branch: zod.string().nullable(),
+  mcp: zod
+    .object({
+      command: zod.string(),
+      args: zod.array(zod.string()),
+    })
+    .optional()
+    .describe(
+      "How an MCP client such as Claude Code starts Studio's MCP server for the open manuscripts. Only the local CLI serves it.",
+    ),
 });
 
 /**
