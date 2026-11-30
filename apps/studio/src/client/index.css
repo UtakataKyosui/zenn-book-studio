@@ -486,3 +486,99 @@ textarea {
     min-height: 44px;
   }
 }
+
+/*
+ * Phones and narrow tablets: the save actions stay pinned at the top, the editor fills the
+ * screen below them, and toolbars scroll sideways instead of wrapping into several rows.
+ */
+@media (max-width: 1023px) {
+  .studio-header.editing {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    gap: 0.5rem 0.75rem;
+    padding: 0.5rem 0.75rem;
+  }
+  .studio-header.editing .studio-brand {
+    display: none;
+  }
+  .studio-header.editing .studio-file {
+    flex: 1 1 12rem;
+  }
+  .studio-header.editing .studio-actions {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .studio-header.editing .studio-actions [data-slot="button"] {
+    flex-shrink: 0;
+  }
+  .studio-shell #status {
+    padding: 0.4rem 0.75rem;
+  }
+  .studio-shell #status:empty {
+    display: none;
+  }
+  .workspace-grid {
+    align-content: start;
+    gap: 0.75rem;
+    padding: 0.75rem;
+  }
+  .editor-column .pane-heading {
+    display: none;
+  }
+  /* One page scroll instead of a scrolling box inside the page. */
+  .editor-surface {
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+  .editor-tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .editor-tools > * {
+    flex-shrink: 0;
+  }
+  /* The writing area takes the screen under the pinned header, and shrinks with the keyboard. */
+  .editor-mode {
+    flex: none;
+    height: calc(100dvh - 5.5rem);
+    min-height: 20rem;
+  }
+  .editor-column .vditor-toolbar {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0.25rem 0.5rem !important;
+  }
+  .editor-column .vditor-toolbar > * {
+    flex-shrink: 0;
+  }
+  .editor-column .vditor-reset {
+    padding: 1rem !important;
+  }
+  /* Text smaller than 16px makes iOS zoom the page when the field is focused. */
+  .editor-column #source,
+  .editor-column textarea {
+    font-size: 16px;
+  }
+  .editor-column #source {
+    padding: 0.875rem;
+  }
+}
+@media (pointer: coarse) {
+  .editor-column .vditor-toolbar__item {
+    min-width: 40px;
+    min-height: 40px;
+    display: grid;
+    place-items: center;
+  }
+}

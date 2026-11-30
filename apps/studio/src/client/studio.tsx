@@ -10,7 +10,9 @@ import { StudioMark } from "@/components/studio-mark";
 import { Dashboard } from "@/components/dashboard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowLeft,
   BookPlus,
+  ChevronDown,
   Download,
   Eye,
   FilePlus,
@@ -127,6 +129,8 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   } | null>(null);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [printOpen, setPrintOpen] = useState(false);
+  /** On narrow screens the chapter list folds away so the editor comes first. */
+  const [outlineOpen, setOutlineOpen] = useState(false);
   const inputFrame = useRef(0);
 
   const doc = session.current;
@@ -213,6 +217,8 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
     setUndo(null);
     setSavedAt(null);
     setPrintOpen(false);
+    // Settings files open with the list shown; a chapter or article opens straight to the text.
+    setOutlineOpen(!next?.markdown);
     setDashboard(!next);
     session.current = next;
     print.current = settings;
@@ -624,15 +630,20 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
 
   return (
     <div className="studio-shell flex min-h-svh flex-col">
-      <header className="studio-header flex flex-wrap items-center gap-4 border-b px-5 py-4">
-        <div className="flex items-center gap-3">
+      <header
+        className={
+          "studio-header flex flex-wrap items-center gap-4 border-b px-5 py-4" +
+          (dashboard ? "" : " editing")
+        }
+      >
+        <div className="studio-brand flex items-center gap-3">
           <StudioMark />
           <div>
             <p className="brand-caption">ZENN BOOK STUDIO</p>
             <p className="text-lg font-semibold">原稿スタジオ</p>
           </div>
         </div>
-        <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+        <div className="studio-file flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
           {active && (
             <>
               <FileText className="size-4 shrink-0" />
@@ -656,18 +667,20 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               </span>
             ) : null)}
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="studio-actions ml-auto flex flex-wrap items-center gap-2">
           {!dashboard && (
             <Button
               variant="outline"
               disabled={busy}
+              title="原稿一覧に戻る"
               onClick={() =>
                 run(async () => {
                   if (await switchable()) open(null, freshPrint());
                 })
               }
             >
-              原稿一覧に戻る
+              <ArrowLeft className="sm:hidden" />
+              <span className="max-sm:sr-only">原稿一覧に戻る</span>
             </Button>
           )}
           {dashboard && (
@@ -692,13 +705,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               )}
             </>
           )}
-          {!dashboard && onOpenSettings && (
-            <Button variant="ghost" onClick={onOpenSettings}>
-              <Settings2 />
-              設定
-            </Button>
-          )}
-          <div className={dashboard ? "hidden" : "flex flex-wrap gap-2"}>
+          <div className={dashboard ? "hidden" : "flex gap-2 sm:flex-wrap"}>
             <Button
               id="save"
               onClick={() => requestSave()}
@@ -716,7 +723,8 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               disabled={busy || !active}
             >
               <Eye />
-              Zennで確認
+              <span className="sm:hidden">確認</span>
+              <span className="max-sm:sr-only">Zennで確認</span>
             </Button>
             {book && (
               <Button
@@ -726,10 +734,17 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 disabled={busy || !book || library.data?.pdf === false}
               >
                 <Printer />
-                技術書典向けPDF
+                <span className="sm:hidden">PDF</span>
+                <span className="max-sm:sr-only">技術書典向けPDF</span>
               </Button>
             )}
           </div>
+          {!dashboard && onOpenSettings && (
+            <Button variant="ghost" onClick={onOpenSettings} title="設定">
+              <Settings2 />
+              <span className="max-sm:sr-only">設定</span>
+            </Button>
+          )}
         </div>
       </header>
       <output
@@ -770,7 +785,28 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
             : "workspace-grid grid flex-1 gap-5 p-5 lg:grid-cols-[15rem_minmax(0,1fr)]"
         }
       >
-        <aside className="manuscript-sidebar flex min-w-0 flex-col gap-4 rounded-lg border p-4">
+        <Button
+          variant="outline"
+          className="outline-toggle justify-between lg:hidden"
+          aria-expanded={outlineOpen}
+          aria-controls="manuscript-sidebar"
+          onClick={() => setOutlineOpen((open) => !open)}
+        >
+          <span className="truncate">
+            {book ? "目次・本の設定" : "記事の一覧"}
+            <span className="ml-2 font-normal text-muted-foreground">
+              {book ? (library.data?.bookTitles?.[book] ?? book) : ""}
+            </span>
+          </span>
+          <ChevronDown className={outlineOpen ? "rotate-180" : undefined} />
+        </Button>
+        <aside
+          id="manuscript-sidebar"
+          className={
+            "manuscript-sidebar min-w-0 flex-col gap-4 rounded-lg border p-4 lg:flex" +
+            (outlineOpen ? " flex" : " hidden")
+          }
+        >
           <h1 className="text-base font-semibold break-words">
             {book ? (library.data?.bookTitles?.[book] ?? book) : "記事"}
           </h1>
@@ -881,7 +917,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               </Collapsible>
             )}
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="editor-tools flex flex-wrap items-center gap-2">
               <Tabs value={mode} onValueChange={(next) => run(() => show(next as EditMode))}>
                 <TabsList aria-label="編集モード">
                   <TabsTrigger
