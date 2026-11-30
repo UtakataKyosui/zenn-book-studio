@@ -1,7 +1,7 @@
 {
   "name": "@utakatakyosui/zenn-manuscript",
   "version": "0.1.0",
-  "description": "Isomorphic transforms that keep Zenn Markdown intact through WYSIWYG editing and print conversion",
+  "description": "Isomorphic transforms and checks that keep Zenn Markdown intact through editing, AI suggestions and print conversion",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/UtakataKyosui/zenn-book-studio.git",
@@ -14,6 +14,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./dist/index.mjs",
+    "./links": "./dist/links.mjs",
     "./package.json": "./package.json"
   },
   "publishConfig": {

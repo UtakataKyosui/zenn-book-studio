@@ -1,0 +1,45 @@
+{
+  "name": "@utakatakyosui/zenn-book-mcp",
+  "version": "0.1.0",
+  "description": "MCP server that lets Claude Code and other MCP clients read Zenn manuscripts and check their own suggestions without Studio calling a model",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/UtakataKyosui/zenn-book-studio.git",
+    "directory": "packages/mcp"
+  },
+  "bin": {
+    "zenn-book-mcp": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "dev": "vp pack --watch",
+    "prepublishOnly": "vp run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "catalog:",
+    "@utakatakyosui/zenn-book-core": "workspace:*",
+    "@utakatakyosui/zenn-manuscript": "workspace:*",
+    "yaml": "^2.9.1",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "catalog:",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

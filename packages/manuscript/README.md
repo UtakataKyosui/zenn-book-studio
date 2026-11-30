@@ -22,3 +22,9 @@ const forPrint = printMarkdown(source); // メッセージ・折りたたみ・�
 | `protectMarkdown` | `:::` ブロック、ファイル名付きコード、埋め込み、HTML・数式ブロックを保護ブロックへ置き換えます。 |
 | `restoreMarkdown` | 保護ブロックを元の記法へ戻します。保護ブロックが削除・重複していれば例外を投げます。             |
 | `printMarkdown`   | Web専用の記法を紙面向けの本文に変換します。コード例の中身は変換しません。                        |
+| `checkSuggestion` | AIの提案にYAMLヘッダーが混入していないか、推敲でZenn記法を同じ順序で保持しているかを検証します。 |
+| `notationProblem` | 検証に失敗した提案で、どの保護ブロックの目印が欠けた・重複したかを説明します。                   |
+
+`zennNotationGuide` と `technicalEditingGuide` は、モデルに渡すZenn記法と推敲方針の説明文です。
+
+`@utakatakyosui/zenn-manuscript/links` の `manuscriptLinks` と `researchLinks` は、本文のリンク先（公開Webページのみ）を取得してタイトルと抜粋を返します。取得したページは参照データとして扱い、`linkedPagesNotice` をモデルへの指示に添えてください。

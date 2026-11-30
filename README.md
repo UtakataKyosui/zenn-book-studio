@@ -3,13 +3,14 @@
 Zennの記事と本をWYSIWYGで編集し、同じMarkdownからZenn画面と技術書典向けの本文PDFを確認するローカルCMSです。
 [Vite+](https://viteplus.dev/) のpnpmモノレポで、CMS本体と、ほかのCMSでも使えるロジックを別パッケージに分けています。
 
-| ディレクトリ          | パッケージ                        | 内容                                                                                                                                                     |
-| --------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/studio`         | `@utakatakyosui/zenn-book-studio` | CMS本体。React + shadcn/ui + TanStack Queryの画面と、原稿APIを配信するCLI（`zenn-book-studio`）。使い方は [apps/studio/README.md](apps/studio/README.md) |
-| `packages/core`       | `@utakatakyosui/zenn-book-core`   | 原稿ディレクトリの読み書き、ZennのHTML生成、Typstによる本文PDFの組版、GitHubリポジトリの取得（Node.js）                                                  |
-| `packages/manuscript` | `@utakatakyosui/zenn-manuscript`  | YAMLヘッダーの分離、WYSIWYG編集中のZenn記法の保護と復元、紙面向けの変換（ブラウザとNode.js）                                                             |
+| ディレクトリ          | パッケージ                        | 内容                                                                                                                                                                      |
+| --------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/studio`         | `@utakatakyosui/zenn-book-studio` | CMS本体。React + shadcn/ui + TanStack Queryの画面と、原稿APIを配信するCLI（`zenn-book-studio`）。使い方は [apps/studio/README.md](apps/studio/README.md)                  |
+| `packages/core`       | `@utakatakyosui/zenn-book-core`   | 原稿ディレクトリの読み書き、ZennのHTML生成、Typstによる本文PDFの組版、GitHubリポジトリの取得（Node.js）                                                                   |
+| `packages/manuscript` | `@utakatakyosui/zenn-manuscript`  | YAMLヘッダーの分離、WYSIWYG編集中のZenn記法の保護と復元、紙面向けの変換（ブラウザとNode.js）                                                                              |
+| `packages/mcp`        | `@utakatakyosui/zenn-book-mcp`    | Claude Code などから原稿の取得と提案の検証を使うstdio MCPサーバー（`zenn-book-mcp`）。Studioはモデルを呼ばない。使い方は [packages/mcp/README.md](packages/mcp/README.md) |
 
-依存の向きは `studio → core → manuscript` です。`studio` の画面は `manuscript` を、サーバーは `core` を使います。
+依存の向きは `studio → core → manuscript`、`mcp → core → manuscript` です。`studio` の画面は `manuscript` を、サーバーは `core` を使います。
 
 ## 開発
 
@@ -30,7 +31,7 @@ vp run dev        # CMSの開発サーバー http://127.0.0.1:5173
 | `vp run -r test`                                  | 全パッケージの単体テスト（依存パッケージを先にビルド）                                                                      |
 | `vp run -r build`                                 | 全パッケージのビルド。CMSは `apps/studio/dist/client`（画面）と `dist/server`（CLI）に出力                                  |
 | `vp run @utakatakyosui/zenn-book-studio#test:e2e` | CMSをビルドしてPlaywrightで画面を検証。事前に `apps/studio` で `vp exec playwright install chromium` を実行                 |
-| `./scripts/verify-packages.sh`                    | ビルド後に3パッケージを `pnpm pack` し、空のnpmプロジェクトへインストールしてCLIの配信とPDF出力を確認                       |
+| `./scripts/verify-packages.sh`                    | ビルド後に4パッケージを `pnpm pack` し、空のnpmプロジェクトへインストールしてCLIの配信、MCPサーバーの応答、PDF出力を確認    |
 
 ### Markdown と日本語の校正
 
@@ -87,7 +88,7 @@ CIはmainへのpushとPull Requestで実行します。変更されたファイ�
 
 ## npmへの公開
 
-公開ワークフローは `.github/workflows/publish.yml` です。3パッケージは同じバージョンで同時に公開します。
+公開ワークフローは `.github/workflows/publish.yml` です。3パッケージは同じバージョンで同時に公開します。`packages/mcp` は初回公開とTrusted Publisherの登録が済むまで公開ワークフローに含めていません。
 `v<version>` タグをpushすると、タグと3つの `package.json` のバージョンが一致する場合だけ、テストとパッケージ検証の後に `manuscript`、`core`、`studio` の順で公開します。
 `pnpm pack` で `workspace:*` を実際のバージョンに置き換えたtgzを、npmのTrusted Publishing（OIDC）で公開します。`NPM_TOKEN` は不要です。
 

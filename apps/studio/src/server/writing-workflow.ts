@@ -5,7 +5,7 @@ import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
 import { WritingComparison, writingInstructions } from "../shared/writing-assist.ts";
 import type { WritingStage } from "../shared/writing-progress.ts";
-import { researchLinks } from "./link-research.ts";
+import { researchLinks } from "@utakatakyosui/zenn-manuscript/links";
 import { fromWorkflowError, rejected, ZennNotationError } from "./writing-errors.ts";
 import {
   finishSuggestion,

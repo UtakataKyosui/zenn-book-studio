@@ -1,5 +1,12 @@
 import { expect, test } from "vite-plus/test";
-import { splitManuscript, protectMarkdown, restoreMarkdown, printMarkdown } from "../src/index.ts";
+import {
+  checkSuggestion,
+  notationProblem,
+  splitManuscript,
+  protectMarkdown,
+  restoreMarkdown,
+  printMarkdown,
+} from "../src/index.ts";
 
 test("YAMLヘッダーは改行と未知の設定を含めて保持する", () => {
   const metadata = '---\r\ntitle: "章"\r\ncustom: true\r\n---\r\n';
@@ -55,4 +62,32 @@ test("CRLFのコードフェンス内を保持し、ファイル名だけを取�
   const source =
     "```md:a.md\r\n:::message\r\nx\r\n:::\r\n```\r\n```ts:src/a.ts\r\nconst x = 1;\r\n```\r\n";
   expect(printMarkdown(source)).toBe(source.replace("md:a.md", "md").replace("ts:src/a.ts", "ts"));
+});
+
+test("推敲の提案はZennブロックを同じ順序で保持したときだけ受け付ける", () => {
+  const original = "導入\n\n:::message\n注意\n:::\n\n@[card](https://example.com)\n";
+  const kept = "改稿した導入\n\n:::message\n注意\n:::\n\n@[card](https://example.com)\n";
+  expect(checkSuggestion(original, kept, { preserveNotation: true })).toEqual({ text: kept });
+  const swapped = "@[card](https://example.com)\n\n:::message\n注意\n:::\n";
+  expect(checkSuggestion(original, swapped, { preserveNotation: true })).toEqual({
+    failure: "zenn-notation",
+  });
+  expect(checkSuggestion(original, "続き", { preserveNotation: false })).toEqual({ text: "続き" });
+  expect(
+    checkSuggestion(original, "---\ntitle: x\n---\n本文", { preserveNotation: false }),
+  ).toEqual({ failure: "yaml-header" });
+});
+
+test("目印が残った提案は復元してから検証し、問題の目印を説明する", () => {
+  const original = "導入\n\n:::message\n注意\n:::\n";
+  const { markdown, blocks } = protectMarkdown(original, "t");
+  const checked = checkSuggestion(original, markdown.replace("導入", "改稿"), {
+    preserveNotation: true,
+    blocks,
+  });
+  expect("text" in checked && checked.text).toMatch(/^改稿\n+:::message\n注意\n:::$/);
+  expect(notationProblem(blocks, "改稿")).toBe(`目印 ${blocks[0].id} がありません。`);
+  expect(notationProblem(blocks, markdown + markdown)).toBe(
+    `目印 ${blocks[0].id} が2回出てきます。`,
+  );
 });
