@@ -11,11 +11,13 @@ export function BranchPicker({
   value,
   onChange,
   disabled,
+  label = "使用するリモートブランチ",
 }: {
   repo: string;
   value: string;
   onChange: (value: string) => void;
   disabled: boolean;
+  label?: string;
 }) {
   // Wait until typing pauses so partial names do not each hit the GitHub API.
   const [settled, setSettled] = useState(repo);
@@ -33,10 +35,10 @@ export function BranchPicker({
   const branches = [...new Set(query.data?.pages.flatMap((page) => page.branches) ?? [])];
   return (
     <div className="grid gap-2">
-      <Label htmlFor="remote-branch">使用するリモートブランチ</Label>
+      <Label htmlFor="remote-branch">{label}</Label>
       <select
         id="remote-branch"
-        className="rounded-md border bg-background px-2 py-1"
+        className="native-select"
         value={value}
         disabled={disabled || !validRepository(repo)}
         onChange={(event) => onChange(event.target.value)}
@@ -81,7 +83,7 @@ export function BranchPicker({
           </Button>
         )}
       </div>
-      <Label htmlFor="branch">ブランチ名を直接入力（空欄ならデフォルト）</Label>
+      <Label htmlFor="branch">{label}の名前を直接入力（空欄ならデフォルト）</Label>
       <Input
         id="branch"
         name="branch"

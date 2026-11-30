@@ -23,6 +23,23 @@ export function validBranch(value: string) {
   );
 }
 
+/** Kinds a new branch can start with, so branch names follow one convention. */
+export const branchPrefixes = [
+  { prefix: "article/", label: "記事（article/）" },
+  { prefix: "book/", label: "本（book/）" },
+] as const;
+
+/** Whether `value` is a valid branch name under one of {@link branchPrefixes}, with text after it. */
+export function validNewBranch(value: string) {
+  return (
+    branchPrefixes.some(({ prefix }) => value.startsWith(prefix) && value.length > prefix.length) &&
+    validBranch(value)
+  );
+}
+
+export const newBranchRule =
+  "新しいブランチ名は article/ か book/ で始め、続けて英数字・ハイフン・スラッシュなどで名前を付けてください";
+
 export function branchPage(value: unknown, page: number) {
   if (
     !Array.isArray(value) ||

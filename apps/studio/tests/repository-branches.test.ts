@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { branchPage, validBranch } from "../src/shared/repository-branches.ts";
+import { branchPage, validBranch, validNewBranch } from "../src/shared/repository-branches.ts";
 
 test.each(["main", "feature/draft", "draft-1.2", "執筆/第1章"])(
   "accepts remote branch %s",
@@ -45,3 +45,16 @@ test("validates and paginates branch responses", () => {
   expect(() => branchPage([{ name: null }], 1)).toThrow();
   expect(branchPage([{ name: "HEAD" }, { name: "main" }], 1).branches).toEqual(["main"]);
 });
+
+test.each(["article/my-first-post", "book/typescript-guide/chapter-2", "article/2026.11"])(
+  "accepts new branch %s under a kind prefix",
+  (value) => {
+    expect(validNewBranch(value)).toBe(true);
+  },
+);
+test.each(["article/", "book", "feature/x", "main", "article/a b", "book/a..b", "article/x.lock"])(
+  "rejects new branch %s",
+  (value) => {
+    expect(validNewBranch(value)).toBe(false);
+  },
+);
