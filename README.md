@@ -109,6 +109,14 @@ CIはmainへのpushとPull Requestで実行します。変更されたファイ�
 
 CI/CDの定義を置くだけでは公開されません。タグのpushで公開が始まるため、公開対象の内容を確認してから操作してください。
 
+バージョン更新のコミットをmainにマージしたら、mainの最新コミットにタグを付けてpushします（例は `0.1.0` の場合）。
+
+```sh
+git checkout main && git pull
+git tag v0.1.0
+git push origin v0.1.0
+```
+
 ### Actionsと依存関係の更新
 
 ワークフローが使うActionsは `.github/workflows/actions.lock` でコミットに固定しています。
