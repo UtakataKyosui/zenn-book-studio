@@ -42,31 +42,31 @@ type Icon = ComponentType<{ className?: string }>;
 const promptStyles: Record<string, { icon: Icon; tone: string }> = {
   review_manuscript: {
     icon: SpellCheck,
-    tone: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-800",
+    tone: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   },
   rewrite_manuscript: {
     icon: PenLine,
-    tone: "bg-blue-50 text-blue-700 ring-blue-200 dark:bg-blue-950 dark:text-blue-300 dark:ring-blue-800",
+    tone: "bg-blue-50 text-blue-700 ring-blue-200",
   },
   continue_manuscript: {
     icon: FilePenLine,
-    tone: "bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-950 dark:text-violet-300 dark:ring-violet-800",
+    tone: "bg-violet-50 text-violet-700 ring-violet-200",
   },
   pre_save_check: {
     icon: ListChecks,
-    tone: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:ring-amber-800",
+    tone: "bg-amber-50 text-amber-700 ring-amber-200",
   },
   independent_review: {
     icon: ScanSearch,
-    tone: "bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-950 dark:text-sky-300 dark:ring-sky-800",
+    tone: "bg-sky-50 text-sky-700 ring-sky-200",
   },
 };
 
 const groupTones: Record<McpToolGroup, string> = {
-  manuscript: "bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-200",
-  assist: "bg-violet-100 text-violet-800 dark:bg-violet-900 dark:text-violet-200",
-  check: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200",
-  reference: "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200",
+  manuscript: "bg-sky-100 text-sky-800",
+  assist: "bg-violet-100 text-violet-800",
+  check: "bg-emerald-100 text-emerald-800",
+  reference: "bg-amber-100 text-amber-800",
 };
 
 const promises: { icon: Icon; label: string }[] = [
@@ -85,7 +85,7 @@ function CopyBlock({ label, language, text }: { label: string; language: string;
     reset.current = setTimeout(() => setState("idle"), 2000);
   };
   return (
-    <div className="min-w-0 overflow-hidden rounded-md bg-slate-900 ring-1 ring-slate-800 dark:bg-slate-950">
+    <div className="min-w-0 overflow-hidden rounded-md bg-slate-900 ring-1 ring-slate-800">
       <div className="flex items-center justify-between gap-2 border-b border-slate-700/70 bg-slate-800/80 px-3 py-1">
         <span className="font-mono text-[11px] tracking-wide text-slate-400 uppercase">
           {language}
@@ -162,7 +162,7 @@ export function McpGuide({ online }: { online: boolean }) {
   return (
     <Collapsible
       id="mcp-guide"
-      className="min-w-0 overflow-hidden rounded-lg border border-primary/25 bg-gradient-to-br from-accent/70 via-background to-background"
+      className="min-w-0 overflow-hidden rounded-lg border border-primary/25 bg-card"
     >
       <CollapsibleTrigger asChild>
         <button
@@ -175,12 +175,8 @@ export function McpGuide({ online }: { online: boolean }) {
           <span className="grid flex-1 gap-0.5">
             <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
               Claude のサブスクで使う（MCP 連携）
-              <Badge className="bg-emerald-600 text-white dark:bg-emerald-500">API キー不要</Badge>
-              {online && (
-                <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                  ローカルで利用
-                </Badge>
-              )}
+              <Badge className="bg-emerald-700 text-white">API キー不要</Badge>
+              {online && <Badge className="bg-amber-100 text-amber-800">ローカルで利用</Badge>}
             </span>
             <span className="text-xs text-muted-foreground">
               {online
@@ -192,7 +188,7 @@ export function McpGuide({ online }: { online: boolean }) {
         </button>
       </CollapsibleTrigger>
       <CollapsibleContent className="grid min-w-0 gap-5 border-t border-primary/15 bg-background/80 px-3 py-4 text-sm">
-        <div className="grid gap-2 rounded-md border border-primary/20 bg-accent/50 p-3">
+        <div className="grid gap-2 rounded-md bg-accent/60 p-3">
           <p className="text-accent-foreground">
             Claude Pro / Max のサブスク用トークンは Studio
             に入力できません（第三者のアプリがモデルの呼び出しに使うことは規約で認められていません）。代わりに
@@ -213,7 +209,7 @@ export function McpGuide({ online }: { online: boolean }) {
 
         <Step number={1} title="Claude に登録する">
           {online ? (
-            <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800">
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-800 ring-1 ring-amber-200">
               オンライン版の画面からは MCP 連携を使えません。原稿リポジトリを手元に clone
               し、下のコマンドの /path/to/manuscripts
               をそのディレクトリに置き換えて登録してください。
@@ -226,12 +222,12 @@ export function McpGuide({ online }: { online: boolean }) {
             </p>
           )}
           <Tabs defaultValue="code" className="min-w-0">
-            <TabsList aria-label="登録先">
-              <TabsTrigger value="code">
+            <TabsList aria-label="登録先" className="grid h-auto w-full max-w-sm grid-cols-2">
+              <TabsTrigger value="code" className="min-w-0 px-2 max-sm:[&_svg]:hidden">
                 <Terminal />
                 Claude Code
               </TabsTrigger>
-              <TabsTrigger value="desktop">
+              <TabsTrigger value="desktop" className="min-w-0 px-2 max-sm:[&_svg]:hidden">
                 <BookOpenCheck />
                 Claude Desktop
               </TabsTrigger>
@@ -265,7 +261,7 @@ export function McpGuide({ online }: { online: boolean }) {
             {mcpPrompts.map(({ name, summary }) => {
               const { icon: Icon, tone } = promptStyles[name] ?? promptStyles.rewrite_manuscript;
               return (
-                <li key={name} className="flex gap-2.5 rounded-md border bg-card p-2.5">
+                <li key={name} className="flex gap-2.5 rounded-md bg-muted/50 p-2.5">
                   <span
                     className={
                       "flex size-8 shrink-0 items-center justify-center rounded-md ring-1 " + tone
@@ -297,12 +293,12 @@ export function McpGuide({ online }: { online: boolean }) {
           </p>
         </Step>
 
-        <details className="group/tools rounded-md border bg-card">
+        <details className="group/tools rounded-md bg-muted/50">
           <summary className="flex cursor-pointer list-none items-center justify-between rounded-md px-3 py-2 font-medium outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring">
             使われる MCP ツール（{mcpTools.length}）
             <ChevronDown className="size-4 text-muted-foreground transition-transform group-open/tools:rotate-180 motion-reduce:transition-none" />
           </summary>
-          <div className="grid gap-3 border-t px-3 py-3">
+          <div className="grid gap-3 border-t border-border/70 px-3 py-3">
             {(Object.keys(mcpToolGroups) as McpToolGroup[]).map((group) => (
               <div key={group} className="grid gap-1.5">
                 <Badge className={groupTones[group]}>{mcpToolGroups[group]}</Badge>
