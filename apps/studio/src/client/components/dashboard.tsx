@@ -272,7 +272,7 @@ export function Dashboard({
           </form>
         </div>
         <p className="mb-4 text-xs text-muted-foreground">
-          入力中はタイトル・ファイル名で絞り込み。「意味検索」で本文も含めて探せます。初回はモデルをダウンロードします。原稿は外部へ送信しません。
+          入力中はタイトル・ファイル名で絞り込み。「意味検索」で本文も含めて探せます。初回はモデルをダウンロードします。原稿と検索語はブラウザ内で処理し、外部への送信やモデルの学習には使いません。
         </p>
         <p role="status" aria-live="polite" className="mb-3 text-sm text-muted-foreground">
           {progress ||

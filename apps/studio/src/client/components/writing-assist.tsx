@@ -249,7 +249,7 @@ export function WritingAssist({
           <DialogTitle>{saveCheck ? "保存前チェック" : "AI 執筆補助"}</DialogTitle>
           <DialogDescription>
             本文と追加の要望を選んだモデルの提供元へ送信します。API
-            の利用料はサブスクとは別に計算されます。
+            の利用料はサブスクとは別に計算されます。送信データは原則としてモデルの学習に使われません（提供元との契約やデータ共有設定による例外があります）。不正利用の監視などで提供元に保持される場合があります。
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
