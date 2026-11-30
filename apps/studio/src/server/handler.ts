@@ -243,10 +243,10 @@ export function createStudioHandler({
           return true;
         }
         if (workspace && url.pathname === "/api/repository") {
-          const { repo, branch } = decode(SelectRepositoryBody, data, () =>
+          const { repo, branch, create, base } = decode(SelectRepositoryBody, data, () =>
             Error("リポジトリを選択してください"),
           );
-          await workspace.select(repo, branch);
+          await workspace.select(repo, branch, create ? { base } : undefined);
           send(res, "text/plain; charset=utf-8", "リポジトリを開きました");
           return true;
         }

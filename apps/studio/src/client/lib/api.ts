@@ -194,8 +194,12 @@ export const apiEffect = {
     json(ListRepositoriesResponse, "/api/repositories" + query("page", page)),
   branches: (repo: string, page: number) =>
     json(ListBranchesResponse, "/api/branches" + query("repo", repo) + "&page=" + page),
-  selectRepository: (repo: string, branch: string) =>
-    text("/api/repository", send("PUT", { repo, branch })),
+  /** Opens a repository; with `create`, first creates `branch` from `create.base` on GitHub. */
+  selectRepository: (repo: string, branch: string, create?: { base: string }) =>
+    text(
+      "/api/repository",
+      send("PUT", { repo, branch, ...(create && { create: true, base: create.base }) }),
+    ),
   updateBookCover: (book: string, image: string, original: string | null) =>
     text("/api/book-cover" + query("book", book), send("PUT", { image, original })),
   library: () => json(GetLibraryResponse, "/api/library"),

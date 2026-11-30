@@ -38,7 +38,13 @@ import {
   WritingGenerationError,
 } from "../server/generate-writing.ts";
 import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
-import { branchPage, validBranch, validRepository } from "../shared/repository-branches.ts";
+import {
+  branchPage,
+  newBranchRule,
+  validBranch,
+  validNewBranch,
+  validRepository,
+} from "../shared/repository-branches.ts";
 import {
   parseDocument,
   stringify,
@@ -353,6 +359,8 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
       throw new HttpError(403, "書き込み権限のあるリポジトリを指定してください");
     const branch = data.branch?.trim() || info.default_branch;
     if (!validBranch(branch)) throw new HttpError(400, "ブランチ名を確認してください");
+    if (data.create)
+      await createBranch(session.token, repo, branch, data.base?.trim() || info.default_branch);
     await new GithubLibrary(session.token, repo, branch).snapshot();
     return new Response("リポジトリを開きました", {
       headers: { "Set-Cookie": await writeSession({ ...session, repo, branch }, env) },
@@ -599,6 +607,26 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
     return json({ id });
   }
   return text("Not found", 404);
+}
+
+const refPath = (branch: string) =>
+  "/git/ref/heads/" + branch.split("/").map(encodeURIComponent).join("/");
+
+/** Creates `branch` on GitHub from the tip of `base`, refusing names outside the convention. */
+async function createBranch(token: string, repo: string, branch: string, base: string) {
+  if (!validNewBranch(branch)) throw new HttpError(400, newBranchRule);
+  if (!validBranch(base)) throw new HttpError(400, "作成元のブランチ名を確認してください");
+  const github = new GithubLibrary(token, repo, "");
+  const exists = await github.api(refPath(branch)).then(
+    () => true,
+    (error: unknown) => {
+      if (error instanceof HttpError && error.status === 404) return false;
+      throw error;
+    },
+  );
+  if (exists) throw new HttpError(409, "同じ名前のブランチがあります。別の名前にしてください");
+  const from = await github.api<{ object: { sha: string } }>(refPath(base));
+  await github.api("/git/refs", "POST", { ref: "refs/heads/" + branch, sha: from.object.sha });
 }
 
 export default {

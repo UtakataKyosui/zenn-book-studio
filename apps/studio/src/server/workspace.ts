@@ -8,7 +8,12 @@ import { createHash } from "node:crypto";
 import { openLibrary, type Library } from "@utakatakyosui/zenn-book-core";
 import { githubRepository, openGithubLibrary } from "@utakatakyosui/zenn-book-core/github";
 import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
-import { branchPage, validBranch } from "../shared/repository-branches.ts";
+import {
+  branchPage,
+  newBranchRule,
+  validBranch,
+  validNewBranch,
+} from "../shared/repository-branches.ts";
 
 const exec = promisify(execFile);
 function currentBranch(root: string) {
@@ -30,6 +35,33 @@ async function gh(args: string[]) {
   } catch {
     throw Error(
       "GitHub CLI（gh）が必要です。ターミナルで gh auth login を実行してから、もう一度お試しください。",
+    );
+  }
+}
+
+/** Creates `branch` on GitHub from `base` (or the default branch) with the GitHub CLI. */
+async function createRemoteBranch(runGh: typeof gh, name: string, branch: string, base: string) {
+  const from =
+    base ||
+    (JSON.parse(await runGh(["api", `repos/${name}`])) as { default_branch: string })
+      .default_branch;
+  const ref = JSON.parse(await runGh(["api", `repos/${name}/git/ref/heads/${from}`])) as {
+    object: { sha: string };
+  };
+  try {
+    await runGh([
+      "api",
+      "--method",
+      "POST",
+      `repos/${name}/git/refs`,
+      "-f",
+      `ref=refs/heads/${branch}`,
+      "-f",
+      `sha=${ref.object.sha}`,
+    ]);
+  } catch {
+    throw Error(
+      "ブランチを作成できませんでした。同じ名前のブランチがないか、書き込み権限があるかを確認してください",
     );
   }
 }
@@ -81,13 +113,17 @@ export function localWorkspace(
         page,
       );
     },
-    async select(value: string, selectedBranch = "") {
+    async select(value: string, selectedBranch = "", create?: { base?: string }) {
       const name = githubRepository(value);
       const requested = selectedBranch.trim();
       if (requested && !validBranch(requested)) throw Error("ブランチ名を確認してください");
+      if (create && !validNewBranch(requested)) throw Error(newBranchRule);
+      const base = create?.base?.trim() ?? "";
+      if (base && !validBranch(base)) throw Error("作成元のブランチ名を確認してください");
       if (switching) throw Error("リポジトリを切り替え中です");
       switching = true;
       try {
+        if (create) await createRemoteBranch(runGh, name, requested, base);
         const target = requested
           ? join(directory, ".branches", name, createHash("sha256").update(requested).digest("hex"))
           : join(directory, name);

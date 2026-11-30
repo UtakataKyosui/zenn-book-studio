@@ -254,6 +254,16 @@ export const SelectRepositoryBody = zod.object({
     .describe(
       "Empty means the default branch. The local CLI uses a separate copy per explicitly selected branch.",
     ),
+  create: zod
+    .boolean()
+    .optional()
+    .describe("Creates `branch` on GitHub first. It must start with article/ or book/."),
+  base: zod
+    .string()
+    .optional()
+    .describe(
+      "Branch the new branch starts from when `create` is set. Empty means the default branch.",
+    ),
 });
 
 export const SelectRepositoryResponse = zod.string();

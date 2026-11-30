@@ -239,6 +239,12 @@ paths:
                 branch:
                   type: string
                   description: Empty means the default branch. The local CLI uses a separate copy per explicitly selected branch.
+                create:
+                  type: boolean
+                  description: Creates `branch` on GitHub first. It must start with article/ or book/.
+                base:
+                  type: string
+                  description: Branch the new branch starts from when `create` is set. Empty means the default branch.
       responses:
         "200":
           $ref: "#/components/responses/Message"
