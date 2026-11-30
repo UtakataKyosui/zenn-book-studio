@@ -159,9 +159,16 @@ export function McpGuide({ online }: { online: boolean }) {
             <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
               Claude のサブスクで使う（MCP 連携）
               <Badge className="bg-emerald-600 text-white dark:bg-emerald-500">API キー不要</Badge>
+              {online && (
+                <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+                  ローカルで利用
+                </Badge>
+              )}
             </span>
             <span className="text-xs text-muted-foreground">
-              Claude Code・Claude Desktop から、この AI 執筆補助と保存前チェックを実行できます
+              {online
+                ? "原稿リポジトリを手元に置くと、Claude Code・Claude Desktop から AI 執筆補助と保存前チェックを実行できます"
+                : "Claude Code・Claude Desktop から、この AI 執筆補助と保存前チェックを実行できます"}
             </span>
           </span>
           <ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
@@ -190,8 +197,9 @@ export function McpGuide({ online }: { online: boolean }) {
         <Step number={1} title="Claude に登録する">
           {online ? (
             <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800">
-              オンライン版では MCP
-              連携を使えません。手元の原稿ディレクトリでパスを置き換えて登録してください。
+              オンライン版の画面からは MCP 連携を使えません。原稿リポジトリを手元に clone
+              し、下のコマンドの /path/to/manuscripts
+              をそのディレクトリに置き換えて登録してください。
             </p>
           ) : (
             <p className="text-muted-foreground">
