@@ -11,6 +11,13 @@ import { repositoryChoices, type GithubRepositoryInfo } from "../shared/reposito
 import { branchPage, validBranch } from "../shared/repository-branches.ts";
 
 const exec = promisify(execFile);
+function currentBranch(root: string) {
+  return new Promise<string | null>((resolve) =>
+    execFile("git", ["-C", root, "symbolic-ref", "--short", "HEAD"], (error, stdout) =>
+      resolve(error ? null : String(stdout).trim()),
+    ),
+  );
+}
 async function gh(args: string[]) {
   try {
     return (
@@ -92,17 +99,8 @@ export function localWorkspace(
           ]);
         // Existing worktrees must belong to the requested repository. Never pull or reset edits.
         const next = openGithubLibrary(name, await realpath(target));
-        const actualBranch = await exec("git", [
-          "-C",
-          next.root,
-          "symbolic-ref",
-          "--short",
-          "HEAD",
-        ]).then(
-          (result) => result.stdout.trim(),
-          // Detached HEAD (a checked-out tag or commit) still opens when no branch was requested.
-          () => null,
-        );
+        // A detached HEAD (a checked-out tag or commit) still opens when no branch was requested.
+        const actualBranch = await currentBranch(next.root);
         if (requested && actualBranch !== requested)
           throw Error(
             "作業コピーのブランチが変更されています。既存の編集を保護するため切り替えを中止しました",
