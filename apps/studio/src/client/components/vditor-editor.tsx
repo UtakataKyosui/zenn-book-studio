@@ -26,14 +26,71 @@ const TOOLBAR = [
 interface Props {
   disabled: boolean;
   onReady: (editor: Vditor | null, error?: string) => void;
+  /** Called after each edit, so the page can show whether the manuscript has unsaved changes. */
+  onInput?: () => void;
+  /** Label for a preserved Zenn block, by the marker id the editor shows. */
+  describePreserved?: (id: string) => string | undefined;
+  /** Opens a preserved block for editing, by its marker id. */
+  onEditPreserved?: (id: string) => void;
+}
+
+const markerSelector = 'code[class~="language-zenn-preserved"]';
+
+/** Shows each preserved Zenn block as a labelled, read-only chip instead of its marker id. */
+function decoratePreserved(root: HTMLElement, describe: Props["describePreserved"]) {
+  for (const code of root.querySelectorAll<HTMLElement>(markerSelector)) {
+    const block = code.closest<HTMLElement>('[data-type="code-block"]');
+    const id = code.textContent?.trim() ?? "";
+    const label = describe?.(id);
+    if (!block || !label) continue;
+    const text = `Zenn 記法・${label}（クリックで Markdown モードで編集）`;
+    if (block.dataset.zennPreserved === text) continue;
+    block.dataset.zennPreserved = text;
+    block.dataset.zennPreservedId = id;
+    block.contentEditable = "false";
+    block.title = "Markdown モードで編集";
+  }
 }
 
 /** Vditor WYSIWYG editor. Lute and locale files are served locally from /vendor/vditor. */
-export function VditorEditor({ disabled, onReady }: Props) {
+export function VditorEditor({
+  disabled,
+  onReady,
+  onInput,
+  describePreserved,
+  onEditPreserved,
+}: Props) {
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<Vditor | null>(null);
-  const latest = useRef({ onReady, disabled });
-  latest.current = { onReady, disabled };
+  const latest = useRef({ onReady, disabled, onInput, describePreserved, onEditPreserved });
+  latest.current = { onReady, disabled, onInput, describePreserved, onEditPreserved };
+
+  useEffect(() => {
+    const root = host.current!;
+    // Vditor rebuilds blocks as it renders, so markers are relabelled after every change.
+    const observer = new MutationObserver(() =>
+      decoratePreserved(root, latest.current.describePreserved),
+    );
+    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    const open = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent && event.key !== "Enter") return;
+      const block = (event.target as HTMLElement).closest<HTMLElement>("[data-zenn-preserved-id]");
+      if (!block) return;
+      event.preventDefault();
+      latest.current.onEditPreserved?.(block.dataset.zennPreservedId!);
+    };
+    // Vditor reports input only after its undo delay; the native event shows edits at once.
+    const input = () => latest.current.onInput?.();
+    root.addEventListener("click", open);
+    root.addEventListener("keydown", open);
+    root.addEventListener("input", input);
+    return () => {
+      observer.disconnect();
+      root.removeEventListener("click", open);
+      root.removeEventListener("keydown", open);
+      root.removeEventListener("input", input);
+    };
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -56,7 +113,8 @@ export function VditorEditor({ disabled, onReady }: Props) {
         mode: "wysiwyg",
         height: 560,
         cache: { enable: false },
-        counter: { enable: true },
+        counter: { enable: true, type: "text" },
+        input: () => latest.current.onInput?.(),
         toolbar: TOOLBAR.map((name) => (name === "|" ? name : { name, tipPosition: "s" as const })),
         preview: {
           markdown: { codeBlockPreview: false, mathBlockPreview: false },
@@ -69,6 +127,8 @@ export function VditorEditor({ disabled, onReady }: Props) {
             return;
           }
           instance.current = editor!;
+          // Vditor names its counter by type ("text"); give the number a Japanese name.
+          host.current?.querySelector(".vditor-counter")?.setAttribute("aria-label", "文字数");
           if (latest.current.disabled) editor!.disabled();
           latest.current.onReady(editor!);
         },

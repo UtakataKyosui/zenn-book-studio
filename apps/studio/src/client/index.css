@@ -48,6 +48,8 @@
 }
 
 :root {
+  /* Studio ships one light theme; form controls and scrollbars follow it. */
+  color-scheme: light;
   --background: #f3f6fb;
   --foreground: #182740;
   --card: #ffffff;
@@ -80,40 +82,6 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
 }
 
 @layer base {
@@ -224,7 +192,6 @@ textarea {
 .repository-card {
   background: white;
   border: 1px solid #d4deec;
-  border-top: 3px solid #2457d6;
   border-radius: 6px;
   box-shadow: 0 12px 40px #19355f08;
 }
@@ -290,15 +257,12 @@ textarea {
 .manuscript-sidebar {
   background: #fff;
   min-height: 75vh;
-  border-top: 3px solid #243e67;
 }
 .manuscript-sidebar nav button {
   position: relative;
   transition: background-color 120ms ease;
 }
-.file-active {
-  box-shadow: inset 3px 0 #2457d6;
-}
+/* The selected file reads from its tinted background and weight; no decorative edge stripe. */
 .pane-heading {
   display: flex;
   gap: 0.75rem;
@@ -337,7 +301,11 @@ textarea {
 @media (max-width: 1023px) {
   .manuscript-sidebar {
     min-height: auto;
-    max-height: 24rem;
+  }
+  /* The list scrolls inside its own bounded box, so it never spills over the editor. */
+  .manuscript-sidebar .file-tree {
+    flex: none;
+    max-height: 14rem;
   }
   .workspace-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -452,5 +420,69 @@ textarea {
     height: 96svh;
     max-height: 96svh;
     padding: 0.75rem;
+  }
+}
+
+/* Native selects in dialogs match the shadcn inputs around them. */
+.native-select {
+  height: 2.25rem;
+  min-width: 0;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background-color: var(--background);
+  color: var(--foreground);
+  padding: 0 0.625rem;
+  font-size: 0.875rem;
+}
+.native-select:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.native-select:disabled {
+  opacity: 0.6;
+}
+
+/* Preserved Zenn blocks read as labelled, read-only chips instead of their marker ids. */
+.editor-column .vditor-wysiwyg [data-zenn-preserved] {
+  cursor: pointer;
+  margin: 0.75rem 0;
+}
+.editor-column .vditor-wysiwyg [data-zenn-preserved] > pre {
+  display: none !important;
+}
+.editor-column .vditor-wysiwyg [data-zenn-preserved]::before {
+  content: attr(data-zenn-preserved);
+  /* Vditor positions its own block markers with ::before; the chip stays in the text column. */
+  position: static !important;
+  float: none !important;
+  inset: auto !important;
+  transform: none !important;
+  margin: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  opacity: 1 !important;
+  display: block;
+  padding: 0.625rem 0.875rem;
+  border: 1px dashed #8da8d1;
+  border-left: 3px solid #2457d6;
+  border-radius: 0 6px 6px 0;
+  background: #f3f6fb;
+  color: #203b68;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.editor-column .vditor-wysiwyg [data-zenn-preserved]:hover::before {
+  background: #e1eaff;
+}
+/* Heading levels are already visible from the type size. */
+.editor-column .vditor-wysiwyg :is(h1, h2, h3, h4, h5, h6)::before {
+  display: none;
+}
+
+/* Touch screens get 44px targets; precise pointers keep the compact controls. */
+@media (pointer: coarse) {
+  [data-slot="button"],
+  .native-select {
+    min-height: 44px;
   }
 }

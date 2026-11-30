@@ -46,7 +46,7 @@ for (const local of [false, true]) {
     await expect(branch).toHaveValue("");
     await branch.selectOption("feature/draft");
     await page.getByRole("button", { name: "開く", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
     expect(selected).toEqual({ repo: "author/second", branch: "feature/draft" });
   });
 }

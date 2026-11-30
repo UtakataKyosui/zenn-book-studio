@@ -151,9 +151,8 @@ export function Dashboard({
   }
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-10 sm:px-8">
-      <p className="eyebrow">YOUR LIBRARY</p>
-      <h2 className="mt-2 text-3xl font-semibold">Dashboard</h2>
-      <p className="mt-3 text-muted-foreground">記事や本を選んで、執筆をつづけましょう。</p>
+      <h1 className="text-3xl font-semibold">原稿一覧</h1>
+      <p className="mt-2 text-muted-foreground">記事や本を選んで、執筆をつづけましょう。</p>
       <Tabs
         value={kind}
         onValueChange={(next) => {
@@ -162,7 +161,7 @@ export function Dashboard({
           setTopic("");
         }}
       >
-        <div className="my-8 flex flex-wrap items-center justify-between gap-4">
+        <div className="mt-8 mb-2 flex flex-wrap items-center gap-x-6 gap-y-4">
           <TabsList aria-label="原稿の種類">
             <TabsTrigger value="本">
               <BookOpen />本 ({books.length})
@@ -194,7 +193,7 @@ export function Dashboard({
           </div>
           {kind === "記事" && (
             <div className="flex items-center gap-2 text-sm">
-              <Label htmlFor="filter-type">type</Label>
+              <Label htmlFor="filter-type">記事の種類（type）</Label>
               <Select
                 value={articleType || ALL}
                 onValueChange={(value) => {
@@ -214,7 +213,7 @@ export function Dashboard({
             </div>
           )}
           <div className="flex min-w-0 items-center gap-2 text-sm">
-            <Label htmlFor="filter-topic">topics</Label>
+            <Label htmlFor="filter-topic">トピック</Label>
             <Select
               value={topic || ALL}
               onValueChange={(value) => {
@@ -236,7 +235,7 @@ export function Dashboard({
             </Select>
           </div>
           <form
-            className="flex w-full flex-wrap gap-2 sm:w-auto"
+            className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto"
             onSubmit={(event) => {
               event.preventDefault();
               void findSimilar();
@@ -271,7 +270,7 @@ export function Dashboard({
             )}
           </form>
         </div>
-        <p className="mb-4 text-xs text-muted-foreground">
+        <p className="mb-6 text-xs text-muted-foreground sm:ml-auto sm:max-w-md sm:text-right">
           入力中はタイトル・ファイル名で絞り込み。「意味検索」で本文も含めて探せます。初回はモデルをダウンロードします。原稿と検索語はブラウザ内で処理し、外部への送信やモデルの学習には使いません。
         </p>
         <p role="status" aria-live="polite" className="mb-3 text-sm text-muted-foreground">
@@ -330,7 +329,7 @@ export function Dashboard({
                         className="mb-3 h-44 w-full rounded-md bg-muted object-contain"
                       />
                     )}
-                    <h3 className="w-full break-words text-lg font-semibold">{entry.title}</h3>
+                    <h2 className="w-full break-words text-lg font-semibold">{entry.title}</h2>
                     <p className="mt-2 w-full truncate text-sm text-muted-foreground">
                       {entry.label}
                     </p>
