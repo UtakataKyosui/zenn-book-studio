@@ -35,7 +35,7 @@ jobs:
             let full = false;
             let deploy = false;
             const affectsDeployment = path => !(
-              /^(\.github\/|docs\/)/.test(path) ||
+              /^(\.github\/|\.claude\/|docs\/)/.test(path) ||
               /^[^/]+\.md$/i.test(path) ||
               /^(apps|packages)\/[^/]+\/(tests\/|README(\..*)?$)/i.test(path) ||
               /^apps\/studio\/(e2e\/|fixtures\/|playwright\.config\.)/.test(path) ||
@@ -81,8 +81,8 @@ jobs:
                 // Sample manuscripts are only used by the local dev server.
               } else if (/^(apps|packages)\/[^/]+\/README(\..*)?$/i.test(path) || /^scripts\/verify-packages\.sh$/.test(path)) {
                 checks.package = true;
-              } else if (/^(docs\/|\.github\/(?!workflows\/))/.test(path) || /^[^/]+\.md$/i.test(path)) {
-                // Documentation outside the npm tarballs needs no application tests.
+              } else if (/^(docs\/|\.claude\/|\.github\/(?!workflows\/))/.test(path) || /^[^/]+\.md$/i.test(path)) {
+                // Documentation and coding-agent skills outside the npm tarballs need no application tests.
               } else {
                 // Sources, dependency files, workflows and unknown/new build inputs fail closed.
                 checks.unit = checks.e2e = checks.package = true;
