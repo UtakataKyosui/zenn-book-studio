@@ -375,3 +375,37 @@ test("画面向けのカタログはサーバーが登録するツールとプ�
     "claude mcp add zenn-book-studio -- /usr/bin/node /opt/studio/cli.mjs mcp '/home/a b/原稿'\\''s'",
   );
 });
+
+test("レビュー指摘への対応: 改行コード・前付け・復元エラー・スタイルガイドの文字コード", async () => {
+  writeFileSync(
+    join(root, "articles", "crlf.md"),
+    "---\r\ntitle: x\r\n---\r\n\r\n一行目\r\n二行目\r\n",
+  );
+  const crlf = await call("propose_manuscript_update", {
+    id: "articles/crlf.md",
+    suggestion: "一行目です\n二行目です",
+    task: "rewrite",
+  });
+  expect(crlf.structuredContent?.proposedSource).toBe(
+    "---\r\ntitle: x\r\n---\r\n\r\n一行目です\r\n二行目です\r\n",
+  );
+  expect(crlf.structuredContent?.proposedSource).not.toMatch(/[^\r]\n/);
+
+  const assist = (
+    await call("start_writing_assist", { markdown: "---\ntitle: x\n---\n本文", task: "rewrite" })
+  ).structuredContent!;
+  expect(assist.manuscript).toBe("本文");
+
+  const { markdown, blocks } = (
+    await call("protect_zenn_notation", { markdown: "a\n\n:::message\nx\n:::\n" })
+  ).structuredContent!;
+  const restored = await call("restore_zenn_notation", { markdown: "a", blocks });
+  expect(restored.content[0].text).not.toContain("Markdownモード");
+  expect(restored.content[0].text).toContain(blocks[0].id);
+  expect(markdown).toContain(blocks[0].id);
+
+  mkdirSync(join(root, ".zenn-studio"));
+  writeFileSync(join(root, ".zenn-studio", "style.md"), Buffer.from([0x82, 0xa0]));
+  const style = await call("start_writing_assist", { markdown: "本文", task: "review" });
+  expect(style.content[0].text).toBe("スタイルガイドを UTF-8 で保存してください");
+});

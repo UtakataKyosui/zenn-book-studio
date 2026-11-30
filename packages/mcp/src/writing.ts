@@ -143,7 +143,8 @@ export function registerWriting(
     },
     async ({ id, markdown, task, instruction, researchLinks, useStyleGuide }, ctx) => {
       try {
-        let body = markdown;
+        // A whole file may be passed; the model must never see or return the YAML header.
+        let body = markdown === undefined ? undefined : splitManuscript(markdown).body;
         let revision: string | undefined;
         if (body === undefined) {
           if (!id) throw Error("id か markdown のどちらかを指定してください");

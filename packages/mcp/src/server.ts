@@ -134,9 +134,14 @@ export function createStudioMcpServer({ library, fetchLinks = researchLinks }: S
     ({ markdown, blocks }) => {
       try {
         return json({ markdown: restoreMarkdown(markdown, blocks) });
-      } catch (error) {
-        const detail = notationProblem(blocks, markdown);
-        return toolError(Error((error instanceof Error ? error.message : "") + "\n" + detail));
+      } catch {
+        // restoreMarkdown's message points at Studio's editor controls, which MCP clients lack.
+        return toolError(
+          Error(
+            "目印（zenn-preserved のコードブロック）が欠けているか重複しています。protect_zenn_notation が返した目印を一字も変えず、1回ずつ残してください。\n" +
+              notationProblem(blocks, markdown),
+          ),
+        );
       }
     },
   );
@@ -201,13 +206,18 @@ export function createStudioMcpServer({ library, fetchLinks = researchLinks }: S
         const { metadata, body } = splitManuscript(source);
         const result = suggestionResult(body, suggestion, task, blocks);
         if (!result.ok) return json({ ...result, revision: current });
-        const nextBody =
+        const joined =
           task === "rewrite"
             ? result.text.replace(/\n*$/, "\n")
             : body.replace(/\s*$/, "") + "\n\n" + result.text.trim() + "\n";
+        // Keep the file's line endings; models answer with LF.
+        const lf = joined.replaceAll("\r\n", "\n");
+        const nextBody = source.includes("\r\n") ? lf.replaceAll("\n", "\r\n") : lf;
         // Zenn front matter is followed by a blank line; keep one if the model dropped it.
         const proposedSource =
-          metadata + (metadata && !nextBody.startsWith("\n") ? "\n" : "") + nextBody;
+          metadata +
+          (metadata && !/^\r?\n/.test(nextBody) ? (source.includes("\r\n") ? "\r\n" : "\n") : "") +
+          nextBody;
         return json({
           ok: true,
           id,

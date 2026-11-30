@@ -12,7 +12,7 @@ import { startZennPreview, stopZennPreview } from "./zenn.ts";
 export function serve() {
   if (process.argv.includes("--help")) {
     console.log(
-      "zenn-book-studio [原稿ディレクトリ]\nzenn-book-studio --repo owner/repo [取得先]\nzenn-book-studio mcp [原稿ディレクトリ]  Claude Code などに登録する MCP サーバー\nPORT=4310 ZENN_PORT=4311",
+      "zenn-book-studio [原稿ディレクトリ]\nzenn-book-studio --repo owner/repo [取得先]\nzenn-book-studio mcp [原稿ディレクトリ]  Claude Code などに登録する MCP サーバー（mcp という名前の原稿ディレクトリは ./mcp と指定）\nPORT=4310 ZENN_PORT=4311",
     );
     process.exit(0);
   }
@@ -41,7 +41,13 @@ export function serve() {
       zenn = startZennPreview(next.root, host, zennPort);
     },
     // MCP clients start this same CLI, so the command works wherever Studio is installed.
-    { mcpServer: (root) => ({ command: process.execPath, args: [cliPath, "mcp", root] }) },
+    {
+      // npx runs Studio from a cache npm may prune; register npx itself so the command keeps working.
+      mcpServer: (root) =>
+        /[\\/]_npx[\\/]/.test(cliPath)
+          ? { command: "npx", args: ["-y", "@utakatakyosui/zenn-book-studio", "mcp", root] }
+          : { command: process.execPath, args: [cliPath, "mcp", root] },
+    },
   );
   const handle = createStudioHandler({
     library,

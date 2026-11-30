@@ -90,6 +90,10 @@ export function McpGuide({ online }: { online: boolean }) {
           <p>パスを原稿ディレクトリに置き換えて登録してください。</p>
         )}
         <CopyBlock label="Claude Code に登録するコマンド" text={registration.claudeCode} />
+        <p className="text-muted-foreground">
+          コマンドは macOS・Linux のシェル向けです。Windows でパスに「'」を含む場合は、下の Claude
+          Desktop の設定を使ってください。
+        </p>
         <CopyBlock
           label="Claude Desktop の claude_desktop_config.json"
           text={registration.claudeDesktop}

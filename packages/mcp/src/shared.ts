@@ -66,9 +66,13 @@ export function readStyleGuide(root: string) {
   if (!stat?.isFile()) return null;
   if (stat.size > maxStyleGuideBytes)
     throw Error("スタイルガイドが大きすぎます。1 MB 以下にしてください");
-  return new TextDecoder("utf-8", { fatal: true }).decode(
-    readFileSync(join(root, directory, file)),
-  );
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(
+      readFileSync(join(root, directory, file)),
+    );
+  } catch {
+    throw Error("スタイルガイドを UTF-8 で保存してください");
+  }
 }
 
 const failureMessages: Record<SuggestionFailure, string> = {
