@@ -43,7 +43,7 @@ Markdown の編集画面で「AI 執筆補助」を開くと、校正・改善�
 
 ローカル版とオンライン版で、Claude と OpenAI のモデルを提供元ごとに選択できます。Claude は [Claude Console](https://platform.claude.com/)、GPT は [OpenAI Platform](https://platform.openai.com/api-keys) で発行した API キーを入力し、「提案を生成」を押します。Studio のサーバーが Mastra のモデルルーターを使って選択した提供元に直接リクエストします。API 利用料は各提供元でサブスクと別に計算されます。
 
-Claude のサブスクリプション（Pro / Max）だけで使いたい場合、サブスク用のトークンを Studio に入力することはできません（第三者アプリによるモデル呼び出しは規約で認められていません）。代わりに MCP サーバー [`@utakatakyosui/zenn-book-mcp`](../../packages/mcp/README.md) を Claude Code や Claude Desktop に接続すると、公式クライアントのモデルが推敲・校正を行い、Studio は原稿の取得と Zenn 記法の保護・提案の検証だけを担当します。
+Claude のサブスクリプション（Pro / Max）だけで使いたい場合、サブスク用のトークンを Studio に入力することはできません（第三者アプリによるモデル呼び出しは規約で認められていません）。代わりに `zenn-book-studio mcp [原稿ディレクトリ]` で起動する MCP サーバーを Claude Code や Claude Desktop に登録すると、この AI 執筆補助（校正・推敲・続きを書く・独立レビュー）と保存前チェックの AI 校正を、公式クライアントのモデルが同じ依頼文で行います。Studio は原稿の取得、依頼の準備、Zenn 記法の保護と提案の検証だけを担当し、原稿は保存しません。登録コマンドは「AI 執筆補助」の「Claude のサブスクで使う（MCP 連携）」に表示され、コピーできます。詳しくは [packages/mcp/README.md](../../packages/mcp/README.md) を参照してください。
 
 オンライン版の「このブラウザに保存」は、提供元ごとのキーを GitHub アカウントに紐づけた暗号化 Cookie に90日間保存します。次回はキー欄を空にして生成できます。同じ画面で更新・削除でき、ブラウザのサイトデータを消去しても削除されます。保存機能の追加前からログインしている場合は、GitHub に再ログインしてください。
 

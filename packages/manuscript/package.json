@@ -8,12 +8,14 @@
     "directory": "packages/manuscript"
   },
   "files": [
-    "dist"
+    "dist",
+    "third-party"
   ],
   "type": "module",
   "sideEffects": false,
   "exports": {
     ".": "./dist/index.mjs",
+    "./guides": "./dist/guides.mjs",
     "./links": "./dist/links.mjs",
     "./package.json": "./package.json"
   },

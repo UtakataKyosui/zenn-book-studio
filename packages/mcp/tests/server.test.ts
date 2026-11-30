@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { openLibrary } from "@utakatakyosui/zenn-book-core";
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
+import { mcpPrompts, mcpRegistration, mcpTools } from "../src/catalog.ts";
 import { createStudioMcpServer, revisionOf, serverInstructions } from "../src/index.ts";
 
 const article = [
@@ -76,14 +77,16 @@ test("サーバーはモデルを呼ばず、サンプリングを要求しな�
   expect(client.getServerCapabilities()).not.toHaveProperty("sampling");
   const { tools } = await client.listTools();
   expect(tools.map(({ name }) => name).sort()).toEqual([
-    "check_review_quotes",
+    "check_review_findings",
     "check_suggestion",
     "fetch_linked_pages",
     "list_manuscripts",
+    "pre_save_check",
     "propose_manuscript_update",
     "protect_zenn_notation",
     "read_manuscript",
     "restore_zenn_notation",
+    "start_writing_assist",
   ]);
   // Nothing writes to the manuscript directory.
   expect(tools.every(({ annotations }) => annotations?.readOnlyHint)).toBe(true);
@@ -222,18 +225,87 @@ test("更新案は保存せず、前付けを残したファイル全体を返�
   expect(config.isError).toBe(true);
 });
 
-test("校正の引用が本文にあるかを確認する", async () => {
-  const result = await call("check_review_quotes", {
+test("校正の指摘は引用が本文にあるものだけを残し、Studioと同じMarkdownにする", async () => {
+  const finding = (quote: string) => ({
+    quote,
+    reason: "冗長です",
+    suggestion: "二行目",
+    severity: "medium",
+    needsVerification: false,
+  });
+  const result = await call("check_review_findings", {
     original: "一行目の文。\n二行目の文。",
-    quotes: ["一行目の文。 二行目", "存在しない文"],
+    findings: [finding("一行目の文。 二行目"), finding("存在しない文")],
   });
-  expect(result.structuredContent).toEqual({
-    allFound: false,
-    results: [
-      { quote: "一行目の文。 二行目", found: true },
-      { quote: "存在しない文", found: false },
-    ],
+  expect(result.structuredContent?.findings).toEqual([finding("一行目の文。 二行目")]);
+  expect(result.structuredContent?.dropped).toEqual(["存在しない文"]);
+  expect(result.structuredContent?.markdown).toBe(
+    "1. **重要度: 中**\n   > 一行目の文。 二行目\n   - 理由: 冗長です\n   - 修正案: 二行目",
+  );
+});
+
+test("AI執筆補助の依頼はStudioと同じ方針で準備し、推敲では記法を目印にする", async () => {
+  mkdirSync(join(root, ".zenn-studio"));
+  writeFileSync(join(root, ".zenn-studio", "style.md"), "「です・ます」で書く");
+  const rewrite = (
+    await call("start_writing_assist", {
+      id: "articles/hello.md",
+      task: "rewrite",
+      instruction: "簡潔に",
+      researchLinks: true,
+    })
+  ).structuredContent!;
+  expect(rewrite.revision).toBe(revisionOf(article));
+  expect(rewrite.instruction).toBe("簡潔に");
+  expect(rewrite.manuscript).not.toContain(":::message");
+  expect(rewrite.preservedBlocks).toHaveLength(2);
+  expect(rewrite.linkedPages).toHaveLength(1);
+  expect(rewrite.styleGuide).toBe("applied");
+  for (const part of ["yomiyasu", "tsuzuri", "<style-guide>", "linkedPages は", "preservedBlocks"])
+    expect(rewrite.instructions).toContain(part);
+
+  const continued = (
+    await call("start_writing_assist", {
+      markdown: "本文",
+      task: "continue",
+      useStyleGuide: false,
+    })
+  ).structuredContent!;
+  expect(continued.manuscript).toBe("本文");
+  expect(continued.instructions).not.toContain("tsuzuri");
+  expect(continued.instructions).not.toContain("<style-guide>");
+  expect(fetched).toHaveLength(1);
+
+  const config = await call("start_writing_assist", {
+    id: "books/demo/config.yaml",
+    task: "review",
   });
+  expect(config.isError).toBe(true);
+});
+
+test("保存前チェックは本文が変わったときだけAI校正を準備する", async () => {
+  const unchanged = await call("pre_save_check", {
+    id: "articles/hello.md",
+    source: article.replace('title: "記事"', 'title: "新しい題"'),
+  });
+  expect(unchanged.structuredContent).toMatchObject({ aiReview: false, frontMatterChanged: true });
+
+  const edited = article.replace("これは導入です。", "これは導入の文章です。");
+  const changed = (await call("pre_save_check", { id: "articles/hello.md", source: edited }))
+    .structuredContent!;
+  expect(changed).toMatchObject({ aiReview: true, revision: revisionOf(article) });
+  expect(changed.manuscript).toContain("これは導入の文章です。");
+  expect(changed.instructions).toContain("findings");
+
+  const created = await call("pre_save_check", {
+    id: "articles/new.md",
+    source: "---\ntitle: x\n---\n本文",
+  });
+  expect(created.structuredContent).toMatchObject({ aiReview: true, newFile: true });
+
+  const yaml = await call("pre_save_check", { id: "books/demo/config.yaml", source: "title: 本" });
+  expect(yaml.structuredContent).toMatchObject({ aiReview: false });
+  expect((await call("pre_save_check", { id: "../x.md", source: "x" })).isError).toBe(true);
 });
 
 test("リンク先は参照データとして注意書きと区切りを付けて返す", async () => {
@@ -247,6 +319,8 @@ test("リンク先は参照データとして注意書きと区切りを付け�
 });
 
 test("記法ガイド・スタイルガイド・原稿をリソースとして読める", async () => {
+  const yomiyasu = await client.readResource({ uri: "zenn-studio://guides/yomiyasu" });
+  expect((yomiyasu.contents[0] as { text: string }).text.length).toBeGreaterThan(1000);
   const guide = await client.readResource({ uri: "zenn-studio://guides/zenn-markdown" });
   expect((guide.contents[0] as { text: string }).text).toContain(":::message");
 
@@ -270,7 +344,9 @@ test("記法ガイド・スタイルガイド・原稿をリソースとして�
 test("推敲・校正・独立レビューの手順をプロンプトで案内する", async () => {
   const { prompts } = await client.listPrompts();
   expect(prompts.map(({ name }) => name).sort()).toEqual([
+    "continue_manuscript",
     "independent_review",
+    "pre_save_check",
     "review_manuscript",
     "rewrite_manuscript",
   ]);
@@ -280,6 +356,22 @@ test("推敲・校正・独立レビューの手順をプロンプトで案内�
   });
   const text = (prompt.messages[0].content as { text: string }).text;
   expect(text).toContain("articles/hello.md");
+  expect(text).toContain("start_writing_assist");
   expect(text).toContain("propose_manuscript_update");
   expect(text).toContain("です・ます調に揃える");
+});
+
+test("画面向けのカタログはサーバーが登録するツールとプロンプトに一致する", async () => {
+  const { tools } = await client.listTools();
+  const { prompts } = await client.listPrompts();
+  expect(mcpTools.map(({ name }) => name).sort()).toEqual(tools.map(({ name }) => name).sort());
+  expect(mcpPrompts.map(({ name }) => name).sort()).toEqual(prompts.map(({ name }) => name).sort());
+  expect(
+    mcpRegistration({
+      command: "/usr/bin/node",
+      args: ["/opt/studio/cli.mjs", "mcp", "/home/a b/原稿's"],
+    }).claudeCode,
+  ).toBe(
+    "claude mcp add zenn-book-studio -- /usr/bin/node /opt/studio/cli.mjs mcp '/home/a b/原稿'\\''s'",
+  );
 });

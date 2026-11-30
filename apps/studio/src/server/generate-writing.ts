@@ -8,6 +8,7 @@ import type { GenerateWritingSuggestionBody } from "../shared/api.zod.ts";
 import { writingInstructions } from "../shared/writing-assist.ts";
 import type { WritingStage } from "../shared/writing-progress.ts";
 import { technicalEditingGuide, zennNotationGuide } from "@utakatakyosui/zenn-manuscript";
+import { proofreadingGuideUsage } from "@utakatakyosui/zenn-manuscript/guides";
 import { researchLinks } from "@utakatakyosui/zenn-manuscript/links";
 import { yomiyasuSkill } from "./yomiyasu.ts";
 import { tsuzuriSkill } from "./tsuzuri.ts";
@@ -209,11 +210,7 @@ async function writing<T>(
             zennNotationSkill.instructions,
             ...(task === "continue"
               ? []
-              : [
-                  yomiyasuSkill.instructions,
-                  tsuzuriSkill.instructions,
-                  "yomiyasu の方針は校正の判断に使ってください。回答の形式は依頼内容に従い、校正では指定された JSON スキーマ、推敲では本文だけを返してください。コード、識別子、引用、正式名称を禁止語として書き換えないでください。機械的な Lint を実行したと報告しないでください。",
-                ]),
+              : [yomiyasuSkill.instructions, tsuzuriSkill.instructions, proofreadingGuideUsage]),
             ...(styleRules ? [styleGuideInstructions(styleRules)] : []),
           ].join("\n"),
           input,

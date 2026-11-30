@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite-plus";
 
 /**
@@ -27,10 +28,18 @@ export function studioDevServer(defaultRoot: () => string): Plugin {
       const zennPort = Number(process.env.ZENN_PORT || 4311);
       const library = openLibrary(process.env.STUDIO_ROOT || defaultRoot());
       let zenn = startZennPreview(library.root, host, zennPort);
-      const workspace = localWorkspace(library, async (next) => {
-        await stopZennPreview(zenn);
-        zenn = startZennPreview(next.root, host, zennPort);
-      });
+      // `vp run dev` builds the workspace packages first, so the MCP server's CLI exists.
+      const mcpCli = fileURLToPath(
+        new URL("../../../../packages/mcp/dist/cli.mjs", import.meta.url),
+      );
+      const workspace = localWorkspace(
+        library,
+        async (next) => {
+          await stopZennPreview(zenn);
+          zenn = startZennPreview(next.root, host, zennPort);
+        },
+        { mcpServer: (root) => ({ command: process.execPath, args: [mcpCli, root] }) },
+      );
       const handle = createStudioHandler({
         workspace,
         library,

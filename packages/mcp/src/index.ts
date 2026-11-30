@@ -5,3 +5,5 @@ export {
   serverName,
   type StudioMcpOptions,
 } from "./server.ts";
+export { runStdioServer } from "./run.ts";
+export { writingInstructions } from "./writing.ts";

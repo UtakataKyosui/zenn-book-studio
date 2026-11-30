@@ -3,14 +3,14 @@
 Zennの記事と本をWYSIWYGで編集し、同じMarkdownからZenn画面と技術書典向けの本文PDFを確認するローカルCMSです。
 [Vite+](https://viteplus.dev/) のpnpmモノレポで、CMS本体と、ほかのCMSでも使えるロジックを別パッケージに分けています。
 
-| ディレクトリ          | パッケージ                        | 内容                                                                                                                                                                      |
-| --------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/studio`         | `@utakatakyosui/zenn-book-studio` | CMS本体。React + shadcn/ui + TanStack Queryの画面と、原稿APIを配信するCLI（`zenn-book-studio`）。使い方は [apps/studio/README.md](apps/studio/README.md)                  |
-| `packages/core`       | `@utakatakyosui/zenn-book-core`   | 原稿ディレクトリの読み書き、ZennのHTML生成、Typstによる本文PDFの組版、GitHubリポジトリの取得（Node.js）                                                                   |
-| `packages/manuscript` | `@utakatakyosui/zenn-manuscript`  | YAMLヘッダーの分離、WYSIWYG編集中のZenn記法の保護と復元、紙面向けの変換（ブラウザとNode.js）                                                                              |
-| `packages/mcp`        | `@utakatakyosui/zenn-book-mcp`    | Claude Code などから原稿の取得と提案の検証を使うstdio MCPサーバー（`zenn-book-mcp`）。Studioはモデルを呼ばない。使い方は [packages/mcp/README.md](packages/mcp/README.md) |
+| ディレクトリ          | パッケージ                        | 内容                                                                                                                                                                                                             |
+| --------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/studio`         | `@utakatakyosui/zenn-book-studio` | CMS本体。React + shadcn/ui + TanStack Queryの画面と、原稿APIを配信するCLI（`zenn-book-studio`）。使い方は [apps/studio/README.md](apps/studio/README.md)                                                         |
+| `packages/core`       | `@utakatakyosui/zenn-book-core`   | 原稿ディレクトリの読み書き、ZennのHTML生成、Typstによる本文PDFの組版、GitHubリポジトリの取得（Node.js）                                                                                                          |
+| `packages/manuscript` | `@utakatakyosui/zenn-manuscript`  | YAMLヘッダーの分離、WYSIWYG編集中のZenn記法の保護と復元、紙面向けの変換（ブラウザとNode.js）                                                                                                                     |
+| `packages/mcp`        | `@utakatakyosui/zenn-book-mcp`    | Claude Code などからAI執筆補助・保存前のAI校正を使うstdio MCPサーバー（`zenn-book-mcp`、Studioでは `zenn-book-studio mcp`）。Studioはモデルを呼ばない。使い方は [packages/mcp/README.md](packages/mcp/README.md) |
 
-依存の向きは `studio → core → manuscript`、`mcp → core → manuscript` です。`studio` の画面は `manuscript` を、サーバーは `core` を使います。
+依存の向きは `studio → mcp → core → manuscript` です。`studio` の画面は `manuscript` を、サーバーは `core` を使います。
 
 ## 開発
 

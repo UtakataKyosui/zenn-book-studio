@@ -602,6 +602,17 @@ components:
           type:
             - string
             - "null"
+        mcp:
+          type: object
+          description: How an MCP client such as Claude Code starts Studio's MCP server for the open manuscripts. Only the local CLI serves it.
+          required: [command, args]
+          properties:
+            command:
+              type: string
+            args:
+              type: array
+              items:
+                type: string
     RepositoryChoice:
       type: object
       required: [fullName, description, private, defaultBranch]

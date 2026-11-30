@@ -27,4 +27,6 @@ const forPrint = printMarkdown(source); // メッセージ・折りたたみ・�
 
 `zennNotationGuide` と `technicalEditingGuide` は、モデルに渡すZenn記法と推敲方針の説明文です。
 
+`@utakatakyosui/zenn-manuscript/guides` は、AI執筆補助の依頼文（`writingTaskGuides`、`independentReviewGuide`）と、yomiyasu 2.5.0・tsuzuri の校正方針（`yomiyasuGuide`、`tsuzuriGuide`）です。StudioとMCPサーバーが同じ依頼文を使うために共有しています。原典のMITライセンスは `third-party/` に同梱しています。
+
 `@utakatakyosui/zenn-manuscript/links` の `manuscriptLinks` と `researchLinks` は、本文のリンク先（公開Webページのみ）を取得してタイトルと抜粋を返します。取得したページは参照データとして扱い、`linkedPagesNotice` をモデルへの指示に添えてください。
