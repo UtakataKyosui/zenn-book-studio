@@ -1,4 +1,4 @@
-name: Publish npm packages
+name: Package Publish
 on:
   push:
     tags: ["v*"]
@@ -24,7 +24,7 @@ jobs:
       - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           node-version: "24"
-          # OIDC publishing must not restore dependency caches populated by CI/PRs.
+          # Release builds must not restore dependency caches populated by CI/PRs.
           cache: false
       - name: Validate release tag
         # All packages are released together with the tag's version.
@@ -41,14 +41,28 @@ jobs:
       - run: vp run -r build
       - run: vp check
       - run: vp run -r test
-      # Retain the exact tarballs that passed the smoke test for Trusted Publishing.
+      # Retain the exact tarballs that passed the smoke test for publishing.
       - run: ./scripts/verify-packages.sh "$RUNNER_TEMP/packages"
-      # pnpm pack replaces workspace: ranges; npm publishes the tarballs with Trusted Publishing (OIDC).
+      # pnpm pack replaces workspace: ranges; npm publishes the verified tarballs.
       # Dependencies are published before the packages that use them.
-      - name: Publish
+      - name: Publish with npm Environment token
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          set -euo pipefail
+          if [ -z "${NODE_AUTH_TOKEN//[[:space:]]/}" ]; then
+            echo 'The npm environment must define NPM_TOKEN.' >&2
+            exit 1
+          fi
+          auth_dir=$(mktemp -d "$RUNNER_TEMP/npm-auth.XXXXXX")
+          trap 'rm -rf "$auth_dir"' EXIT
+          export NPM_CONFIG_USERCONFIG="$auth_dir/npmrc"
+          # Store only the variable reference, never the token itself.
+          # shellcheck disable=SC2016
+          printf '%s\n' '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+          chmod 600 "$NPM_CONFIG_USERCONFIG"
           destination="$RUNNER_TEMP/packages"
           cd "$RUNNER_TEMP"
           for name in manuscript core studio; do
-            npm publish "$destination/$name"/*.tgz --access public
+            npm publish "$destination/$name"/*.tgz --access public --provenance --tag latest --registry=https://registry.npmjs.org/ --ignore-scripts
           done
