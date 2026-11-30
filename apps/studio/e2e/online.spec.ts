@@ -71,7 +71,6 @@ test("オンライン版でキーを保存し、入力なしで提案を生成�
   await page.goto("/");
   await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
   const chapter = page.locator('[data-id="books/demo/intro.md"]');
-  await page.locator("details").filter({ has: chapter }).locator("summary").click();
   await chapter.click();
   await page.getByRole("button", { name: "AI 執筆補助" }).click();
   const dialog = page.getByRole("dialog", { name: "AI 執筆補助" });
@@ -244,15 +243,15 @@ test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存
   await page.getByRole("tab", { name: /^記事/ }).click();
   await page.locator('[data-dashboard-id="articles/demo.md"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("articles/demo.md");
-  await expect(page.locator(".manuscript-sidebar")).toHaveCount(0);
+  // Articles get the same sidebar as books, listing the other articles.
+  await expect(page.locator('.manuscript-sidebar [data-id="articles/demo.md"]')).toBeVisible();
   await page.locator("#source-mode").click();
   await page.locator("#source").fill(source + "オンラインで追記\n");
+  await expect(page.getByTestId("save-state")).toHaveText("未保存の変更");
+  // Without Lint and without the AI review turned on, saving needs no dialog.
   await page.locator("#save").click();
-  await page
-    .getByRole("dialog", { name: "保存前チェック", exact: true })
-    .getByRole("button", { name: "AIチェックを省略して保存", exact: true })
-    .click();
   await expect(page.locator("#status")).toHaveText("GitHubに保存しました");
+  await expect(page.getByTestId("save-state")).toContainText("に保存済み");
   expect(saved).toContain("オンラインで追記");
 });
 
@@ -289,7 +288,7 @@ test("ローカル版の設定モーダルからリポジトリを選び直せ�
     "author/zenn",
   );
   await page.getByRole("button", { name: "開く", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
   expect(opened).toBe(true);
 });
 

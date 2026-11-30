@@ -22,6 +22,7 @@ import {
   Trash2,
   Settings2,
   Sparkles,
+  Undo2,
 } from "lucide-react";
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
@@ -30,14 +31,14 @@ import { useDialogs } from "@/components/dialogs";
 import { FileTree } from "@/components/file-tree";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { VditorEditor } from "@/components/vditor-editor";
 import { WritingAssist } from "@/components/writing-assist";
-import { SaveCheck } from "@/components/save-check";
+import { SaveCheck, aiCheckOnSave } from "@/components/save-check";
+import { preservedLabel } from "@/lib/preserved-label";
 import { BookCover } from "@/components/book-cover";
 import { loadPreviewModule } from "@/lib/preview-module";
 import { ManuscriptCheck } from "@/components/manuscript-check";
@@ -48,7 +49,21 @@ import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/ses
 type Preview =
   | { kind: "zenn"; url: string; html?: string; book?: BookPreview; chapter?: number }
   | { kind: "pdf"; url: string; name: string }
+  | { kind: "error"; message: string; font: boolean }
   | null;
+
+/** Turns a typesetting failure into a message that leads with what to do. */
+function pdfFailure(error: unknown): Preview {
+  const raw = error instanceof Error ? error.message : String(error);
+  const message = raw
+    .replace(/^Typstで組版できません:\s*/, "")
+    .replace(/panicked with:\s*/g, "")
+    .replace(/^"|"$/g, "")
+    .trim();
+  return { kind: "error", message, font: /フォント/.test(message) };
+}
+
+const timeFormat = new Intl.DateTimeFormat("ja-JP", { hour: "2-digit", minute: "2-digit" });
 interface PrintSettings {
   original: string | null;
   baseline: string;
@@ -98,8 +113,14 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   const [savePending, setSavePending] = useState<{
     session: ManuscriptSession;
     source: string;
+    action: string;
     afterSave?: () => Promise<void>;
   } | null>(null);
+  /** The text before the last AI suggestion was applied, so it can be undone. */
+  const [undo, setUndo] = useState<{ session: ManuscriptSession; source: string } | null>(null);
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
+  const [printOpen, setPrintOpen] = useState(false);
+  const inputFrame = useRef(0);
 
   const doc = session.current;
   const active = doc?.id ?? "";
@@ -112,6 +133,31 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
     const s = session.current;
     if (!s) return false;
     return s.dirty() || (!!bookOf(s.id) && print.current.value !== print.current.baseline);
+  }, []);
+
+  /** Unsaved state for display; broken Zenn markers still count as unsaved edits. */
+  function unsaved() {
+    try {
+      return dirty();
+    } catch {
+      return true;
+    }
+  }
+
+  /** Whether the Markdown body or front matter differs from the saved file. */
+  function markdownChanged(current: ManuscriptSession) {
+    return (
+      current.markdown && (current.original === null || current.current() !== current.original)
+    );
+  }
+
+  /** Edits make earlier messages stale; the header shows the unsaved state instead. */
+  const edited = useCallback(() => {
+    cancelAnimationFrame(inputFrame.current);
+    inputFrame.current = requestAnimationFrame(() => {
+      setStatus("");
+      rerender();
+    });
   }, []);
 
   async function run(fn: () => unknown) {
@@ -157,6 +203,9 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
     setWriting(null);
     setChecking(null);
     setSavePending(null);
+    setUndo(null);
+    setSavedAt(null);
+    setPrintOpen(false);
     setDashboard(!next);
     session.current = next;
     print.current = settings;
@@ -208,16 +257,19 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       p.original = p.baseline = p.value;
     }
     if (savedLibraryChange({ id: s.id, createdFile, createdPrintSettings })) await refresh();
+    setUndo(null);
+    setSavedAt(new Date());
     rerender();
     setStatus(library.data?.online ? "GitHubに保存しました" : "保存しました");
   }
 
-  function requestSave(afterSave?: () => Promise<void>) {
+  /** Saves, first showing the pre-save check when there is Lint or the writer asked for the AI review. */
+  function requestSave(afterSave?: () => Promise<void>, action = "保存") {
     const current = session.current;
     if (busyRef.current || !current) return;
     const source = current.current();
-    if (current.markdown && (current.original === null || source !== current.original)) {
-      setSavePending({ session: current, source, afterSave });
+    if (markdownChanged(current) && (lintAvailable || aiCheckOnSave())) {
+      setSavePending({ session: current, source, action, afterSave });
       return;
     }
     void run(async () => {
@@ -250,6 +302,12 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
 
   async function showPreview(pdf: boolean) {
     if (busyRef.current) return;
+    const current = session.current;
+    // The pre-save check already asks before saving, so it replaces the confirmation.
+    if (current && markdownChanged(current) && (lintAvailable || aiCheckOnSave())) {
+      requestSave(() => renderPreview(pdf), "保存して表示");
+      return;
+    }
     if (
       dirty() &&
       !(await dialogs.confirm({
@@ -258,14 +316,22 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       }))
     )
       return;
-    requestSave(() => renderPreview(pdf));
+    requestSave(() => renderPreview(pdf), "保存して表示");
   }
 
   async function renderPreview(pdf: boolean) {
     const s = session.current!;
     if (pdf) {
       setStatus("組版中…");
-      const blob = await api.bookPdf(bookOf(s.id), !!library.data?.online);
+      let blob: Blob;
+      try {
+        blob = await api.bookPdf(bookOf(s.id), !!library.data?.online);
+      } catch (error) {
+        clearPreview();
+        setPreview(pdfFailure(error));
+        setStatus("PDF を作成できませんでした");
+        return;
+      }
       clearPreview();
       setPreview({ kind: "pdf", url: URL.createObjectURL(blob), name: bookOf(s.id) + ".pdf" });
       setStatus("技術書典向け 本文PDF");
@@ -381,6 +447,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
           title: "この章を削除しますか？",
           description: `${current.id} と本の目次への登録を削除します。未保存の変更も失われます。`,
           action: "章を削除する",
+          destructive: true,
         }))
       )
         return;
@@ -450,8 +517,57 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
     show("source");
     current.setSource(next);
     show(previousMode);
+    setUndo({ session: current, source: snapshot.source });
     setStatus("提案を本文に反映しました（未保存）");
   }
+
+  function undoWriting() {
+    const last = undo;
+    if (!last || busyRef.current || session.current !== last.session) return;
+    const previousMode = last.session.mode;
+    show("source");
+    last.session.setSource(last.source);
+    show(previousMode);
+    setUndo(null);
+    setStatus("提案を反映する前の本文に戻しました（未保存）");
+  }
+
+  /** Opens a Zenn block the WYSIWYG editor keeps as a marker, in the Markdown source. */
+  function editPreserved(id: string) {
+    const current = session.current;
+    const block = current?.preservedBlocks.find((candidate) => candidate.id === id);
+    if (!current || !block || busyRef.current) return;
+    show("source");
+    const text = current.current();
+    const at = text.indexOf(block.raw.replace(/\n$/, ""));
+    requestAnimationFrame(() => {
+      const area = sourceArea.current;
+      if (!area) return;
+      area.focus();
+      if (at >= 0) area.setSelectionRange(at, at + block.raw.replace(/\n$/, "").length);
+    });
+    setStatus("Zenn 記法の箇所を Markdown モードで開きました");
+  }
+
+  const describePreserved = useCallback((id: string) => {
+    const block = session.current?.preservedBlocks.find((candidate) => candidate.id === id);
+    return block && preservedLabel(block.raw);
+  }, []);
+
+  const saveShortcut = useRef<() => void>(() => {});
+  saveShortcut.current = () => {
+    if (!dashboard && session.current) requestSave();
+  };
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        saveShortcut.current();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const insertImage = () =>
     run(async () => {
@@ -480,6 +596,11 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
 
   const editorReady = editorState === "ready";
   const isNew = doc?.original === null;
+  const changed = !!doc && unsaved();
+  const article = active.startsWith("articles/");
+  const sidebarFiles = (library.data?.files ?? []).filter((id) =>
+    book ? bookOf(id) === book : article && id.startsWith("articles/"),
+  );
 
   return (
     <div className="studio-shell flex min-h-svh flex-col">
@@ -488,7 +609,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
           <StudioMark />
           <div>
             <p className="brand-caption">ZENN BOOK STUDIO</p>
-            <h1 className="text-lg font-semibold">原稿スタジオ</h1>
+            <p className="text-lg font-semibold">原稿スタジオ</p>
           </div>
         </div>
         <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
@@ -500,7 +621,20 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               </span>
             </>
           )}
-          {isNew && <Badge variant="secondary">未保存</Badge>}
+          {active &&
+            (isNew ? (
+              <Badge variant="secondary" data-testid="save-state">
+                新規・未保存
+              </Badge>
+            ) : changed ? (
+              <Badge className="bg-amber-100 text-amber-900" data-testid="save-state">
+                未保存の変更
+              </Badge>
+            ) : savedAt ? (
+              <span className="shrink-0 text-xs" data-testid="save-state">
+                {timeFormat.format(savedAt)} に保存済み
+              </span>
+            ) : null)}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {!dashboard && (
@@ -513,7 +647,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 })
               }
             >
-              Dashboardに戻る
+              原稿一覧に戻る
             </Button>
           )}
           {dashboard && (
@@ -538,14 +672,20 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               )}
             </>
           )}
-          {!dashboard && !book && onOpenSettings && (
+          {!dashboard && onOpenSettings && (
             <Button variant="ghost" onClick={onOpenSettings}>
               <Settings2 />
               設定
             </Button>
           )}
           <div className={dashboard ? "hidden" : "flex flex-wrap gap-2"}>
-            <Button id="save" onClick={() => requestSave()} disabled={busy || !active}>
+            <Button
+              id="save"
+              onClick={() => requestSave()}
+              disabled={busy || !active}
+              title="保存（Ctrl+S / ⌘S）"
+              aria-keyshortcuts="Control+S Meta+S"
+            >
               <Save />
               保存
             </Button>
@@ -579,7 +719,21 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       >
         {status ||
           library.error?.message ||
-          "原稿を選んで執筆をはじめましょう。変更は「保存」で反映されます。"}
+          (active
+            ? ""
+            : "原稿を選んで執筆をはじめましょう。変更は「保存」（Ctrl+S / ⌘S）で反映されます。")}
+        {undo && session.current === undo.session && (
+          <Button
+            variant="link"
+            size="sm"
+            className="ml-2 h-auto p-0 align-baseline"
+            disabled={busy}
+            onClick={undoWriting}
+          >
+            <Undo2 />
+            元に戻す
+          </Button>
+        )}
       </output>
 
       {dashboard && (
@@ -593,20 +747,23 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
         className={
           dashboard
             ? "hidden"
-            : book
-              ? "workspace-grid grid flex-1 gap-5 p-5 lg:grid-cols-[14rem_minmax(0,1fr)]"
-              : "workspace-grid grid flex-1 gap-5 p-5"
+            : "workspace-grid grid flex-1 gap-5 p-5 lg:grid-cols-[15rem_minmax(0,1fr)]"
         }
       >
-        {book && (
-          <aside className="manuscript-sidebar flex min-w-0 flex-col gap-5 rounded-lg border p-4">
-            <div>
-              <p className="eyebrow">LIBRARY</p>
-              <h2 className="mt-1 text-base font-semibold">
-                {library.data?.bookTitles?.[book] ?? book}
-              </h2>
-            </div>
-            <div className="grid gap-2">
+        <aside className="manuscript-sidebar flex min-w-0 flex-col gap-4 rounded-lg border p-4">
+          <h1 className="text-base font-semibold break-words">
+            {book ? (library.data?.bookTitles?.[book] ?? book) : "記事"}
+          </h1>
+          <FileTree
+            files={sidebarFiles}
+            bookTitles={library.data?.bookTitles ?? {}}
+            titles={library.data?.articleTitles ?? {}}
+            active={active}
+            disabled={busy}
+            onSelect={onSelect}
+          />
+          {book && (
+            <>
               <Button
                 id="add-chapter"
                 size="sm"
@@ -617,63 +774,67 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 <FilePlus />
                 章を追加
               </Button>
-              {markdown && (
-                <Button
-                  id="delete-chapter"
-                  size="sm"
-                  variant="outline"
-                  onClick={deleteChapter}
-                  disabled={busy || isNew}
-                >
-                  <Trash2 />
-                  章を削除
-                </Button>
-              )}
-              <Button
-                id="rename-book"
-                size="sm"
-                variant="outline"
-                onClick={renameBook}
-                disabled={busy || !book}
+              <Collapsible
+                id="book-settings"
+                key={active}
+                className="rounded-md border"
+                defaultOpen={active.endsWith("/config.yaml")}
               >
-                <Pencil />
-                本のIDを変更
-              </Button>
-            </div>
-            <BookCover
-              key={book}
-              book={book}
-              revision={library.data?.bookCovers?.[book]}
-              online={library.data?.online === true}
-              disabled={busy}
-            />
-            <FileTree
-              files={(library.data?.files ?? []).filter((id) => bookOf(id) === book)}
-              bookTitles={library.data?.bookTitles ?? {}}
-              active={active}
-              disabled={busy}
-              onSelect={onSelect}
-            />
-            {onOpenSettings && (
-              <div className="mt-auto grid gap-3">
-                <Separator />
-                <Button variant="ghost" className="w-full justify-start" onClick={onOpenSettings}>
-                  <Settings2 />
-                  設定
-                </Button>
-              </div>
-            )}
-          </aside>
-        )}
+                <CollapsibleTrigger asChild>
+                  <Button variant="ghost" size="sm" className="w-full justify-start">
+                    <Settings2 />
+                    本の設定・表紙
+                  </Button>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="grid gap-2 px-2 pb-2">
+                  {markdown && (
+                    <Button
+                      id="delete-chapter"
+                      size="sm"
+                      variant="outline"
+                      className="text-destructive hover:text-destructive"
+                      onClick={deleteChapter}
+                      disabled={busy || isNew}
+                    >
+                      <Trash2 />
+                      章を削除
+                    </Button>
+                  )}
+                  <Button
+                    id="rename-book"
+                    size="sm"
+                    variant="outline"
+                    onClick={renameBook}
+                    disabled={busy || !book}
+                  >
+                    <Pencil />
+                    本のIDを変更
+                  </Button>
+                  <BookCover
+                    key={book}
+                    book={book}
+                    revision={library.data?.bookCovers?.[book]}
+                    online={library.data?.online === true}
+                    disabled={busy}
+                  />
+                </CollapsibleContent>
+              </Collapsible>
+            </>
+          )}
+        </aside>
 
         <main className="editor-column flex min-w-0 flex-col gap-3">
           <div className="pane-heading">
-            <span className="eyebrow">WRITE</span>
             <h2>執筆</h2>
           </div>
           <div className="editor-surface">
             {print.current.visible && (
-              <Collapsible id="print-options" className="rounded-lg border bg-background">
+              <Collapsible
+                id="print-options"
+                className="rounded-lg border bg-background"
+                open={printOpen}
+                onOpenChange={setPrintOpen}
+              >
                 <CollapsibleTrigger asChild>
                   <Button variant="ghost" className="w-full justify-start">
                     <Settings2 />
@@ -748,15 +909,19 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               <Button
                 size="sm"
                 variant="outline"
-                disabled={busy || !markdown || !lintAvailable}
-                title={
-                  lintAvailable
-                    ? undefined
-                    : "原稿ルートの package.json に Textlint または MarkdownLint の依存を追加すると利用できます"
-                }
+                disabled={busy || !markdown}
+                aria-disabled={!lintAvailable || undefined}
+                className={lintAvailable ? undefined : "text-muted-foreground"}
                 onClick={() => {
                   const current = session.current;
-                  if (current?.markdown && lintAvailable)
+                  if (!lintAvailable) {
+                    // A disabled button could not explain itself; this one says how to enable it.
+                    setStatus(
+                      "原稿チェックを使うには、原稿リポジトリの package.json に textlint か markdownlint を追加してください",
+                    );
+                    return;
+                  }
+                  if (current?.markdown)
                     setChecking({ session: current, source: current.current() });
                 }}
               >
@@ -792,6 +957,9 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                     issue.column -
                     1;
                   setChecking(null);
+                  setStatus(
+                    "指摘の箇所に移動しました。「原稿チェック」から続きの指摘を確認できます",
+                  );
                   requestAnimationFrame(() => {
                     sourceArea.current?.focus();
                     sourceArea.current?.setSelectionRange(
@@ -806,6 +974,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
             {savePending && (
               <SaveCheck
                 source={savePending.source}
+                action={savePending.action}
                 enabled={lint}
                 online={library.data?.online === true}
                 onClose={() => setSavePending(null)}
@@ -822,9 +991,14 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 online={library.data?.online === true}
                 body={splitManuscript(writing.source).body}
                 onClose={() => setWriting(null)}
-                onApply={(task, suggestion) => {
+                onApply={(task, suggestion, options) => {
                   applyWriting(writing, task, suggestion);
-                  setWriting(null);
+                  // One review fix keeps the dialog open, on the updated text, for the next one.
+                  setWriting(
+                    options?.finding
+                      ? { session: writing.session, source: writing.session.current() }
+                      : null,
+                  );
                 }}
               />
             )}
@@ -859,7 +1033,13 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 </Collapsible>
               )}
               <div className="vditor-surface min-h-0 flex-1 overflow-hidden rounded-lg border bg-background">
-                <VditorEditor disabled={busy || !markdown || !active} onReady={onEditorReady} />
+                <VditorEditor
+                  disabled={busy || !markdown || !active}
+                  onReady={onEditorReady}
+                  onInput={edited}
+                  describePreserved={describePreserved}
+                  onEditPreserved={editPreserved}
+                />
               </div>
             </div>
 
@@ -880,15 +1060,11 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 onChange={(event) => {
                   session.current?.setSource(event.target.value);
                   setSource(event.target.value);
+                  setStatus("");
                 }}
               />
             </div>
           </div>
-          {mode === "visual" && (
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              見出し・太字・リスト・リンク・画像・表を編集できます。zenn-preservedブロックはZenn記法を保持します。内容の編集や削除はMarkdownモードで行ってください。
-            </p>
-          )}
         </main>
       </div>
       <Dialog
@@ -900,7 +1076,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
         <DialogContent className="preview-modal">
           <DialogHeader className="pr-8">
             <DialogTitle>
-              {preview?.kind === "pdf" ? "技術書典向け 本文PDF" : "Zennプレビュー"}
+              {preview?.kind === "zenn" ? "Zennプレビュー" : "技術書典向け 本文PDF"}
             </DialogTitle>
             <DialogDescription>{active} の仕上がりを確認します。</DialogDescription>
           </DialogHeader>
@@ -944,21 +1120,56 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               </div>
             </nav>
           )}
+          {preview?.kind === "error" && (
+            <div
+              role="alert"
+              className="grid gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm"
+            >
+              <p className="font-semibold">PDF を作成できませんでした</p>
+              {preview.font ? (
+                <p>
+                  日本語フォントが見つかりません。Noto Serif CJK JP や Source Han Serif JP
+                  などをインストールするか、紙の本の設定（print.yaml）の fontDir
+                  にフォントのフォルダを指定してから、もう一度お試しください。
+                </p>
+              ) : (
+                <p>{preview.message}</p>
+              )}
+            </div>
+          )}
           <iframe
             id="preview"
             title="Zennまたは本のPDFプレビュー"
-            src={preview?.url ?? "about:blank"}
+            src={preview && preview.kind !== "error" ? preview.url : "about:blank"}
             srcDoc={preview?.kind === "zenn" ? preview.html : undefined}
             sandbox={preview?.kind === "zenn" && preview.html ? "allow-same-origin" : undefined}
-            className="min-h-0 w-full flex-1 rounded-md border bg-white"
+            className={
+              preview?.kind === "error"
+                ? "hidden"
+                : "min-h-0 w-full flex-1 rounded-md border bg-white"
+            }
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-3xl text-sm text-muted-foreground">
               {preview?.kind === "pdf"
                 ? "PDFはcover.pngがあれば表紙に使い、なければ扉を生成します。目次・本文・奥付を含みます。背幅・塗り足しなど、印刷所の入稿仕様は別途調整してください。"
-                : "表示を確認したら、閉じて執筆に戻れます。"}
+                : preview?.kind === "error"
+                  ? "原稿は保存済みです。設定を直してから、もう一度「技術書典向けPDF」を押してください。"
+                  : "表示を確認したら、閉じて執筆に戻れます。"}
             </p>
             <div className="ml-auto flex gap-2">
+              {preview?.kind === "error" && print.current.visible && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    clearPreview();
+                    setPrintOpen(true);
+                  }}
+                >
+                  <Settings2 />
+                  紙の本の設定を開く
+                </Button>
+              )}
               {preview?.kind === "pdf" && (
                 <Button asChild>
                   <a id="download" href={preview.url} download={preview.name}>

@@ -19,7 +19,6 @@ for (const online of [false, true]) {
     await page.goto("/");
     await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
     const chapter = page.locator('[data-id="books/demo/intro.md"]');
-    await page.locator("details").filter({ has: chapter }).locator("summary").click();
     await chapter.click();
     await page.getByRole("button", { name: "原稿チェック", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "原稿チェック", exact: true });
@@ -63,7 +62,6 @@ for (const online of [false, true]) {
       await page.goto("/");
       await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
       const chapter = page.locator('[data-id="books/demo/intro.md"]');
-      await page.locator("details").filter({ has: chapter }).locator("summary").click();
       await chapter.click();
       const check = page.getByRole("button", { name: "原稿チェック", exact: true });
       if (!enabled.markdownlint && !enabled.textlint) {
@@ -117,7 +115,6 @@ for (const online of [false, true]) {
     await page.goto("/");
     await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
     const chapter = page.locator('[data-id="books/demo/intro.md"]');
-    await page.locator("details").filter({ has: chapter }).locator("summary").click();
     await chapter.click();
     await page.locator("#source-mode").click();
     const source =

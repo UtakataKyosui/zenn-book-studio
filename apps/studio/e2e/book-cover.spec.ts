@@ -71,7 +71,7 @@ for (const online of [false, true]) {
     await preview.getByRole("button", { name: "Close", exact: true }).click();
     await cover.getByRole("button", { name: "表紙を保存", exact: true }).click();
     await expect(cover).toContainText("cover.png があります");
-    await page.getByRole("button", { name: "Dashboardに戻る", exact: true }).click();
+    await page.getByRole("button", { name: "原稿一覧に戻る", exact: true }).click();
     await expect(card.getByRole("img", { name: `${title}の表紙` })).toBeVisible();
     await expect
       .poll(() =>

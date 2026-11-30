@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
@@ -85,8 +85,9 @@ export function BookCover({
 
   return (
     <section aria-label="本の表紙" className="grid gap-2 rounded-md border p-3 text-sm">
-      <h3 className="font-semibold">表紙</h3>
+      <h2 className="font-semibold">表紙</h2>
       <p>{revision ? "cover.png があります" : "cover.png はありません"}</p>
+      <p className="text-xs text-muted-foreground">PNG・4MBまで</p>
       {image && (
         <Button
           type="button"
@@ -98,15 +99,24 @@ export function BookCover({
           <img src={image} alt="本の表紙" className="max-h-48 w-full object-contain" />
         </Button>
       )}
-      <Label htmlFor="book-cover-file">
-        {revision ? "表紙を差し替える" : "表紙を追加する"}（PNG・4MBまで）
+      {/* The native picker shows the browser's own language; the label is the visible control. */}
+      <Label
+        htmlFor="book-cover-file"
+        className={buttonVariants({
+          variant: "outline",
+          size: "sm",
+          className:
+            "cursor-pointer justify-center has-[+input:disabled]:pointer-events-none has-[+input:disabled]:opacity-50 has-[+input:focus-visible]:ring-[3px] has-[+input:focus-visible]:ring-ring/50",
+        })}
+      >
+        {revision ? "表紙を差し替える" : "表紙の画像を選ぶ"}
       </Label>
       <input
         id="book-cover-file"
         type="file"
         accept="image/png,.png"
         disabled={disabled || pending}
-        className="min-w-0 w-full text-xs"
+        className="sr-only"
         onChange={(event) => {
           void choose(event.target.files?.[0]);
           event.target.value = "";

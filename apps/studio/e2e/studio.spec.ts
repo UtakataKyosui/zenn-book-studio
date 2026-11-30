@@ -10,22 +10,22 @@ async function fill(page: Page, values: Record<string, string>, submit: string) 
 
 test("Dashboardから本を検索して編集し、未保存の変更を確認して戻る", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
   await expect(page.getByTestId("active-file")).toHaveCount(0);
   await page.getByRole("textbox", { name: "記事・本を検索" }).fill("見つからない原稿");
   await expect(page.getByText("一致する記事・本がありません。")).toBeVisible();
   await page.getByRole("textbox", { name: "記事・本を検索" }).fill("共通の本");
   await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
   await page.locator("#source").fill("未保存の編集");
-  await page.getByRole("button", { name: "Dashboardに戻る" }).click();
+  await page.getByRole("button", { name: "原稿一覧に戻る" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "キャンセル" }).click();
   await expect(page.locator("#source")).toHaveValue("未保存の編集");
-  await page.getByRole("button", { name: "Dashboardに戻る" }).click();
+  await page.getByRole("button", { name: "原稿一覧に戻る" }).click();
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "破棄する", exact: true })
     .click();
-  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
 });
 
 test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) => {
@@ -35,17 +35,20 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
   await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
   await expect(page.locator(".manuscript-sidebar")).toBeVisible();
-  const group = page
-    .locator("details")
-    .filter({ has: page.locator('[data-id="books/demo/intro.md"]') });
-  await expect(group).not.toHaveAttribute("open");
-  await group.locator("summary").click();
+  // The open book's chapters are listed directly, without expanding a group.
+  await expect(page.locator('[data-id="books/demo/intro.md"]')).toBeVisible();
   await page.locator('[data-id="books/demo/intro.md"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
   await expect(page.locator("#visual-pane")).toBeVisible();
   const document = page.locator('.vditor-wysiwyg [contenteditable="true"]');
   await expect(document).toContainText("本文です。");
   await expect(page.locator("#preview")).toHaveCount(0);
+  // Zenn blocks read as labelled chips in WYSIWYG instead of their marker ids.
+  const preserved = page.locator(".vditor-wysiwyg [data-zenn-preserved]");
+  await expect(preserved).toHaveAttribute(
+    "data-zenn-preserved",
+    /警告メッセージ「Zennの注意書き」/,
+  );
   await page.locator("#web").click();
   const previewDialog = page.getByRole("dialog", { name: "Zennプレビュー" });
   await expect(previewDialog).toBeVisible();
@@ -65,7 +68,7 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
   await page.locator("#save").click();
   await page
     .getByRole("dialog", { name: "保存前チェック", exact: true })
-    .getByRole("button", { name: "AIチェックを省略して保存", exact: true })
+    .getByRole("button", { name: "保存", exact: true })
     .click();
   await expect(page.locator("#status")).toHaveText("保存しました");
   const saved = await (await request.get(sourceUrl)).text();
@@ -84,7 +87,7 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
   await page.locator("#save").click();
   await page
     .getByRole("dialog", { name: "保存前チェック", exact: true })
-    .getByRole("button", { name: "AIチェックを省略して保存", exact: true })
+    .getByRole("button", { name: "保存", exact: true })
     .click();
   await expect(page.locator("#status")).toHaveText("保存しました");
   expect(await (await request.get(sourceUrl)).text()).toContain("/images/sample.png");
@@ -189,7 +192,6 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   await page.goto("/");
   await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
   const chapter = page.locator('[data-id="books/demo/intro.md"]');
-  await page.locator("details").filter({ has: chapter }).locator("summary").click();
   await chapter.click();
   await page.locator("#source-mode").click();
   const source = page.locator("#source");
@@ -209,6 +211,7 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   const progress = dialog.getByRole("status", { name: "推敲の進捗" });
   await expect(progress.getByText("Zenn 記法の修正を依頼中")).toBeVisible();
   await expect(progress.getByText("完了")).toHaveCount(3);
+  await dialog.getByText(/^詳細設定/).click();
   await dialog.getByRole("checkbox", { name: /独立レビュー付き/ }).check();
   await dialog.getByLabel("思考深度").selectOption("high");
   await dialog.getByRole("checkbox", { name: /リンク先/ }).check();
@@ -232,6 +235,8 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   await expect(proposal).toHaveValue("推敲した本文");
   await comparison.selectOption("reviewed");
   await expect(source).toHaveValue(metadata + "未保存の本文\n");
+  // The replacement is previewed as a diff before it is applied.
+  await expect(dialog.getByText(/変更点を確認（\+1 行 \/ −1 行）/)).toBeVisible();
   await dialog.getByRole("button", { name: "提案で本文を置き換える" }).click();
   await expect(source).toHaveValue(metadata + "レビュー済みの本文\n");
 
@@ -260,6 +265,14 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   await expect(apply).toHaveCount(1);
   await apply.click();
   await expect(source).toHaveValue(metadata + "レビュー済みの本文\n\n続きの文章\n");
+  // One review fix keeps the dialog open; the applied finding no longer offers its button.
+  await expect(dialog).toBeVisible();
+  await expect(
+    findings.first().getByRole("button", { name: "この修正案を本文に反映" }),
+  ).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await page.locator("#status").getByRole("button", { name: "元に戻す" }).click();
+  await expect(source).toHaveValue(metadata + "レビュー済みの本文\n\n続きの本文\n");
   expect(await (await request.get(sourceUrl)).text()).toBe(original);
 });
 
@@ -277,6 +290,7 @@ test("画面から本と章を作成し章順を登録する", async ({ page, re
   expect(await (await request.get("/api/source?id=books/new-book/config.yaml")).text()).toMatch(
     /chapters:\n\s+- intro/,
   );
+  await page.getByRole("button", { name: "本の設定・表紙" }).click();
   await expect(page.locator("#delete-chapter")).toBeVisible();
   await page.locator("#delete-chapter").click();
   await page.getByRole("alertdialog").getByRole("button", { name: "キャンセル" }).click();
@@ -299,12 +313,12 @@ test("Dashboardから記事を作成して保存する", async ({ page, request 
   await page.getByRole("button", { name: "記事を作成", exact: true }).click();
   await fill(page, { id: "dashboard-post" }, "作成");
   await expect(page.getByTestId("active-file")).toHaveText("articles/dashboard-post.md");
-  await expect(page.locator(".manuscript-sidebar")).toHaveCount(0);
+  await expect(page.getByTestId("save-state")).toHaveText("新規・未保存");
   await expect(page.locator("#print")).toHaveCount(0);
   await page.locator("#save").click();
   await page
     .getByRole("dialog", { name: "保存前チェック", exact: true })
-    .getByRole("button", { name: "AIチェックを省略して保存", exact: true })
+    .getByRole("button", { name: "保存", exact: true })
     .click();
   await expect(page.locator("#status")).toHaveText("保存しました");
   expect(await (await request.get("/api/source?id=articles/dashboard-post.md")).text()).toContain(

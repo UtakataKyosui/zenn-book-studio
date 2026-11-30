@@ -1,54 +1,44 @@
-import { BookOpen, ChevronRight, FileText, Newspaper, Settings } from "lucide-react";
+import { FileText, Settings } from "lucide-react";
 import { cn } from "cn";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface Props {
+  /** The files of one book, or the articles. */
   files: string[];
   bookTitles: Record<string, string>;
+  /** Titles from front matter, by file id, where known. */
+  titles?: Record<string, string>;
   active: string;
   disabled: boolean;
   onSelect: (id: string) => void;
 }
 
-function groups(files: string[], bookTitles: Record<string, string>) {
-  const result = new Map<string, { label: string; ids: string[] }>();
-  for (const id of files) {
-    const slug = id.split("/")[1]!;
-    const isArticle = id.startsWith("articles/");
-    const key = isArticle ? "articles" : "books/" + slug;
-    const label = isArticle ? "記事" : (bookTitles[slug] ?? slug);
-    result.set(key, { label, ids: [...(result.get(key)?.ids ?? []), id] });
-  }
-  return [...result].map(([key, value]) => ({ key, ...value }));
+function label(id: string, titles: Record<string, string>) {
+  if (id.endsWith("/config.yaml")) return "本の設定（config.yaml）";
+  if (id.endsWith("/print.yaml")) return "紙の本の設定（print.yaml）";
+  return titles[id] || id.split("/").pop()!.replace(/\.md$/, "");
 }
 
-export function FileTree({ files, bookTitles, active, disabled, onSelect }: Props) {
+/** The open book's files, or the article list: the sidebar's main navigation, always expanded. */
+export function FileTree({ files, titles = {}, active, disabled, onSelect }: Props) {
+  // Settings first, then the manuscripts in their stored order.
+  const ordered = [
+    ...files.filter((id) => id.endsWith(".yaml")),
+    ...files.filter((id) => !id.endsWith(".yaml")),
+  ];
   return (
-    <ScrollArea className="min-h-0 flex-1">
-      <nav aria-label="原稿" className="grid gap-2 pr-2">
-        {files.length === 0 && <p className="text-sm text-muted-foreground">原稿がありません。</p>}
-        {groups(files, bookTitles).map(({ key, label, ids }) => (
-          <details key={key} className="manuscript-group">
-            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-3 text-sm font-medium hover:bg-accent">
-              <ChevronRight className="group-chevron size-3.5 shrink-0" />
-              {key === "articles" ? (
-                <Newspaper className="size-3.5" />
-              ) : (
-                <BookOpen className="size-3.5" />
-              )}
-              <span className="min-w-0 truncate" title={key === "articles" ? label : key.slice(6)}>
-                {label}
-              </span>
-              <span className="ml-auto text-xs text-muted-foreground">{ids.length}</span>
-              {ids.includes(active) && <span className="text-xs text-primary">選択中</span>}
-            </summary>
-            <div className="grid gap-1 pb-2 pl-3">
-              {ids.map((id) => {
-                const name = id.split("/").pop()!;
-                const Icon = name.endsWith(".yaml") ? Settings : FileText;
-                return (
+    <ScrollArea className="file-tree min-h-0 flex-1">
+      <nav aria-label="原稿" className="pr-2">
+        {ordered.length === 0 ? (
+          <p className="text-sm text-muted-foreground">原稿がありません。</p>
+        ) : (
+          <ul className="grid gap-0.5">
+            {ordered.map((id) => {
+              const Icon = id.endsWith(".yaml") ? Settings : FileText;
+              const name = label(id, titles);
+              return (
+                <li key={id}>
                   <button
-                    key={id}
                     type="button"
                     data-id={id}
                     title={id}
@@ -56,18 +46,18 @@ export function FileTree({ files, bookTitles, active, disabled, onSelect }: Prop
                     aria-current={id === active ? "page" : undefined}
                     onClick={() => onSelect(id)}
                     className={cn(
-                      "flex items-center gap-2 rounded-md px-2 py-2.5 text-left text-sm hover:bg-accent disabled:opacity-60",
+                      "flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
                       id === active && "file-active bg-accent font-medium text-accent-foreground",
                     )}
                   >
                     <Icon className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="truncate">{name}</span>
+                    <span className="min-w-0 truncate">{name}</span>
                   </button>
-                );
-              })}
-            </div>
-          </details>
-        ))}
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </nav>
     </ScrollArea>
   );

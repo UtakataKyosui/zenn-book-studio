@@ -16,6 +16,7 @@ import { api, type WritingComparison, type WritingFinding } from "@/lib/api";
 import type { z } from "zod";
 import type { GenerateWritingSuggestionBody } from "../../shared/api.zod";
 import { writingProvider } from "../../shared/writing-assist";
+import { lineDiff } from "@/lib/line-diff";
 import type { WritingStage } from "../../shared/writing-progress";
 
 type WritingRequest = z.input<typeof GenerateWritingSuggestionBody>;
@@ -37,8 +38,18 @@ const models: Record<Model, string> = {
 };
 
 const providers = [
-  { prefix: "anthropic/", label: "Claude", keyLabel: "Claude Console" },
-  { prefix: "openai/", label: "OpenAI", keyLabel: "OpenAI Platform" },
+  {
+    prefix: "anthropic/",
+    label: "Claude",
+    keyLabel: "Claude Console",
+    keyUrl: "https://platform.claude.com/",
+  },
+  {
+    prefix: "openai/",
+    label: "OpenAI",
+    keyLabel: "OpenAI Platform",
+    keyUrl: "https://platform.openai.com/api-keys",
+  },
 ] as const;
 
 const isClaude = (model: Model) => model.startsWith("anthropic/");
@@ -75,6 +86,42 @@ function appliedFinding(body: string, { quote, suggestion, needsVerification }: 
   return body.slice(0, at) + suggestion + body.slice(at + quote.length);
 }
 
+/** What replacing the body would change, so the writer can check before applying a rewrite. */
+function SuggestionDiff({ body, suggestion }: { body: string; suggestion: string }) {
+  const lines = lineDiff(body, suggestion);
+  const added = lines.filter((line) => line.kind === "added").length;
+  const removed = lines.filter((line) => line.kind === "removed").length;
+  return (
+    <details className="rounded-md border text-sm">
+      <summary className="cursor-pointer list-none rounded-md px-3 py-2 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring">
+        変更点を確認（<span className="text-emerald-800">+{added} 行</span> /{" "}
+        <span className="text-red-800">−{removed} 行</span>）
+      </summary>
+      <ol
+        aria-label="提案による変更点"
+        className="max-h-64 overflow-y-auto border-t font-mono text-xs"
+      >
+        {lines.map((line, index) =>
+          line.kind === "same" ? null : (
+            <li
+              key={index}
+              className={
+                line.kind === "added"
+                  ? "bg-emerald-50 px-3 py-0.5 whitespace-pre-wrap text-emerald-900"
+                  : "bg-red-50 px-3 py-0.5 whitespace-pre-wrap text-red-900 line-through decoration-red-300"
+              }
+            >
+              <span aria-hidden="true">{line.kind === "added" ? "+ " : "− "}</span>
+              <span className="sr-only">{line.kind === "added" ? "追加: " : "削除: "}</span>
+              {line.text || " "}
+            </li>
+          ),
+        )}
+      </ol>
+    </details>
+  );
+}
+
 export function WritingAssist({
   body,
   online,
@@ -85,8 +132,19 @@ export function WritingAssist({
   body: string;
   online: boolean;
   onClose: () => void;
-  onApply: (task: Exclude<Task, "review">, suggestion: string) => void;
-  saveCheck?: { content: ReactNode; ready: boolean; onSave: () => Promise<void> };
+  /** `finding` marks one review fix, after which the dialog stays open for the next one. */
+  onApply: (
+    task: Exclude<Task, "review">,
+    suggestion: string,
+    options?: { finding: boolean },
+  ) => void;
+  saveCheck?: {
+    content: ReactNode;
+    ready: boolean;
+    /** The save button's label, e.g. "保存" or "保存して表示". */
+    action: string;
+    onSave: () => Promise<void>;
+  };
 }) {
   const [model, setModel] = useState<Model>("anthropic/claude-sonnet-5-5");
   const [apiKey, setApiKey] = useState("");
@@ -255,10 +313,12 @@ export function WritingAssist({
           {saveCheck?.content}
           <div className="flex flex-wrap gap-4">
             <div className="flex items-center gap-2">
-              <Label htmlFor="writing-model">モデル</Label>
+              <Label htmlFor="writing-model" className="whitespace-nowrap">
+                モデル
+              </Label>
               <select
                 id="writing-model"
-                className="rounded-md border bg-background px-2 py-1"
+                className="native-select"
                 value={model}
                 disabled={busy}
                 onChange={(event) => {
@@ -286,10 +346,12 @@ export function WritingAssist({
               </select>
             </div>
             <div className="flex items-center gap-2">
-              <Label htmlFor="writing-task">依頼内容</Label>
+              <Label htmlFor="writing-task" className="whitespace-nowrap">
+                依頼内容
+              </Label>
               <select
                 id="writing-task"
-                className="rounded-md border bg-background px-2 py-1"
+                className="native-select"
                 value={task}
                 disabled={busy || !!saveCheck}
                 onChange={(event) => {
@@ -307,9 +369,26 @@ export function WritingAssist({
               </select>
             </div>
           </div>
+          {task !== "continue" && (
+            <p className="text-sm text-muted-foreground">
+              yomiyasu・tsuzuri は、日本語の読みやすさと文の役割・つながりを確かめる校正方針です。
+            </p>
+          )}
           <Label htmlFor="writing-api-key">
             {providers[isClaude(model) ? 0 : 1].keyLabel} の API キー
           </Label>
+          <p className="-mt-2 text-xs text-muted-foreground">
+            キーは
+            <a
+              className="mx-1 underline underline-offset-2 hover:text-foreground"
+              href={providers[isClaude(model) ? 0 : 1].keyUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {providers[isClaude(model) ? 0 : 1].keyLabel}
+            </a>
+            で発行できます。
+          </p>
           <Input
             id="writing-api-key"
             type="password"
@@ -355,36 +434,54 @@ export function WritingAssist({
             disabled={busy}
             onChange={(event) => setInstruction(event.target.value)}
           />
-          <div className="flex items-center gap-2">
-            <Label htmlFor="writing-effort">思考深度</Label>
-            <select
-              id="writing-effort"
-              className="rounded-md border bg-background px-2 py-1"
-              value={effort}
-              disabled={busy}
-              onChange={(event) => setEffort(event.target.value as Effort | "")}
-            >
-              {Object.entries(efforts).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <Label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={research}
-              disabled={busy}
-              onChange={(event) => setResearch(event.target.checked)}
-            />
-            本文中のリンク先（最大5件）を取得して参照する
-          </Label>
-          {research && (
-            <p className="text-sm text-muted-foreground">
-              公開ページの本文の抜粋もモデルの提供元へ送信します。
-            </p>
-          )}
+          <details className="group/advanced rounded-md border">
+            <summary className="cursor-pointer list-none rounded-md px-3 py-2 text-sm font-medium outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring">
+              詳細設定（思考深度・リンク先の参照{task === "rewrite" ? "・独立レビュー" : ""}）
+            </summary>
+            <div className="grid gap-3 border-t px-3 py-3">
+              <div className="flex items-center gap-2">
+                <Label htmlFor="writing-effort">思考深度</Label>
+                <select
+                  id="writing-effort"
+                  className="native-select"
+                  value={effort}
+                  disabled={busy}
+                  onChange={(event) => setEffort(event.target.value as Effort | "")}
+                >
+                  {Object.entries(efforts).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <Label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={research}
+                  disabled={busy}
+                  onChange={(event) => setResearch(event.target.checked)}
+                />
+                本文中のリンク先（最大5件）を取得して参照する
+              </Label>
+              {research && (
+                <p className="text-sm text-muted-foreground">
+                  公開ページの本文の抜粋もモデルの提供元へ送信します。
+                </p>
+              )}
+              {task === "rewrite" && (
+                <Label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={compare}
+                    disabled={busy}
+                    onChange={(event) => setCompare(event.target.checked)}
+                  />
+                  独立レビュー付きで比較する（モデルを2回呼び出します）
+                </Label>
+              )}
+            </div>
+          </details>
           {styleGuide.data?.available && (
             <>
               <Label className="flex items-center gap-2">
@@ -407,17 +504,6 @@ export function WritingAssist({
           )}
           {styleGuide.error && (
             <p className="text-sm text-muted-foreground">{styleGuide.error.message}</p>
-          )}
-          {task === "rewrite" && (
-            <Label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={compare}
-                disabled={busy}
-                onChange={(event) => setCompare(event.target.checked)}
-              />
-              独立レビュー付きで比較する（モデルを2回呼び出します）
-            </Label>
           )}
           <Button
             onClick={generate}
@@ -466,7 +552,7 @@ export function WritingAssist({
               <Label htmlFor="writing-variant">比較する提案</Label>
               <select
                 id="writing-variant"
-                className="rounded-md border bg-background px-2 py-1"
+                className="native-select"
                 value={variant}
                 onChange={(event) => setVariant(event.target.value as keyof WritingComparison)}
               >
@@ -509,7 +595,7 @@ export function WritingAssist({
                           className="justify-self-start"
                           onClick={() => {
                             try {
-                              onApply("rewrite", applied);
+                              onApply("rewrite", applied, { finding: true });
                             } catch (error) {
                               setMessage(error instanceof Error ? error.message : String(error));
                             }
@@ -543,6 +629,9 @@ export function WritingAssist({
               />
             </>
           )}
+          {task === "rewrite" && suggestion.trim() && (
+            <SuggestionDiff body={body} suggestion={suggestion} />
+          )}
           {task !== "review" && suggestion.trim() && (
             <Button
               variant="outline"
@@ -564,19 +653,20 @@ export function WritingAssist({
               </p>
               {findings !== null ? (
                 <Button disabled={busy || !saveCheck.ready} onClick={confirmSave}>
-                  {saving ? "保存中…" : "確認して保存"}
+                  {saving ? "保存中…" : "確認して" + saveCheck.action}
                 </Button>
               ) : (
                 <>
                   <p className="text-sm">
-                    AIチェックは未完了です。キー未設定・実行失敗などで省略する場合は、下のボタンから保存できます。
+                    AI 校正はまだ終わっていません。キーがない場合や失敗した場合は、AI
+                    校正をせずに保存できます。
                   </p>
                   <Button
                     variant="outline"
                     disabled={busy || !saveCheck.ready}
                     onClick={confirmSave}
                   >
-                    {saving ? "保存中…" : "AIチェックを省略して保存"}
+                    {saving ? "保存中…" : "AI 校正せずに" + saveCheck.action}
                   </Button>
                 </>
               )}

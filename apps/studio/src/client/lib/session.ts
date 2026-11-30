@@ -44,6 +44,11 @@ export class ManuscriptSession {
     return this.id.endsWith(".md");
   }
 
+  /** The Zenn blocks the WYSIWYG editor shows as markers. */
+  get preservedBlocks(): readonly ProtectedBlock[] {
+    return this.mode === "visual" ? this.blocks : [];
+  }
+
   /** Current manuscript text, including edits still inside the WYSIWYG editor. */
   current(): string {
     if (this.mode !== "visual" || !this.editor) return this.source;

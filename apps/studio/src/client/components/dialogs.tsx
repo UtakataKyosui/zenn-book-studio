@@ -45,6 +45,8 @@ interface ConfirmOptions {
   title: string;
   description?: string;
   action?: string;
+  /** Styles the action as irreversible, such as deleting a chapter. */
+  destructive?: boolean;
 }
 type Values = Record<string, string>;
 
@@ -162,7 +164,10 @@ export function DialogProvider({ children }: { children: ReactNode }) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => answer(false)}>キャンセル</AlertDialogCancel>
-            <AlertDialogAction onClick={() => answer(true)}>
+            <AlertDialogAction
+              variant={question?.destructive ? "destructive" : "default"}
+              onClick={() => answer(true)}
+            >
               {question?.action ?? "OK"}
             </AlertDialogAction>
           </AlertDialogFooter>

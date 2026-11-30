@@ -1,23 +1,61 @@
 import { useEffect, useState } from "react";
+import { Sparkles } from "lucide-react";
 import { WritingAssist } from "@/components/writing-assist";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { lintManuscript, type ManuscriptIssue } from "@/lib/manuscript-lint";
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
 import type { RepositoryLint } from "../../shared/repository-lint";
+
+const aiOnSaveKey = "zenn-studio:ai-check-on-save";
+
+/** Whether the writer asked for the AI review every time they save. Off unless they chose it. */
+export function aiCheckOnSave() {
+  try {
+    return localStorage.getItem(aiOnSaveKey) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function rememberAiCheckOnSave(value: boolean) {
+  try {
+    if (value) localStorage.setItem(aiOnSaveKey, "1");
+    else localStorage.removeItem(aiOnSaveKey);
+  } catch {
+    /* Private windows may refuse storage; the choice then lasts for this dialog only. */
+  }
+}
 
 interface Props {
   source: string;
   enabled: RepositoryLint;
   online: boolean;
+  /** The save button's label, e.g. "保存" or "保存して表示". */
+  action: string;
   onClose: () => void;
   onApply: (task: "rewrite" | "continue", suggestion: string) => void;
   onSave: () => Promise<void>;
 }
 
-export function SaveCheck({ source, enabled, online, onClose, onApply, onSave }: Props) {
+export function SaveCheck({ source, enabled, online, action, onClose, onApply, onSave }: Props) {
   const [issues, setIssues] = useState<ManuscriptIssue[] | null>(null);
   const [error, setError] = useState("");
   const [skipLint, setSkipLint] = useState(false);
+  const [ai, setAi] = useState(aiCheckOnSave);
+  const [always, setAlways] = useState(aiCheckOnSave);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
   const available = enabled.markdownlint || enabled.textlint;
+  const ready = !available || issues !== null || skipLint;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -31,51 +69,127 @@ export function SaveCheck({ source, enabled, online, onClose, onApply, onSave }:
       },
       (error: unknown) => {
         if (!controller.signal.aborted)
-          setError(error instanceof Error ? error.message : "Lintに失敗しました。");
+          setError(error instanceof Error ? error.message : "Lint に失敗しました。");
       },
     );
     return () => controller.abort();
   }, [source, enabled.markdownlint, enabled.textlint]);
 
+  const remember = (
+    <Label className="flex items-center gap-2 font-normal">
+      <input
+        type="checkbox"
+        checked={always}
+        onChange={(event) => {
+          setAlways(event.target.checked);
+          rememberAiCheckOnSave(event.target.checked);
+        }}
+      />
+      保存のたびに AI 校正を開く
+    </Label>
+  );
+
+  const lint = (
+    <section aria-label="保存前のLint" className="grid gap-2 rounded-md border p-3 text-sm">
+      <p role="status">
+        {!available
+          ? "このリポジトリには Lint（表記ルールの自動チェック）が導入されていないため、省略します。"
+          : error ||
+            (issues === null
+              ? "Lint（表記ルールの自動チェック）を実行中…"
+              : issues.length
+                ? `Lint: ${issues.length} 件の指摘があります。確認してから保存できます。`
+                : "Lint: 指摘はありません。")}
+      </p>
+      {error && (
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={skipLint}
+            onChange={(event) => setSkipLint(event.target.checked)}
+          />
+          今回の Lint を省略する
+        </label>
+      )}
+      {issues && issues.length > 0 && (
+        <ol className="grid max-h-48 gap-2 overflow-y-auto" aria-label="保存前のLint指摘">
+          {issues.map((issue, index) => (
+            <li key={index}>
+              {issue.engine} / {issue.rule} / {issue.line} 行 {issue.column} 列: {issue.message}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+
+  if (ai)
+    return (
+      <WritingAssist
+        body={splitManuscript(source).body}
+        online={online}
+        onClose={onClose}
+        onApply={onApply}
+        saveCheck={{
+          ready,
+          action,
+          onSave,
+          content: (
+            <>
+              {lint}
+              {remember}
+            </>
+          ),
+        }}
+      />
+    );
+
+  async function save() {
+    if (!ready || saving) return;
+    setSaving(true);
+    setMessage("");
+    try {
+      await onSave();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <WritingAssist
-      body={splitManuscript(source).body}
-      online={online}
-      onClose={onClose}
-      onApply={onApply}
-      saveCheck={{
-        ready: !available || issues !== null || skipLint,
-        onSave,
-        content: (
-          <section aria-label="保存前のLint" className="grid gap-2 rounded-md border p-3 text-sm">
-            <p role="status">
-              {!available
-                ? "Lintは連携先で未導入のため省略します。"
-                : error || (issues === null ? "Lintを実行中…" : `Lint: ${issues.length} 件の指摘`)}
-            </p>
-            {error && (
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={skipLint}
-                  onChange={(event) => setSkipLint(event.target.checked)}
-                />
-                今回のLintを省略する
-              </label>
-            )}
-            {issues && issues.length > 0 && (
-              <ol className="grid max-h-48 gap-2 overflow-y-auto" aria-label="保存前のLint指摘">
-                {issues.map((issue, index) => (
-                  <li key={index}>
-                    {issue.engine} / {issue.rule} / {issue.line} 行 {issue.column} 列:{" "}
-                    {issue.message}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-        ),
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !saving) onClose();
       }}
-    />
+    >
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>保存前チェック</DialogTitle>
+          <DialogDescription>
+            指摘があっても保存できます。原稿は自動では書き換えません。
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          {lint}
+          {message && (
+            <p role="alert" className="text-sm text-destructive">
+              {message}
+            </p>
+          )}
+          {remember}
+        </div>
+        <DialogFooter className="gap-2 sm:justify-between">
+          <Button variant="outline" disabled={saving} onClick={() => setAi(true)}>
+            <Sparkles />
+            AI で校正してから保存
+          </Button>
+          <Button disabled={!ready || saving} onClick={save}>
+            {saving ? "保存中…" : action}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

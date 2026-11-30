@@ -59,7 +59,6 @@ async function openDraft(page: Page, online: boolean, savedKey = online) {
   await page.goto("/");
   await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
   const chapter = page.locator('[data-id="books/demo/intro.md"]');
-  await page.locator("details").filter({ has: chapter }).locator("summary").click();
   await chapter.click();
   await page.locator("#source-mode").click();
   await page
@@ -78,7 +77,9 @@ for (const online of [false, true]) {
     await expect(dialog.getByRole("region", { name: "保存前のLint" })).toContainText("MD004", {
       timeout: 20_000,
     });
-    expect(writes).toHaveLength(0);
+    // The AI review is opt-in: nothing is sent until the writer asks for it.
+    expect(reviews).toHaveLength(0);
+    await dialog.getByRole("button", { name: "AI で校正してから保存", exact: true }).click();
     if (!online) {
       await dialog.getByLabel("Claude Console の API キー").fill("test-key");
       await dialog
@@ -99,30 +100,35 @@ for (const online of [false, true]) {
   });
 }
 
-test("保存前チェックを閉じると未保存のまま戻り、キー未設定なら明示的にAIを省略できる", async ({
-  page,
-}) => {
+test("保存前チェックを閉じると未保存のまま戻り、Lintを確認してすぐ保存できる", async ({ page }) => {
   const { writes, reviews } = await openDraft(page, false, false);
   await page.locator("#save").click();
   const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   expect(writes).toHaveLength(0);
   await expect(page.locator("#source")).toHaveValue(/冗長な本文/);
-  await page.locator("#save").click();
-  await dialog.getByRole("button", { name: "AIチェックを省略して保存", exact: true }).click();
+  await expect(page.getByTestId("save-state")).toHaveText("未保存の変更");
+  await page.keyboard.press("Control+s");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(reviews).toHaveLength(0);
   expect(writes).toHaveLength(1);
+  await expect(page.getByTestId("save-state")).toContainText("に保存済み");
 });
 
-test("修正案を反映しても保存せず、変更した本文を次の保存時に再チェックする", async ({ page }) => {
+test("保存のたびにAI校正を開く設定を覚え、修正案を反映した本文を次の保存時に再チェックする", async ({
+  page,
+}) => {
   const { writes, reviews } = await openDraft(page, true);
   await page.locator("#save").click();
   const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
+  await dialog.getByRole("checkbox", { name: "保存のたびに AI 校正を開く" }).check();
+  await dialog.getByRole("button", { name: "AI で校正してから保存", exact: true }).click();
   await dialog.getByRole("button", { name: "この修正案を本文に反映", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await page.locator("#save").click();
+  // The remembered choice opens the AI review directly.
   await expect(dialog.getByText("指摘なし", { exact: true })).toBeVisible();
   expect(reviews).toHaveLength(2);
   expect(reviews[1].body).not.toContain("冗長な本文");
@@ -138,6 +144,7 @@ test("AIチェックや保存に失敗しても原稿を失わず、明示的な
   );
   await page.locator("#save").click();
   const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
+  await dialog.getByRole("button", { name: "AI で校正してから保存", exact: true }).click();
   await expect(dialog.getByText("AIチェックに失敗しました", { exact: true })).toBeVisible();
   expect(writes).toHaveLength(0);
   let failedSave = false;
@@ -148,26 +155,25 @@ test("AIチェックや保存に失敗しても原稿を失わず、明示的な
     }
     return route.fallback();
   });
-  await dialog.getByRole("button", { name: "AIチェックを省略して保存", exact: true }).click();
+  await dialog.getByRole("button", { name: "AI 校正せずに保存", exact: true }).click();
   await expect(dialog.getByText("保存の競合を確認してください", { exact: true })).toBeVisible();
   expect(writes).toHaveLength(0);
-  await dialog.getByRole("button", { name: "AIチェックを省略して保存", exact: true }).click();
+  await dialog.getByRole("button", { name: "AI 校正せずに保存", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(writes).toHaveLength(1);
 });
 
-test("保存を伴うプレビューもチェック完了と確認を待つ", async ({ page }) => {
+test("保存を伴うプレビューは保存前チェックを確認として使い、保存してから表示する", async ({
+  page,
+}) => {
   const { writes } = await openDraft(page, false);
   await page.locator("#web").click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "保存して表示", exact: true })
-    .click();
   const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
   await expect(dialog).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await expect(page.getByRole("dialog", { name: "Zennプレビュー", exact: true })).toHaveCount(0);
-  await dialog.getByRole("button", { name: "AIチェックを省略して保存", exact: true }).click();
+  await dialog.getByRole("button", { name: "保存して表示", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Zennプレビュー", exact: true })).toBeVisible();
   expect(writes).toHaveLength(1);
 });
@@ -182,12 +188,8 @@ test("プレビューチャンクが取得できなくても原稿を保持し�
   );
   await page.locator("#web").click();
   await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "保存して表示", exact: true })
-    .click();
-  await page
     .getByRole("dialog", { name: "保存前チェック", exact: true })
-    .getByRole("button", { name: "AIチェックを省略して保存", exact: true })
+    .getByRole("button", { name: "保存して表示", exact: true })
     .click();
   await expect(page.locator("#status")).toContainText("プレビュー用ファイルを読み込めませんでした");
   await expect(page.locator("#source")).toHaveValue(/冗長な本文/);

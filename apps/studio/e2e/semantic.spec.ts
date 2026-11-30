@@ -52,12 +52,12 @@ test("意味検索は文字一致しない原稿を関連順で表示し、入�
   await search.press("Enter");
   await expect(page.getByText("意味の近い順", { exact: false })).toBeVisible();
   expect(modelStarts).toBe(1);
-  await expect(page.locator("[data-dashboard-id] h3")).toHaveText([
+  await expect(page.locator("[data-dashboard-id] h2")).toHaveText([
     "朝食のレシピ",
     "安全なログインの実装",
   ]);
   await search.fill("ログイン");
-  await expect(page.locator("[data-dashboard-id] h3")).toHaveText(["安全なログインの実装"]);
+  await expect(page.locator("[data-dashboard-id] h2")).toHaveText(["安全なログインの実装"]);
   await expect(page.getByText("意味の近い順", { exact: false })).toHaveCount(0);
 });
 
@@ -73,7 +73,7 @@ test("モデルの失敗時も通常検索を使え、タブ変更で進行中�
   await search.fill("認証");
   await page.getByRole("button", { name: "意味検索", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText("モデルを取得できません");
-  await expect(page.locator("[data-dashboard-id] h3")).toHaveText(["認証の本"]);
+  await expect(page.locator("[data-dashboard-id] h2")).toHaveText(["認証の本"]);
   await page.unroute("**/assets/semantic.worker-*.js");
   await page.route("**/assets/semantic.worker-*.js", (route) =>
     route.fulfill({
@@ -111,7 +111,7 @@ test("実モデルが日本語の言い換えを検索し、原稿を外部送�
   await page.getByRole("textbox", { name: "記事・本を検索" }).fill("他人に使われないようにする");
   await page.getByRole("button", { name: "意味検索", exact: true }).click();
   await expect(page.getByText("意味の近い順", { exact: false })).toBeVisible({ timeout: 240_000 });
-  await expect(page.locator("[data-dashboard-id] h3").first()).toHaveText("安全なログインの実装");
+  await expect(page.locator("[data-dashboard-id] h2").first()).toHaveText("安全なログインの実装");
   expect(external.length).toBeGreaterThan(0);
   expect(
     external.every(
