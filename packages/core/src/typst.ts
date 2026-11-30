@@ -10,6 +10,8 @@ export interface PrintBook {
   summary: string;
   edition: string;
   colophon: string;
+  /** Book-relative cover image, replacing the generated title page when present. */
+  cover?: string;
   /** Absolute directory of extra fonts, already checked to be inside the library. */
   fontDir?: string;
   chapters: { title: string; markdown: string }[];
@@ -27,6 +29,7 @@ export function typstSource(book: PrintBook, image: (src: string) => string | nu
   const writer = new TypstWriter(image);
   const [width, height] = pageSizes[book.size];
   const fontList = "(" + fonts.map(string).join(", ") + ",)";
+  const cover = book.cover ? image(book.cover) : null;
   const lines = [
     `#set document(title: ${string(book.title)}${book.author ? ", author: " + string(book.author) : ""})`,
     `#set page(width: ${width}mm, height: ${height}mm, margin: (x: 18mm, y: 20mm), numbering: "1")`,
@@ -40,7 +43,9 @@ export function typstSource(book: PrintBook, image: (src: string) => string | nu
     `#show heading: set block(above: 1.6em, below: 1em)`,
     `#set image(fit: "contain")`,
     `#context if measure(text(font: ${fontList}, fallback: false, "あ")).width == 0pt { panic("日本語フォントが見つかりません。Source Han Serif JPなどをインストールするか、print.yamlのfontDirにフォントのディレクトリを指定してください") }`,
-    `#page(numbering: none)[#v(30%)#align(center)[#text(size: 24pt, ${string(book.title)})#v(1em)#text(size: 12pt, ${string(book.author)})]#v(2em)${text(book.summary)}]`,
+    cover
+      ? `#page(margin: 0pt, numbering: none)[#set par(first-line-indent: 0pt)\n#image(${string(cover)}, width: 100%, height: 100%, fit: "contain")]`
+      : `#page(numbering: none)[#v(30%)#align(center)[#text(size: 24pt, ${string(book.title)})#v(1em)#text(size: 12pt, ${string(book.author)})]#v(2em)${text(book.summary)}]`,
     `#outline(title: "目次", depth: 1)`,
   ];
   for (const chapter of book.chapters) {

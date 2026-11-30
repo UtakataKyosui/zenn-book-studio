@@ -16,6 +16,7 @@ import {
   GetStyleGuideResponse,
   GetWritingKeysResponse,
   ListRepositoriesResponse,
+  ListBranchesResponse,
   type UpdateWritingKeyBody,
 } from "../../shared/api.zod.ts";
 
@@ -24,6 +25,7 @@ export type Session = z.output<typeof GetSessionResponse>;
 export type RepositoryPage = z.output<typeof ListRepositoriesResponse>;
 export type WritingComparison = z.output<typeof WritingComparison>;
 export type WritingFinding = z.output<typeof WritingReview>["findings"][number];
+export type BookPreview = NonNullable<z.output<typeof GetPreviewResponse>["book"]>;
 
 /** The server rejected the request; `message` is its text/plain body, written for the user. */
 export class ApiResponseError extends Data.TaggedError("ApiResponseError")<{
@@ -190,8 +192,12 @@ export const apiEffect = {
     ),
   repositories: (page: number) =>
     json(ListRepositoriesResponse, "/api/repositories" + query("page", page)),
+  branches: (repo: string, page: number) =>
+    json(ListBranchesResponse, "/api/branches" + query("repo", repo) + "&page=" + page),
   selectRepository: (repo: string, branch: string) =>
     text("/api/repository", send("PUT", { repo, branch })),
+  updateBookCover: (book: string, image: string, original: string | null) =>
+    text("/api/book-cover" + query("book", book), send("PUT", { image, original })),
   library: () => json(GetLibraryResponse, "/api/library"),
   read: (id: string, signal?: AbortSignal) => text("/api/source" + query("id", id), { signal }),
   write: (id: string, source: string, original: string | null) =>

@@ -9,7 +9,11 @@ export interface BrowserBook {
   images: Record<string, string>;
 }
 
-export function browserBook(files: Record<string, string>, slug: string): BrowserBook {
+export function browserBook(
+  files: Record<string, string>,
+  slug: string,
+  options: { cover?: boolean } = {},
+): BrowserBook {
   if (!/^[a-z0-9][a-z0-9._-]*$/.test(slug)) throw Error("本のIDが正しくありません");
   const dir = "books/" + slug + "/";
   const read = (id: string) => {
@@ -24,6 +28,7 @@ export function browserBook(files: Record<string, string>, slug: string): Browse
   const settings = printSource === undefined ? {} : parse(printSource);
   const images: Record<string, string> = {};
   const book: PrintBook = {
+    cover: options.cover ? "cover.png" : undefined,
     size: settings.size || "B5",
     title: settings.title || config.title,
     author: settings.author || "",

@@ -38,9 +38,12 @@ export function pwa() {
     // version, so a new version waits until they close.
     registerType: "prompt",
     workbox: {
-      // Only what the first screen loads. Lazy chunks (hundreds of syntax highlighting
-      // languages, about 11 MB) are cached when first used.
-      globPatterns: ["index.html", "assets/index-*.{js,css}", "manifest.webmanifest", "icon*"],
+      // Keep the UI and every lazy JS/CSS chunk in the same deployment. Pages removes
+      // old hashed files on deploy, so runtime-only caching loses unused chunks in open tabs.
+      // Large dictionaries, models, and Wasm still load on demand.
+      // Keep large lazy chunks in the precache instead of silently skipping files over 2 MiB.
+      maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+      globPatterns: ["index.html", "assets/**/*.{js,css}", "manifest.webmanifest", "icon*"],
       // Precache "/" rather than "/index.html": a host may redirect the latter, and a
       // redirected response cannot answer a navigation.
       manifestTransforms: [

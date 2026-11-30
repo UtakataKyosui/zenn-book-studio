@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select";
 import { api, type LibraryIndex } from "@/lib/api";
 import type { SearchDocument } from "@/lib/semantic-search";
+import { coverUrl } from "../../shared/book-cover";
 
 const ALL = "__all__";
 
@@ -321,6 +322,14 @@ export function Dashboard({
                       </Badge>
                       <ArrowUpRight className="ml-auto size-4" />
                     </div>
+                    {entry.kind === "本" && library.bookCovers?.[entry.label] && (
+                      <img
+                        loading="lazy"
+                        src={coverUrl(entry.label, library.bookCovers[entry.label])}
+                        alt={`${entry.title}の表紙`}
+                        className="mb-3 h-44 w-full rounded-md bg-muted object-contain"
+                      />
+                    )}
                     <h3 className="w-full break-words text-lg font-semibold">{entry.title}</h3>
                     <p className="mt-2 w-full truncate text-sm text-muted-foreground">
                       {entry.label}

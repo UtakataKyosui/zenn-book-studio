@@ -1,8 +1,8 @@
 import { onTestFinished, test } from "vite-plus/test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { parse } from "yaml";
 import { openLibrary, renderBookPdf } from "../src/index.ts";
 import { typstSource, type PrintBook } from "../src/pdf.ts";
@@ -46,6 +46,27 @@ const image = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
 );
+
+test("cover.png renders as the PDF cover, while an outside symlink is rejected", async () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-cover-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const library = openLibrary(root);
+  library.createBook("demo", "表紙のある本");
+  library.createChapter("demo", "intro", "はじめに");
+  writeFileSync(join(root, "books/demo/cover.png"), image);
+  assert.equal(
+    Buffer.from(await renderBookPdf(library, "demo"))
+      .subarray(0, 5)
+      .toString(),
+    "%PDF-",
+  );
+  const outside = mkdtempSync(join(tmpdir(), "studio-outside-cover-"));
+  onTestFinished(() => rmSync(outside, { recursive: true, force: true }));
+  writeFileSync(join(outside, "cover.png"), image);
+  rmSync(join(root, "books/demo/cover.png"));
+  symlinkSync(join(outside, "cover.png"), join(root, "books/demo/cover.png"));
+  await assert.rejects(renderBookPdf(library, "demo"), /画像が原稿ディレクトリの外/);
+});
 
 function richBook() {
   const root = mkdtempSync(join(tmpdir(), "studio-typst-"));
@@ -91,7 +112,11 @@ test("原稿のTypst記法をコードとして評価せず、表・脚注・画
 test("原稿ディレクトリの外の画像とフォントは読まない", async () => {
   const { library, id } = richBook();
   const source = library.read(id);
-  library.save(id, source + "\n![](../../../../etc/hosts)\n", source);
+  library.save(
+    id,
+    source + `\n![](${relative(join(library.root, "books/demo"), "/etc/hosts")})\n`,
+    source,
+  );
   await assert.rejects(renderBookPdf(library, "demo"), /画像が原稿ディレクトリの外/);
   library.save(id, source + "\n![](./images/missing.png)\n", library.read(id));
   await assert.rejects(renderBookPdf(library, "demo"), /^Error: 画像が見つかりません$/);
@@ -183,4 +208,14 @@ test("章削除は目次とファイルを更新し、古い原稿と不正な�
   library.deleteChapter("demo", "intro", original);
   assert.ok(!library.list().includes(id));
   assert.deepEqual(parse(library.read("books/demo/config.yaml")).chapters, ["next"]);
+});
+
+test("a cover.png that is not a PNG falls back to the generated title page", async () => {
+  const root = mkdtempSync(join(tmpdir(), "zenn-cover-fake-"));
+  mkdirSync(join(root, "books/demo"), { recursive: true });
+  writeFileSync(join(root, "books/demo/config.yaml"), "title: Demo\nchapters:\n  - one\n");
+  writeFileSync(join(root, "books/demo/one.md"), "---\ntitle: One\n---\n\n本文\n");
+  writeFileSync(join(root, "books/demo/cover.png"), "not a png");
+  const pdf = await renderBookPdf(openLibrary(root), "demo");
+  assert.ok(pdf.length > 0);
 });

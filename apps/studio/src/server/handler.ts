@@ -9,6 +9,8 @@ import {
   DeleteChapterBody,
   GenerateWritingSuggestionBody,
   ListRepositoriesQueryParams,
+  ListBranchesQueryParams,
+  UpdateBookCoverBody,
   RenameBookBody,
   SelectRepositoryBody,
   WriteSourceBody,
@@ -18,6 +20,8 @@ import { bookTitles } from "../shared/book-titles.ts";
 import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
 import { readRepositoryLint } from "./repository-lint-file.ts";
+import { bookCovers, writeBookCover } from "./book-cover-file.ts";
+import { decodeCover } from "../shared/book-cover.ts";
 import { styleGuideStatus } from "../shared/style-guide.ts";
 import { decode } from "../shared/validate.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
@@ -99,6 +103,15 @@ export function createStudioHandler({
           send(res, "application/json", JSON.stringify(await workspace.repositories(page)));
           return true;
         }
+        if (workspace && url.pathname === "/api/branches") {
+          const { repo, page } = decode(
+            ListBranchesQueryParams,
+            Object.fromEntries(url.searchParams),
+            () => Error("リポジトリとページ番号を確認してください"),
+          );
+          send(res, "application/json", JSON.stringify(await workspace.branches(repo, page)));
+          return true;
+        }
         const asset = readAsset(decodeURIComponent(url.pathname), library.root);
         if (asset) {
           send(res, asset.type, asset.data);
@@ -124,6 +137,7 @@ export function createStudioHandler({
               articleTitles: await articleTitles(files, read),
               ...(await libraryMetadata(files, read)),
               lint: readRepositoryLint(library.root),
+              bookCovers: bookCovers(library.root, files),
               zenn: zennUrl,
             }),
           );
@@ -152,7 +166,9 @@ export function createStudioHandler({
       }
       const mutation =
         (req.method === "PUT" &&
-          ["/api/source", ...(workspace ? ["/api/repository"] : [])].includes(url.pathname)) ||
+          ["/api/source", "/api/book-cover", ...(workspace ? ["/api/repository"] : [])].includes(
+            url.pathname,
+          )) ||
         (req.method === "POST" &&
           [
             "/api/books",
@@ -169,6 +185,19 @@ export function createStudioHandler({
         const data = await readJson(req);
         if (!data) {
           send(res, "text/plain; charset=utf-8", "原稿が大きすぎます", 413);
+          return true;
+        }
+        if (url.pathname === "/api/book-cover") {
+          const { image, original } = decode(UpdateBookCoverBody, data, () =>
+            Error("表紙の画像データを確認してください"),
+          );
+          writeBookCover(
+            library.root,
+            url.searchParams.get("book") ?? "",
+            decodeCover(image),
+            original,
+          );
+          send(res, "text/plain; charset=utf-8", "表紙を保存しました");
           return true;
         }
         if (url.pathname === "/api/writing-assist") {
@@ -214,10 +243,10 @@ export function createStudioHandler({
           return true;
         }
         if (workspace && url.pathname === "/api/repository") {
-          const { repo } = decode(SelectRepositoryBody, data, () =>
+          const { repo, branch } = decode(SelectRepositoryBody, data, () =>
             Error("リポジトリを選択してください"),
           );
-          await workspace.select(repo);
+          await workspace.select(repo, branch);
           send(res, "text/plain; charset=utf-8", "リポジトリを開きました");
           return true;
         }

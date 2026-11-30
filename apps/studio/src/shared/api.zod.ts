@@ -213,6 +213,28 @@ export const ListRepositoriesResponse = zod.object({
 });
 
 /**
+ * @summary Remote branches in a repository available to the current user.
+ */
+export const listBranchesQueryRepoRegExp = new RegExp("^[a-zA-Z0-9-]+/[a-zA-Z0-9._-]+$");
+export const listBranchesQueryPageDefault = 1;
+export const listBranchesQueryPageMax = 1000;
+
+export const ListBranchesQueryParams = zod.object({
+  repo: zod.string().regex(listBranchesQueryRepoRegExp),
+  page: zod.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(listBranchesQueryPageMax)
+    .default(listBranchesQueryPageDefault),
+});
+
+export const ListBranchesResponse = zod.object({
+  branches: zod.array(zod.string()),
+  nextPage: zod.int().nullable(),
+});
+
+/**
  * @summary Opens a manuscript repository.
  */
 export const SelectRepositoryBody = zod.object({
@@ -220,7 +242,9 @@ export const SelectRepositoryBody = zod.object({
   branch: zod
     .string()
     .optional()
-    .describe("Empty means the default branch. Ignored by the local CLI."),
+    .describe(
+      "Empty means the default branch. The local CLI uses a separate copy per explicitly selected branch.",
+    ),
 });
 
 export const SelectRepositoryResponse = zod.string();
@@ -229,6 +253,10 @@ export const SelectRepositoryResponse = zod.string();
  * @summary Manuscript files in the open repository.
  */
 export const GetLibraryResponse = zod.object({
+  bookCovers: zod
+    .record(zod.string(), zod.string())
+    .optional()
+    .describe("Cover revision keyed by book slug, only when cover.png exists."),
   lint: zod
     .object({
       markdownlint: zod.boolean(),
@@ -336,6 +364,25 @@ export const GetBookPdfQueryParams = zod.object({
 export const GetBookPdfResponse = zod.unknown();
 
 /**
+ * @summary Add or replace books/{book}/cover.png, checking the previous revision.
+ */
+export const UpdateBookCoverQueryParams = zod.object({
+  book: zod.string().describe("Book slug"),
+});
+
+export const updateBookCoverBodyImageMax = 5592408;
+
+export const UpdateBookCoverBody = zod.object({
+  image: zod
+    .string()
+    .max(updateBookCoverBodyImageMax)
+    .describe("Base64 encoded PNG, at most 4 MiB."),
+  original: zod.string().nullable(),
+});
+
+export const UpdateBookCoverResponse = zod.string();
+
+/**
  * @summary Typst source and images for rendering a book in the browser (online Worker only).
  */
 export const GetBookSnapshotQueryParams = zod.object({
@@ -350,7 +397,7 @@ export const GetBookSnapshotResponse = zod.object({
 });
 
 /**
- * @summary Markdown to preview. A book config resolves to its first chapter (online Worker only).
+ * @summary Markdown and ordered book chapters to preview (online Worker only).
  */
 export const GetPreviewQueryParams = zod.object({
   id: zod.string().describe("Manuscript path such as books/my-book/intro.md"),
@@ -359,4 +406,17 @@ export const GetPreviewQueryParams = zod.object({
 export const GetPreviewResponse = zod.object({
   id: zod.string(),
   source: zod.string(),
+  book: zod
+    .object({
+      title: zod.string(),
+      summary: zod.string(),
+      chapters: zod.array(
+        zod.object({
+          id: zod.string(),
+          title: zod.string(),
+          source: zod.string(),
+        }),
+      ),
+    })
+    .optional(),
 });

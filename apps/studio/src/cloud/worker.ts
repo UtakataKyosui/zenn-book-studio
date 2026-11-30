@@ -6,6 +6,8 @@ import {
   GenerateWritingSuggestionBody,
   UpdateWritingKeyBody,
   ListRepositoriesQueryParams,
+  ListBranchesQueryParams,
+  UpdateBookCoverBody,
   RenameBookBody,
   SelectRepositoryBody,
   WriteSourceBody,
@@ -15,6 +17,7 @@ import { bookTitles } from "../shared/book-titles.ts";
 import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
 import { maxLintManifestBytes, repositoryLint } from "../shared/repository-lint.ts";
+import { decodeCover, maxCoverBytes, validateCover } from "../shared/book-cover.ts";
 import {
   maxStyleGuideBytes,
   styleGuide,
@@ -35,12 +38,14 @@ import {
   WritingGenerationError,
 } from "../server/generate-writing.ts";
 import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
+import { branchPage, validBranch, validRepository } from "../shared/repository-branches.ts";
 import {
   parseDocument,
   stringify,
   validateSource as validateManuscriptSource,
 } from "@utakatakyosui/zenn-book-core/config";
 import { browserBook } from "@utakatakyosui/zenn-book-core/browser";
+import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
 import { authRoute, readSession, writeSession, type CloudEnv, type Session } from "./auth.ts";
 import {
   GithubLibrary,
@@ -126,27 +131,95 @@ async function bookSnapshot(request: Request, library: GithubLibrary, snapshot: 
   validateSource(configId, files[configId]);
   const printId = `books/${book}/print.yaml`;
   if (files[printId] !== undefined) validateSource(printId, files[printId]);
-  const document = browserBook(files, book);
+  // An unusable cover falls back to the generated title page, as in the local PDF.
+  let cover = false;
+  const coverEntry = snapshot.entries.find(
+    (entry) =>
+      entry.path === `books/${book}/cover.png` && entry.type === "blob" && entry.mode === "100644",
+  );
+  if (coverEntry && (coverEntry.size ?? 0) <= maxCoverBytes) {
+    try {
+      validateCover(await library.blob(snapshot, coverEntry.path));
+      cover = true;
+    } catch {}
+  }
+  const document = browserBook(files, book, { cover });
   const images: Record<string, string> = {};
   for (const [path, shadow] of Object.entries(document.images)) {
     const bytes = await library.blob(snapshot, path);
-    size += bytes.length * 1.4;
-    if (size > maxBody / 2) throw new HttpError(413, "画像を含む本が大きすぎます");
+    // The cover is already capped at upload time, so it does not use the shared image budget.
+    if (path !== `books/${book}/cover.png`) {
+      size += bytes.length * 1.4;
+      if (size > maxBody / 2) throw new HttpError(413, "画像を含む本が大きすぎます");
+    }
     images[shadow] = btoa(Array.from(bytes, (n) => String.fromCharCode(n)).join(""));
   }
   return json({ source: document.source, images });
 }
 
+async function previewBook(id: string, library: GithubLibrary, snapshot: Snapshot) {
+  const configId = "books/" + id.split("/")[1] + "/config.yaml";
+  const source = await library.read(snapshot, configId);
+  validateSource(configId, source);
+  const config = parseDocument(source).toJS() as {
+    title: string;
+    summary?: string;
+    chapters: string[];
+  };
+  // A chapter preview must not fail because of an unrelated chapter, so it skips unreadable ones.
+  const tolerant = id.endsWith(".md");
+  const chapters: { id: string; title: string; source: string }[] = [];
+  let size = new TextEncoder().encode(source).length;
+  for (const chapter of config.chapters) {
+    const chapterId = "books/" + id.split("/")[1] + "/" + chapter + ".md";
+    let markdown: string;
+    try {
+      markdown = await library.read(snapshot, chapterId);
+    } catch (error) {
+      if (tolerant) continue;
+      throw error;
+    }
+    size += new TextEncoder().encode(markdown).length;
+    if (size > maxBody / 2) throw new HttpError(413, "本が大きすぎます");
+    const metadata = splitManuscript(markdown).metadata;
+    const title: unknown = metadata
+      ? parseDocument(metadata.replace(/^\uFEFF?---\r?\n|---\r?\n?$/g, "")).toJS()?.title
+      : undefined;
+    chapters.push({
+      id: chapterId,
+      title: typeof title === "string" && title.trim() ? title : chapter,
+      source: markdown,
+    });
+  }
+  if (!chapters.length) throw new HttpError(400, "本に章を追加してからプレビューしてください");
+  const matching = chapters.find((chapter) => chapter.id === id);
+  if (id.endsWith(".md") && !matching)
+    return json({ id, source: await library.read(snapshot, id) });
+  const selected = matching ?? chapters[0];
+  return json({
+    id: selected.id,
+    source: selected.source,
+    book: {
+      title: config.title,
+      summary: typeof config.summary === "string" ? config.summary : "",
+      chapters,
+    },
+  });
+}
+
 async function previewSource(request: Request, library: GithubLibrary, snapshot: Snapshot) {
-  let id = new URL(request.url).searchParams.get("id") ?? "";
+  const id = new URL(request.url).searchParams.get("id") ?? "";
   if (!manuscriptPath.test(id)) throw new HttpError(400, "プレビューするMarkdownを選んでください");
-  if (id.endsWith(".yaml")) {
-    const configId = "books/" + id.split("/")[1] + "/config.yaml";
-    const source = await library.read(snapshot, configId);
-    validateSource(configId, source);
-    const chapter = (parseDocument(source).toJS() as { chapters: string[] }).chapters[0];
-    if (!chapter) throw new HttpError(400, "本に章を追加してからプレビューしてください");
-    id = "books/" + id.split("/")[1] + "/" + chapter + ".md";
+  if (id.startsWith("books/")) {
+    if (id.endsWith(".md")) {
+      try {
+        return await previewBook(id, library, snapshot);
+      } catch {
+        // Fall back to the requested chapter alone; a broken book still previews its chapter.
+      }
+      return json({ id, source: await library.read(snapshot, id) });
+    }
+    return previewBook(id, library, snapshot);
   }
   return json({ id, source: await library.read(snapshot, id) });
 }
@@ -198,7 +271,18 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     url.pathname.startsWith("/preview/") ||
     url.pathname.startsWith("/images/") ||
     url.pathname.startsWith("/manuscripts/");
-  if (!privateRoute) return env.ASSETS.fetch(request);
+  if (!privateRoute) {
+    const asset = await env.ASSETS.fetch(request);
+    // Pages' SPA fallback can return index.html (200) for an old hashed chunk.
+    // Never let the service worker cache that HTML as a JavaScript/CSS asset.
+    if (
+      url.pathname.startsWith("/assets/") &&
+      asset.headers.get("Content-Type")?.startsWith("text/html")
+    ) {
+      return text("アプリのファイルが更新されました。画面を開き直してください", 404);
+    }
+    return asset;
+  }
   if (!session) return text("GitHubにログインしてください", 401);
   if (url.pathname === "/api/repositories" && request.method === "GET") {
     const { page } = decode(
@@ -236,6 +320,22 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
       nextPage: repos.length === 100 ? page + 1 : null,
     });
   }
+  if (url.pathname === "/api/branches" && request.method === "GET") {
+    const { repo, page } = decode(
+      ListBranchesQueryParams,
+      Object.fromEntries(url.searchParams),
+      () => new HttpError(400, "リポジトリとページ番号を確認してください"),
+    );
+    if (!validRepository(repo)) throw new HttpError(400, "owner/repo形式で指定してください");
+    const raw = await new GithubLibrary(session.token, repo, "").api<unknown>(
+      `/branches?per_page=100&page=${page}`,
+    );
+    try {
+      return json(branchPage(raw, page));
+    } catch {
+      throw new HttpError(502, "GitHubのブランチ一覧の形式が正しくありません");
+    }
+  }
   if (url.pathname === "/api/repository" && request.method === "PUT") {
     const data = decode(
       SelectRepositoryBody,
@@ -252,8 +352,7 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     if (!info.permissions?.push)
       throw new HttpError(403, "書き込み権限のあるリポジトリを指定してください");
     const branch = data.branch?.trim() || info.default_branch;
-    if (branch.length > 200 || !/^[a-zA-Z0-9_./-]+$/.test(branch) || branch.includes(".."))
-      throw new HttpError(400, "ブランチ名を確認してください");
+    if (!validBranch(branch)) throw new HttpError(400, "ブランチ名を確認してください");
     await new GithubLibrary(session.token, repo, branch).snapshot();
     return new Response("リポジトリを開きました", {
       headers: { "Set-Cookie": await writeSession({ ...session, repo, branch }, env) },
@@ -332,6 +431,16 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
         articleTitles: await articleTitles(files, read),
         ...(await libraryMetadata(files, read)),
         lint,
+        bookCovers: Object.fromEntries(
+          snapshot.entries
+            .filter(
+              (entry) =>
+                /^books\/[a-z0-9][a-z0-9._-]*\/cover\.png$/.test(entry.path) &&
+                entry.type === "blob" &&
+                entry.mode === "100644",
+            )
+            .map((entry) => [entry.path.split("/")[1], entry.sha]),
+        ),
         zenn: "",
         online: true,
         pdf: true,
@@ -353,10 +462,36 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
         throw new HttpError(400, "画像のパスが正しくありません");
       const bytes = await library.blob(snapshot, path);
       const extension = path.split(".").at(-1)!.toLowerCase();
-      return new Response(bytes, {
-        headers: { "Content-Type": "image/" + (extension === "jpg" ? "jpeg" : extension) },
-      });
+      const headers: Record<string, string> = {
+        "Content-Type": "image/" + (extension === "jpg" ? "jpeg" : extension),
+      };
+      // Only a URL whose revision matches the served blob is immutable; a stale one is not cached.
+      const revision = url.searchParams.get("revision");
+      if (revision) {
+        const current = snapshot.entries.find((entry) => entry.path === path)?.sha;
+        headers["Cache-Control"] =
+          revision === current ? "private, max-age=31536000, immutable" : "no-store";
+      }
+      return new Response(bytes, { headers });
     }
+  }
+  if (url.pathname === "/api/book-cover" && request.method === "PUT") {
+    const data = decode(
+      UpdateBookCoverBody,
+      await body(request),
+      () => new HttpError(400, "表紙の画像データを確認してください"),
+    );
+    let bytes: Uint8Array;
+    try {
+      bytes = decodeCover(data.image);
+    } catch (error) {
+      throw new HttpError(
+        400,
+        error instanceof Error ? error.message : "表紙の画像データを確認してください",
+      );
+    }
+    await library.updateCover(snapshot, slug(url.searchParams.get("book")), bytes, data.original);
+    return text("表紙を保存しました");
   }
   if (url.pathname === "/api/source" && request.method === "PUT") {
     const data = decode(

@@ -113,7 +113,7 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   const image = await readFile(
     new URL("../node_modules/vditor/dist/images/emoji/b3log.png", import.meta.url),
   );
-  const input = browserBook(files, "demo");
+  const input = browserBook(files, "demo", { cover: true });
   await page.route("**/api/session", (route) =>
     route.fulfill({
       json: { online: true, login: "author", repo: "author/manuscripts", branch: "main" },
@@ -127,11 +127,29 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   );
   await page.route("**/api/book-snapshot?*", (route) =>
     route.fulfill({
-      json: { source: input.source, images: { "/images/0.png": image.toString("base64") } },
+      json: {
+        source: input.source,
+        images: Object.fromEntries(
+          Object.values(input.images).map((path) => [path, image.toString("base64")]),
+        ),
+      },
     }),
   );
   await page.route("**/api/preview?*", (route) =>
-    route.fulfill({ json: { id: "books/demo/intro.md", source: files["books/demo/intro.md"] } }),
+    route.fulfill({
+      json: {
+        id: "books/demo/intro.md",
+        source: files["books/demo/intro.md"],
+        book: {
+          title: "ブラウザで作る本",
+          summary: "本の説明",
+          chapters: [
+            { id: "books/demo/intro.md", title: "はじめに", source: files["books/demo/intro.md"] },
+            { id: "books/demo/next.md", title: "続きの章", source: files["books/demo/next.md"] },
+          ],
+        },
+      },
+    }),
   );
   await page.route("**/images/sample.png", (route) =>
     route.fulfill({ body: image, contentType: "image/png" }),
@@ -148,6 +166,15 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   await expect(page.locator("#status")).toHaveText("Zenn記法プレビュー（オンライン版）");
   await expect(page.frameLocator("#preview").locator("body")).toContainText("Zennの注意書き");
   await expect(page.frameLocator("#preview").locator("img")).toBeVisible();
+  const toc = page.getByRole("navigation", { name: "本の目次", exact: true });
+  await expect(toc).toContainText("ブラウザで作る本");
+  await expect(toc.getByRole("button", { name: "前の章", exact: true })).toBeDisabled();
+  await toc.getByRole("button", { name: "次の章", exact: true }).click();
+  await expect(page.frameLocator("#preview").locator("body")).toContainText("二つ目の章です。");
+  await expect(toc.getByLabel("目次", { exact: true })).toHaveValue("1");
+  await expect(toc.getByRole("button", { name: "次の章", exact: true })).toBeDisabled();
+  await toc.getByLabel("目次", { exact: true }).selectOption("0");
+  await expect(page.frameLocator("#preview").locator("body")).toContainText("Zennの注意書き");
   await page.getByRole("button", { name: "閉じて執筆に戻る" }).click();
   await page.locator("#print").click();
   await expect(page.locator("#status")).toHaveText("技術書典向け 本文PDF", { timeout: 60_000 });

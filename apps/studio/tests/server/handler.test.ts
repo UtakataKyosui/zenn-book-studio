@@ -1,4 +1,5 @@
 import { GetLibraryResponse } from "../../src/shared/api.zod.ts";
+import { coverBase64 } from "../../src/shared/book-cover.ts";
 import { afterEach, onTestFinished, test, vi } from "vite-plus/test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
@@ -52,6 +53,48 @@ test("the library reports only tools declared in its own root manifest", async (
     markdownlint: false,
     textlint: true,
   });
+});
+
+test("表紙を追加・差し替え・配信し、競合とPNG以外を拒否する", async () => {
+  const { call, post, library, root } = await start();
+  library.createBook("demo", "本");
+  const image =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const covers = async () =>
+    GetLibraryResponse.parse(await (await call("/api/library")).json()).bookCovers!;
+  assert.deepEqual(await covers(), {});
+  assert.equal(
+    (await post("PUT", "/api/book-cover?book=demo", { image, original: null })).status,
+    200,
+  );
+  const revision = (await covers()).demo;
+  assert.ok(revision);
+  assert.equal(
+    coverBase64(
+      new Uint8Array(await (await call("/manuscripts/books/demo/cover.png")).arrayBuffer()),
+    ),
+    image,
+  );
+  assert.equal(
+    (await post("PUT", "/api/book-cover?book=demo", { image, original: null })).status,
+    400,
+  );
+  assert.equal(
+    (await post("PUT", "/api/book-cover?book=demo", { image, original: revision })).status,
+    200,
+  );
+  assert.equal(
+    (await post("PUT", "/api/book-cover?book=demo", { image: btoa("not png"), original: revision }))
+      .status,
+    400,
+  );
+  writeFileSync(join(root, "books/demo/cover.png"), Buffer.alloc(4 * 1024 * 1024 + 1));
+  const largeRevision = (await covers()).demo;
+  assert.ok(largeRevision);
+  assert.equal(
+    (await post("PUT", "/api/book-cover?book=demo", { image, original: largeRevision })).status,
+    200,
+  );
 });
 
 test("APIで本と章を作成し、楽観的排他で原稿を保存する", async () => {

@@ -39,3 +39,17 @@ test("ブラウザ組版は不足原稿・不正な本ID・サーバーのフォ
     /fontDir/,
   );
 });
+
+test("a cover replaces the generated title page and enters the browser image mapping", () => {
+  const files = { "books/demo/config.yaml": "title: 表紙付きの本\nchapters: []\n" };
+  const covered = browserBook(files, "demo", { cover: true });
+  assert.deepEqual(covered.images, { "books/demo/cover.png": "/images/0.png" });
+  assert.match(covered.source, /#page\(margin: 0pt, numbering: none\)/);
+  assert.match(
+    covered.source,
+    /#image\("\/images\/0.png", width: 100%, height: 100%, fit: "contain"\)/,
+  );
+  assert.ok(covered.source.indexOf("#image(") < covered.source.indexOf("#outline("));
+  assert.doesNotMatch(covered.source, /#v\(30%\)/);
+  assert.match(browserBook(files, "demo").source, /#v\(30%\)/);
+});
