@@ -48,7 +48,7 @@ export async function copyTypstAssets(output: string) {
     }),
   );
   const wasm = await readFile(require.resolve("@myriaddreamin/typst-ts-web-compiler/wasm"));
-  // Pages limits each static file to 25 MiB. Reassemble two smaller files in the browser.
+  // Workers limit each static asset to 25 MiB. Reassemble two smaller files in the browser.
   const middle = Math.ceil(wasm.length / 2);
   await Promise.all([
     writeFile(resolve(target, "compiler.0.bin"), wasm.subarray(0, middle)),

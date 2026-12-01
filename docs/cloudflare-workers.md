@@ -1,4 +1,4 @@
-# Cloudflare PagesのオンラインCMS
+# Cloudflare WorkersのオンラインCMS
 
 オンライン版は、各ユーザーがGitHubにログインし、原稿リポジトリと保存先ブランチを指定して使います。
 原稿はGitHubに保存し、PDF組版とZenn記法のプレビューはブラウザ内で実行します。別のPDFサーバーやDocker環境は不要です。
@@ -6,8 +6,8 @@
 
 ## 構成
 
-- Cloudflare Pages: Reactの編集画面、Typst Wasm、日本語フォントを配信します。
-- Pages Functions: GitHub OAuthと、原稿・画像の読み書きを担当します。保存時にコミットし、章と目次は一度に更新します。
+- Cloudflare Workers（Static Assets）: Reactの編集画面、Typst Wasm、日本語フォントを配信します。
+- Worker: すべてのリクエストを受け、GitHub OAuthと、原稿・画像の読み書きを担当します。保存時にコミットし、章と目次は一度に更新します。
 - ブラウザ: ZennのMarkdown変換でプレビューし、Typst Wasmで本をPDFへ組版します。組版はWeb Workerで実行し、終了・失敗・タイムアウト時に破棄します。
 
 PDF用の原稿と画像は同じGitコミットのスナップショットから取得します。
@@ -19,19 +19,19 @@ PDF用の原稿と画像は同じGitコミットのスナップショットか�
 
 | 項目                       | 値                              |
 | -------------------------- | ------------------------------- |
-| Homepage URL               | 公開するPagesのHTTPSオリジン    |
+| Homepage URL               | 公開するWorkerのHTTPSオリジン   |
 | Authorization callback URL | 同じオリジンの `/auth/callback` |
 
-Client IDとClient secretをPagesの環境変数へ設定します。秘密情報を `VITE_` 変数に入れないでください。
+Client IDとClient secretをWorkerの環境変数へ設定します。秘密情報を `VITE_` 変数に入れないでください。
 ログインにはstateとPKCEを使います。スコープは `repo offline_access` です。
 `repo` は非公開リポジトリも含む広い権限なので、利用者が認可画面で確認します。組織のリポジトリでは管理者の承認が必要になる場合があります。
 
 セッションは最長8時間です。更新トークンは保持せず、期限が切れたら再ログインします。
 ログアウトはブラウザのセッションCookieを削除します。GitHub側の認可を取り消す場合は、GitHubのSettings → Applicationsからアプリの認可を取り消します。
 
-## Pagesの設定
+## Workerの設定
 
-Production環境に次を設定します。
+次をWorkerに設定します。Textはダッシュボード（Settings → Variables and Secrets）、Secretは `wrangler secret put` でも設定できます。`wrangler.jsonc` の `keep_vars` により、デプロイしてもダッシュボードで設定した変数は消えません。
 
 | 変数                   | 種類   | 内容                                         |
 | ---------------------- | ------ | -------------------------------------------- |
@@ -45,9 +45,9 @@ Production環境に次を設定します。
 CookieはSecure・HttpOnly・SameSite=Laxで、GitHubトークンはAES-GCMで暗号化します。
 書き込みAPIは同一OriginのJSONリクエストだけを受け付けます。
 
-Productionと別ホストのプレビューデプロイは拒否します。プレビューも動かす場合は別のOAuth Appと環境変数を用意し、`APP_ORIGIN` をその固定ホストに合わせます。
-Pages Functionsの互換日付は `2026-11-29` を指定してください。この日付では、Mastra の実行に必要な Node.js 互換機能が既定で有効になります。
-原稿・画像を配信するすべてのルートをWorkerが認証します。生成する `_routes.json` の `/*` を除外設定に変えないでください。
+`APP_ORIGIN` と異なるホスト（`*.workers.dev` のプレビューURLなど）へのリクエストは拒否します。プレビューも動かす場合は別のOAuth Appと環境変数を用意し、`APP_ORIGIN` をその固定ホストに合わせます。
+互換日付は `apps/studio/wrangler.jsonc` で `2026-11-29` を指定しています。この日付では、Mastra の実行に必要な Node.js 互換機能が既定で有効になります。
+原稿・画像を配信するすべてのルートをWorkerが認証します。`wrangler.jsonc` の `assets.run_worker_first: true` を外さないでください。外すと、静的ファイルとして一致したパスが認証なしで返ります。
 
 ## ビルドと配信
 
@@ -55,18 +55,16 @@ Node.js 22.18以上とVite+を用意し、リポジトリルートから実行�
 
 ```sh
 vp install
-vp run @utakatakyosui/zenn-book-studio#build:pages
+vp run @utakatakyosui/zenn-book-studio#build:worker
 ```
 
-デプロイ対象は `apps/studio/dist/pages` です。`dist/client` や `dist/server` をアップロードしないでください。
-Git連携ではルートディレクトリをリポジトリルート、ビルド出力を `apps/studio/dist/pages` に設定します。
-ビルド環境でVite+を使えるようにしてから、上記コマンドを実行してください。
-[Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)またはGit連携を選んでデプロイします。
-Workerの形式は[Advanced mode](https://developers.cloudflare.com/pages/functions/advanced-mode/)です。
+出力は `apps/studio/dist/worker` です。`worker.js` がWorker本体、`assets/` が静的ファイルです。Worker本体を公開しないよう、`assets/` の外に置いています。`dist/client` や `dist/server` はデプロイしないでください。
+ビルド後、`apps/studio` で `wrangler deploy` を実行します。設定は `apps/studio/wrangler.jsonc` です。
+[Static Assets](https://developers.cloudflare.com/workers/static-assets/)の `not_found_handling` は `single-page-application` にしています。
 
-執筆補助のMastra Agentを含め、Workerは1つの `_worker.js`（約8MB、gzipで約1.9MB）にまとめます。Workers Freeの上限はgzipで3MiBです。
-Mastraが任意で読み込む `xxhash-wasm`（Memoryのsemantic recall用）とChat SDK（`chat` など）はPagesで使わないため、ビルド時に呼ぶと失敗するスタブへ差し替えます。
-Wranglerはデプロイ時に再バンドルし、解決できないimportがあると止まります。そのため、`_worker.js` にパッケージ名のimportが残っていればビルドを失敗させます。
+執筆補助のMastra Agentを含め、Workerは1つの `worker.js`（約8MB、gzipで約1.9MB）にまとめます。Workers Freeの上限はgzipで3MiBです。
+Mastraが任意で読み込む `xxhash-wasm`（Memoryのsemantic recall用）とChat SDK（`chat` など）はWorkerで使わないため、ビルド時に呼ぶと失敗するスタブへ差し替えます。
+Wranglerはデプロイ時に再バンドルし、解決できないimportがあると止まります。そのため、`worker.js` にパッケージ名のimportが残っていればビルドを失敗させます。
 
 ### Wasmと日本語フォント
 
@@ -75,7 +73,7 @@ Typstのブラウザ用パッケージは、Node版と同じ0.7.0に固定して
 フォントはNoto CJKの固定コミットからビルド時に取得し、SHA-256を照合してからコピーします。
 ライセンスも配信ディレクトリへコピーします。フォントのバイナリやキャッシュはGitへ追加しません。
 
-Wasm本体は約27MiBで、Pagesの1ファイル25MiB上限を超えるため、ビルド時に2分割します。
+Wasm本体は約27MiBで、Workers Static Assetsの1ファイル25MiB上限を超えるため、ビルド時に2分割します。
 ブラウザが同一オリジンから両方を取得し、結合して初期化します。日本語フォントは2書体で約12MiBです。
 初回のPDF生成時にこれらを読み込み、バージョン付きURLでブラウザにキャッシュします。
 編集画面の初回表示ではWasm・日本語フォントを読み込みません。
@@ -85,18 +83,16 @@ Typst・typst.tsはApache-2.0、NotoフォントはSIL Open Font License 1.1で�
 
 ## GitHub Actionsからのデプロイ
 
-`main` へのpushでCIが全て成功すると、`deploy` ジョブが `apps/studio/dist/pages` をProductionへデプロイします。プルリクエストやマージキューではデプロイしません。
+`main` へのpushでCIが全て成功すると、`deploy` ジョブが `apps/studio/dist/worker` を `wrangler deploy` でProductionへデプロイします。プルリクエストやマージキューではデプロイしません。
 
 GitHubのリポジトリに次を設定します。`deploy` ジョブは `production` Environmentで実行されるため、シークレットはそのEnvironmentに登録します。
 
-| 名前                       | 種類     | 内容                                                         |
-| -------------------------- | -------- | ------------------------------------------------------------ |
-| `CLOUDFLARE_API_TOKEN`     | Secret   | 権限が「Account / Cloudflare Pages / Edit」だけのAPIトークン |
-| `CLOUDFLARE_ACCOUNT_ID`    | Secret   | CloudflareのアカウントID                                     |
-| `CLOUDFLARE_PAGES_PROJECT` | Variable | Pagesのプロジェクト名                                        |
+| 名前                    | 種類   | 内容                                                        |
+| ----------------------- | ------ | ----------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | Secret | 権限が「Account / Workers Scripts / Edit」だけのAPIトークン |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret | CloudflareのアカウントID                                    |
 
-Pagesプロジェクトは事前に作成し、Production branchを `main` にします。上の「Pagesの設定」の環境変数は、Pagesのダッシュボードで設定します。
-Direct Uploadのプロジェクトは、後からGit連携へ切り替えられません。
+Worker名は `wrangler.jsonc` の `name`（`zenn-book-studio`）です。初回のデプロイで作成されます。上の「Workerの設定」の変数・Secretは、初回デプロイ後に設定してください。
 
 ## 動作確認
 
@@ -118,7 +114,7 @@ Direct Uploadのプロジェクトは、後からGit連携へ切り替えられ�
 - 画像は既存リポジトリから読み込みます。アップロードUIはありません。PNG・JPEG・GIF・WebPに対応します。
 - PDFにはMarkdownの画像参照（参照形式を含む）を収集して組み込みます。外部画像は既存のPDF変換と同じく代替テキストになります。
 - 原稿は1ファイル4MiB以下、PDF用の原稿・画像は合計約4MiB以下です。GitHubのファイル一覧が途中で打ち切られる巨大リポジトリは拒否します。
-- GitHub APIとPages Functionsのリクエスト制限が適用されます。大きな本では[Functionsの料金・制限](https://developers.cloudflare.com/pages/functions/pricing/)を確認してください。
+- GitHub APIとWorkersのリクエスト制限が適用されます。大きな本では[Workersの料金・制限](https://developers.cloudflare.com/workers/platform/limits/)を確認してください。
 - リポジトリ設定から既存のリモートブランチを選択できます。直接入力とデフォルトブランチも使えます。空リポジトリの初期コミットは作成しません。
 
 ## 原稿リポジトリを選ぶ
