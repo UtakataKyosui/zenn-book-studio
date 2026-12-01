@@ -369,3 +369,31 @@ test("Dashboardのタブで本と記事の一覧を切り替える", async ({ pa
   await page.getByRole("tab", { name: /^本/ }).click();
   await expect(page.locator('[data-dashboard-id="books/demo/config.yaml"]')).toBeVisible();
 });
+
+test("スマホ幅では章の一覧を畳み、保存ボタンを画面上部に固定する", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  // A settings file opens with the chapter list shown, so a chapter can be picked.
+  const sidebar = page.locator(".manuscript-sidebar");
+  await expect(sidebar).toBeVisible();
+  await page.locator('[data-id="books/demo/intro.md"]').click();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  // A chapter opens straight to the text; the list stays one tap away.
+  await expect(sidebar).toBeHidden();
+  const toggle = page.getByRole("button", { name: /目次・本の設定/ });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(sidebar).toBeVisible();
+  await toggle.click();
+  await expect(sidebar).toBeHidden();
+  await expect(page.locator('.vditor-wysiwyg [contenteditable="true"]')).toBeVisible();
+  // Saving stays in reach after scrolling down through the manuscript.
+  await page.mouse.wheel(0, 600);
+  await expect(page.locator("#save")).toBeInViewport();
+  await expect(page.getByRole("button", { name: "原稿一覧に戻る" })).toBeVisible();
+  const width = await page
+    .locator("html")
+    .evaluate((node) => (node as unknown as { scrollWidth: number }).scrollWidth);
+  expect(width).toBeLessThanOrEqual(390);
+});
