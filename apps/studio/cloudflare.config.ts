@@ -5,7 +5,7 @@ export default defineConfig({
     name: "zenn-book-studio",
     compatibilityDate: "2026-11-29",
     compatibilityFlags: ["nodejs_compat"],
-    entrypoint: "dist/worker/worker.js",
+    entrypoint: "./src/cloud/worker.ts",
     assets: {
       notFoundHandling: "single-page-application",
       runWorkerFirst: true,

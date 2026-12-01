@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, lazyPlugins } from "vite-plus";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 import { studioDevServer } from "./src/server/dev-plugin.ts";
+import { cloudflareWorker } from "./scripts/cloudflare-worker.ts";
 import { pwa } from "./src/server/pwa.ts";
 
 const dir = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -41,6 +42,7 @@ export default defineConfig({
     }),
     studioDevServer(devManuscripts),
     pwa(),
+    ...cloudflareWorker(),
   ]),
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
   worker: {
@@ -76,11 +78,11 @@ export default defineConfig({
   run: {
     tasks: {
       build: {
-        command: "vp build && vp pack",
+        command: "vp build --mode package && vp pack",
         dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
       },
       "build:worker": {
-        command: "node scripts/build-worker.ts",
+        command: "cf build",
         dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
         cache: false,
       },
