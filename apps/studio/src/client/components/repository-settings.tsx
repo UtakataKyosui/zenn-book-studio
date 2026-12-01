@@ -86,16 +86,27 @@ export function RepositorySettings({
         label={creating ? "作成元のブランチ" : "使用するリモートブランチ"}
       />
       <fieldset className="grid gap-3 rounded-md border p-3">
-        <legend className="px-1 text-sm font-medium">新しいブランチ</legend>
-        <Label className="flex items-center gap-2 font-normal">
-          <input
-            type="checkbox"
-            checked={creating}
-            disabled={busy}
-            onChange={(event) => setCreating(event.target.checked)}
-          />
-          作成元のブランチから新しいブランチを作って開く
-        </Label>
+        <legend className="px-1 text-sm font-medium">ブランチ</legend>
+        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="ブランチの開き方">
+          {[
+            { value: false, label: "既存のブランチを開く" },
+            { value: true, label: "作成元から新しいブランチを作って開く" },
+          ].map(({ value, label }) => (
+            <Label
+              key={String(value)}
+              className="flex items-center gap-2 rounded-md border p-2.5 font-normal has-[:checked]:border-primary has-[:checked]:bg-accent"
+            >
+              <input
+                type="radio"
+                name="branch-mode"
+                checked={creating === value}
+                disabled={busy}
+                onChange={() => setCreating(value)}
+              />
+              {label}
+            </Label>
+          ))}
+        </div>
         {creating && (
           <>
             <div className="flex min-w-0 flex-wrap items-end gap-2">
