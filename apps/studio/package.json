@@ -49,6 +49,7 @@
     "@utakatakyosui/zenn-book-mcp": "workspace:*",
     "@utakatakyosui/zenn-manuscript": "workspace:*",
     "@vitejs/plugin-react": "^6.3.0",
+    "cf": "catalog:",
     "class-variance-authority": "^0.7.1",
     "cn": "catalog:",
     "kuromojin": "catalog:",

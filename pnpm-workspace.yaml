@@ -16,6 +16,7 @@ catalog:
   "@textlint/textlint-plugin-markdown": 15.8.0
   "@types/mdast": ^4.0.4
   "@types/node": ^26.6.6
+  cf: 1.0.0-rc.6
   cn: ^0.5.2
   effect: ^4.1.7
   kuromojin: 3.1.0
