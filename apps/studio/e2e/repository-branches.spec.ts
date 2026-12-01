@@ -89,7 +89,7 @@ for (const local of [false, true]) {
     );
     await page.goto("/");
     await page.getByRole("button", { name: /author\/first/ }).click();
-    await page.getByRole("checkbox", { name: /新しいブランチを作って開く/ }).check();
+    await page.getByRole("radio", { name: /新しいブランチを作って開く/ }).check();
     // The existing branch becomes the starting point of the new one.
     await page.getByLabel("作成元のブランチ", { exact: true }).selectOption("book/draft");
     await page.getByLabel("種類").selectOption("book/");
