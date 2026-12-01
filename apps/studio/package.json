@@ -37,6 +37,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "catalog:",
     "@huggingface/transformers": "catalog:",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.3.5",
@@ -49,6 +50,7 @@
     "@utakatakyosui/zenn-book-mcp": "workspace:*",
     "@utakatakyosui/zenn-manuscript": "workspace:*",
     "@vitejs/plugin-react": "^6.3.0",
+    "cf": "catalog:",
     "class-variance-authority": "^0.7.1",
     "cn": "catalog:",
     "kuromojin": "catalog:",
@@ -65,8 +67,7 @@
     "vite": "catalog:",
     "vite-plugin-node-polyfills": "catalog:",
     "vite-plugin-pwa": "catalog:",
-    "vite-plus": "catalog:",
-    "wrangler": "catalog:"
+    "vite-plus": "catalog:"
   },
   "engines": {
     "node": ">=22.18"
