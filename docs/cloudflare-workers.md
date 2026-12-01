@@ -22,7 +22,7 @@ PDF用の原稿と画像は同じGitコミットのスナップショットか�
 | Homepage URL               | 公開するWorkerのHTTPSオリジン   |
 | Authorization callback URL | 同じオリジンの `/auth/callback` |
 
-Client IDとClient secretをWorkerの環境変数へ設定します。秘密情報を `VITE_` 変数に入れないでください。
+Client IDとClient secretをWorkerのSecretへ設定します。秘密情報を `VITE_` 変数に入れないでください。
 ログインにはstateとPKCEを使います。スコープは `repo offline_access` です。
 `repo` は非公開リポジトリも含む広い権限なので、利用者が認可画面で確認します。組織のリポジトリでは管理者の承認が必要になる場合があります。
 
@@ -31,14 +31,14 @@ Client IDとClient secretをWorkerの環境変数へ設定します。秘密情�
 
 ## Workerの設定
 
-次をWorkerに設定します。Textはダッシュボード（Settings → Variables and Secrets）、Secretは `wrangler secret put` でも設定できます。`wrangler.jsonc` の `keep_vars` により、デプロイしてもダッシュボードで設定した変数は消えません。
+次をWorkerのSecretに設定します。`apps/studio/cloudflare.config.ts` で `bindings.secret()` として宣言しているため、デプロイしても設定済みの値は消えません。ダッシュボード（Settings → Variables and Secrets）か、`cf workers secrets update`（一括は `cf workers secrets bulk-edit`）で設定します。
 
-| 変数                   | 種類   | 内容                                         |
-| ---------------------- | ------ | -------------------------------------------- |
-| `APP_ORIGIN`           | Text   | 公開先のHTTPSオリジン。末尾の `/` は付けない |
-| `GITHUB_CLIENT_ID`     | Text   | OAuth AppのClient ID                         |
-| `GITHUB_CLIENT_SECRET` | Secret | OAuth AppのClient secret                     |
-| `SESSION_SECRET`       | Secret | 32文字以上のランダムな暗号化鍵               |
+| 変数                   | 内容                                         |
+| ---------------------- | -------------------------------------------- |
+| `APP_ORIGIN`           | 公開先のHTTPSオリジン。末尾の `/` は付けない |
+| `GITHUB_CLIENT_ID`     | OAuth AppのClient ID                         |
+| `GITHUB_CLIENT_SECRET` | OAuth AppのClient secret                     |
+| `SESSION_SECRET`       | 32文字以上のランダムな暗号化鍵               |
 
 `RENDER_URL` や `RENDER_TOKEN` は不要です。
 `SESSION_SECRET` を変更すると既存セッションは無効になります。
@@ -46,8 +46,8 @@ CookieはSecure・HttpOnly・SameSite=Laxで、GitHubトークンはAES-GCMで�
 書き込みAPIは同一OriginのJSONリクエストだけを受け付けます。
 
 `APP_ORIGIN` と異なるホスト（`*.workers.dev` のプレビューURLなど）へのリクエストは拒否します。プレビューも動かす場合は別のOAuth Appと環境変数を用意し、`APP_ORIGIN` をその固定ホストに合わせます。
-互換日付は `apps/studio/wrangler.jsonc` で `2026-11-29` を指定しています。この日付では、Mastra の実行に必要な Node.js 互換機能が既定で有効になります。
-原稿・画像を配信するすべてのルートをWorkerが認証します。`wrangler.jsonc` の `assets.run_worker_first: true` を外さないでください。外すと、静的ファイルとして一致したパスが認証なしで返ります。
+互換日付は `apps/studio/cloudflare.config.ts` で `2026-11-29` を指定しています。この日付では、Mastra の実行に必要な Node.js 互換機能が既定で有効になります。
+原稿・画像を配信するすべてのルートをWorkerが認証します。`cloudflare.config.ts` の `assets.runWorkerFirst: true` を外さないでください。外すと、静的ファイルとして一致したパスが認証なしで返ります。
 
 ## ビルドと配信
 
@@ -58,13 +58,16 @@ vp install
 vp run @utakatakyosui/zenn-book-studio#build:worker
 ```
 
-出力は `apps/studio/dist/worker` です。`worker.js` がWorker本体、`assets/` が静的ファイルです。Worker本体を公開しないよう、`assets/` の外に置いています。`dist/client` や `dist/server` はデプロイしないでください。
-ビルド後、`apps/studio` で `wrangler deploy` を実行します。設定は `apps/studio/wrangler.jsonc` です。
-[Static Assets](https://developers.cloudflare.com/workers/static-assets/)の `not_found_handling` は `single-page-application` にしています。
+このタスクは `apps/studio` で `cf build` を実行します。`cf build` はVite+の `vp build` を呼び、Cloudflare Vite pluginがBuild Outputを `apps/studio/.cloudflare/output/v1` に書きます。`workers/default/bundle/index.js` がWorker本体、`workers/default/assets/` が静的ファイルです。Worker本体を公開しないよう、`assets/` の外に置いています。`dist/client` や `dist/server` はデプロイしないでください。
+ビルド後、`apps/studio` で `vp exec cf deploy --prebuilt --mode production` を実行します。Viteのビルドは `production` モードを記録するため、`--mode production` が必要です。`--dry-run` を付けると、アップロードせずに検証だけ実行します。
+設定は `apps/studio/cloudflare.config.ts`、ビルドの設定は `apps/studio/vite.config.ts` と `apps/studio/scripts/cloudflare-worker.ts` です。
+[Static Assets](https://developers.cloudflare.com/workers/static-assets/)の `notFoundHandling` は `single-page-application` にしています。
 
-執筆補助のMastra Agentを含め、Workerは1つの `worker.js`（約8MB、gzipで約1.9MB）にまとめます。Workers Freeの上限はgzipで3MiBです。
+npmパッケージ用の画面は `vp build --mode package` で `dist/client` に出力します。それ以外の `vp build`（`cf build` を含む）はCloudflare用のビルドです。開発サーバーとテストでは、Cloudflare Vite pluginを使いません。
+
+執筆補助のMastra Agentを含め、Workerは1つの `index.js`（約6.4MB、gzipで約1.7MB）にまとめます。Workers Freeの上限はgzipで3MiBです。
 Mastraが任意で読み込む `xxhash-wasm`（Memoryのsemantic recall用）とChat SDK（`chat` など）はWorkerで使わないため、ビルド時に呼ぶと失敗するスタブへ差し替えます。
-Wranglerはデプロイ時に再バンドルし、解決できないimportがあると止まります。そのため、`worker.js` にパッケージ名のimportが残っていればビルドを失敗させます。
+デプロイ時に解決できないimportがあると止まるため、ビルド後に `index.js` にパッケージ名のimportが残っていればビルドを失敗させます。DOMのない環境で `index.js` を読み込めることも確認します。
 
 ### Wasmと日本語フォント
 
@@ -83,7 +86,8 @@ Typst・typst.tsはApache-2.0、NotoフォントはSIL Open Font License 1.1で�
 
 ## GitHub Actionsからのデプロイ
 
-`main` へのpushでCIが全て成功すると、`deploy` ジョブが `apps/studio/dist/worker` を `wrangler deploy` でProductionへデプロイします。プルリクエストやマージキューではデプロイしません。
+`worker` ジョブがBuild Output（`apps/studio/.cloudflare/output`）を作り、`cf deploy --prebuilt --mode production --dry-run` で検証します。`main` へのpushでCIが全て成功すると、`deploy` ジョブがそのBuild Outputを `cf deploy --prebuilt --mode production` でProductionへデプロイします。プルリクエストやマージキューではデプロイしません。
+`deploy` ジョブはリポジトリをチェックアウトせず、`cf` のバージョンは `1.0.0-rc.6` に固定しています。
 
 GitHubのリポジトリに次を設定します。`deploy` ジョブは `production` Environmentで実行されるため、シークレットはそのEnvironmentに登録します。
 
@@ -92,7 +96,7 @@ GitHubのリポジトリに次を設定します。`deploy` ジョブは `produc
 | `CLOUDFLARE_API_TOKEN`  | Secret | 権限が「Account / Workers Scripts / Edit」だけのAPIトークン |
 | `CLOUDFLARE_ACCOUNT_ID` | Secret | CloudflareのアカウントID                                    |
 
-Worker名は `wrangler.jsonc` の `name`（`zenn-book-studio`）です。初回のデプロイで作成されます。上の「Workerの設定」の変数・Secretは、初回デプロイ後に設定してください。
+Worker名は `cloudflare.config.ts` の `name`（`zenn-book-studio`）です。初回のデプロイで作成されます。上の「Workerの設定」の変数・Secretは、初回デプロイ後に設定してください。
 
 ## 動作確認
 

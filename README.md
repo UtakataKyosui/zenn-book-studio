@@ -84,6 +84,7 @@ shadcn/uiの部品は `apps/studio` で `vp dlx shadcn@latest add <component>` �
 GitHubログイン、原稿リポジトリの選択、保存時のコミットに対応したオンライン版をビルドできます。
 WorkerがGitHub APIを呼び、Zenn記法のプレビューとPDF組版はブラウザ内で実行します。
 PDFにはTypstのWebAssembly版を使用します。別のPDFサーバーは不要です。
+`vp run @utakatakyosui/zenn-book-studio#build:worker`（`cf build`）でBuild Outputを作り、`cf deploy --prebuilt --mode production` でデプロイします。
 設定・デプロイ方法は [Cloudflare Workersの運用手順](docs/cloudflare-workers.md) を参照してください。
 
 ## CI
