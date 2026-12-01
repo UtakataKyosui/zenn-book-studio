@@ -79,12 +79,12 @@ shadcn/uiの部品は `apps/studio` で `vp dlx shadcn@latest add <component>` �
 - オフラインでは画面だけが開き、原稿の読み書きは通信エラーになります
 - Playwrightの `page.route` はService Workerを経由した要求を捕捉できないため、E2Eでは既定でService Workerを無効にしています。PWAの検証は `e2e/pwa.spec.ts` だけで有効にしています
 
-## Cloudflare Pagesで使う
+## Cloudflare Workersで使う
 
 GitHubログイン、原稿リポジトリの選択、保存時のコミットに対応したオンライン版をビルドできます。
-Pages FunctionsがGitHub APIを呼び、Zenn記法のプレビューとPDF組版はブラウザ内で実行します。
+WorkerがGitHub APIを呼び、Zenn記法のプレビューとPDF組版はブラウザ内で実行します。
 PDFにはTypstのWebAssembly版を使用します。別のPDFサーバーは不要です。
-設定・デプロイ方法は [Cloudflare Pagesの運用手順](docs/cloudflare-pages.md) を参照してください。
+設定・デプロイ方法は [Cloudflare Workersの運用手順](docs/cloudflare-workers.md) を参照してください。
 
 ## CI
 

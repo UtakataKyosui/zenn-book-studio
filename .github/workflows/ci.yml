@@ -130,7 +130,7 @@ jobs:
         if: matrix.node == '24' && steps.result.outputs.cache-hit != 'true'
       - run: vp run -r test
         if: steps.result.outputs.cache-hit != 'true'
-  pages:
+  worker:
     needs: changes
     if: needs.changes.outputs.unit == 'true'
     runs-on: ubuntu-latest
@@ -149,12 +149,12 @@ jobs:
         with:
           path: apps/studio/node_modules/.cache/studio-fonts
           key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
-      - run: vp run @utakatakyosui/zenn-book-studio#build:pages
+      - run: vp run @utakatakyosui/zenn-book-studio#build:worker
       - uses: actions/upload-artifact@v7.0.2
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.deploy == 'true'
         with:
-          name: pages-${{ github.sha }}
-          path: apps/studio/dist/pages
+          name: worker-${{ github.sha }}
+          path: apps/studio/dist/worker
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -222,7 +222,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [changes, test, pages, e2e, package]
+    needs: [changes, test, worker, e2e, package]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -231,7 +231,7 @@ jobs:
           FAILED: ${{ needs.changes.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: test "$FAILED" = false
   deploy:
-    name: Deploy to Cloudflare Pages
+    name: Deploy to Cloudflare Workers
     needs: [ci, changes]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
@@ -240,7 +240,7 @@ jobs:
     permissions:
       contents: read
     concurrency:
-      group: deploy-pages
+      group: deploy-worker
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7.0.1
@@ -253,13 +253,12 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@v8.0.2
         with:
-          name: pages-${{ github.sha }}
-          path: apps/studio/dist/pages
+          name: worker-${{ github.sha }}
+          path: apps/studio/dist/worker
       - name: Deploy
         # npm checks devEngines even for npx. Run outside the pnpm workspace.
         working-directory: ${{ runner.temp }}
-        run: npx --yes wrangler@4.140.0 pages deploy "$GITHUB_WORKSPACE/apps/studio/dist/pages" --project-name="$PAGES_PROJECT" --branch=main --commit-hash="$GITHUB_SHA"
+        run: npx --yes wrangler@4.140.0 deploy --config "$GITHUB_WORKSPACE/apps/studio/wrangler.jsonc" --message="$GITHUB_SHA"
         env:
-          PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

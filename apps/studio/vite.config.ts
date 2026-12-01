@@ -79,8 +79,8 @@ export default defineConfig({
         command: "vp build && vp pack",
         dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
       },
-      "build:pages": {
-        command: "node scripts/build-pages.ts",
+      "build:worker": {
+        command: "node scripts/build-worker.ts",
         dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
         cache: false,
       },

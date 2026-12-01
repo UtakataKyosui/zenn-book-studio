@@ -65,7 +65,8 @@
     "vite": "catalog:",
     "vite-plugin-node-polyfills": "catalog:",
     "vite-plugin-pwa": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "wrangler": "catalog:"
   },
   "engines": {
     "node": ">=22.18"

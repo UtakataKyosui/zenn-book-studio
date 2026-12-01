@@ -38,7 +38,7 @@ export function pwa() {
     // version, so a new version waits until they close.
     registerType: "prompt",
     workbox: {
-      // Keep the UI and every lazy JS/CSS chunk in the same deployment. Pages removes
+      // Keep the UI and every lazy JS/CSS chunk in the same deployment. Cloudflare removes
       // old hashed files on deploy, so runtime-only caching loses unused chunks in open tabs.
       // Large dictionaries, models, and Wasm still load on demand.
       // Keep large lazy chunks in the precache instead of silently skipping files over 2 MiB.

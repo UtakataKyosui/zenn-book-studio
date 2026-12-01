@@ -279,7 +279,7 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     url.pathname.startsWith("/manuscripts/");
   if (!privateRoute) {
     const asset = await env.ASSETS.fetch(request);
-    // Pages' SPA fallback can return index.html (200) for an old hashed chunk.
+    // The SPA fallback can return index.html (200) for an old hashed chunk.
     // Never let the service worker cache that HTML as a JavaScript/CSS asset.
     if (
       url.pathname.startsWith("/assets/") &&
