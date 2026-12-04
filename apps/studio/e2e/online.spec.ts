@@ -411,7 +411,22 @@ test("執筆中の記事に作成元のブランチを表示し、別ブラン�
     "article/elsewhere（別ブランチ・保存不可）",
   );
   await expect(page.locator("#save")).toBeDisabled();
+  await expect(page.getByTestId("read-only-branch")).toContainText("読み取り専用です。");
+  await expect(page.locator("#insert-image")).toBeDisabled();
+  await expect(page.locator("#writing-assist")).toBeDisabled();
+  await expect(page.locator('.vditor-wysiwyg [contenteditable="false"]').first()).toBeVisible();
+  await page.locator("#source-mode").click();
+  await expect(page.locator("#source")).toHaveAttribute("readonly", "");
+  await expect(page.locator("#web")).toBeEnabled();
   await page.keyboard.press("ControlOrMeta+s");
   await expect(page.locator("#status")).toContainText("article/elsewhere を開いてから保存");
   expect(saves).toEqual([]);
+
+  // A draft of the open branch stays editable.
+  await page.locator('[data-id="articles/here.md"]').click();
+  await expect(page.getByTestId("active-file")).toHaveText("articles/here.md");
+  await expect(page.getByTestId("active-branch")).toHaveText("main");
+  await expect(page.getByTestId("read-only-branch")).toHaveCount(0);
+  await expect(page.locator("#source")).not.toHaveAttribute("readonly");
+  await expect(page.locator("#save")).toBeEnabled();
 });

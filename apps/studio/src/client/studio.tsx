@@ -35,6 +35,7 @@ import { FileTree } from "@/components/file-tree";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -655,6 +656,11 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   const article = active.startsWith("articles/");
   const createdOn = article && doc ? articleBranch(doc.original ?? editedText(doc)) : null;
   const wrongBranch = doc ? branchMismatch(doc) : null;
+  /** A saved draft from another branch opens read-only, since none of its edits could be saved. */
+  const readOnly =
+    doc?.original != null
+      ? articleSaveMismatch(doc.id, doc.original, null, library.data?.branch)
+      : null;
   const sidebarFiles = (library.data?.files ?? []).filter((id) =>
     book ? bookOf(id) === book : article && id.startsWith("articles/"),
   );
@@ -763,7 +769,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               id="web"
               variant="outline"
               onClick={() => showPreview(false)}
-              disabled={busy || !active}
+              disabled={busy || !active || (!!wrongBranch && changed)}
             >
               <Eye />
               <span className="sm:hidden">確認</span>
@@ -927,6 +933,12 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
             <h2>執筆</h2>
           </div>
           <div className="editor-surface">
+            {readOnly && (
+              <Alert data-testid="read-only-branch" className="border-amber-300 bg-amber-50">
+                <GitBranch />
+                <AlertDescription>読み取り専用です。{readOnly}</AlertDescription>
+              </Alert>
+            )}
             {print.current.visible && (
               <Collapsible
                 id="print-options"
@@ -980,15 +992,16 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 size="sm"
                 variant="outline"
                 onClick={insertImage}
-                disabled={busy || !markdown}
+                disabled={busy || !markdown || !!readOnly}
               >
                 <ImagePlus />
                 画像を挿入
               </Button>
               <Button
+                id="writing-assist"
                 size="sm"
                 variant="outline"
-                disabled={busy || !markdown}
+                disabled={busy || !markdown || !!readOnly}
                 onClick={() =>
                   run(() => {
                     const current = session.current;
@@ -1122,6 +1135,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                       spellCheck={false}
                       className="h-44 font-mono"
                       disabled={busy || !active}
+                      readOnly={!!readOnly}
                       value={metadata}
                       onChange={(event) => {
                         setMetadata(event.target.value);
@@ -1133,7 +1147,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               )}
               <div className="vditor-surface min-h-0 flex-1 overflow-hidden rounded-lg border bg-background">
                 <VditorEditor
-                  disabled={busy || !markdown || !active}
+                  disabled={busy || !markdown || !active || !!readOnly}
                   onReady={onEditorReady}
                   onInput={edited}
                   describePreserved={describePreserved}
@@ -1155,6 +1169,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 spellCheck={false}
                 className="min-h-0 flex-1 resize-none font-mono"
                 disabled={busy || !active}
+                readOnly={!!readOnly}
                 value={source}
                 onChange={(event) => {
                   session.current?.setSource(event.target.value);
