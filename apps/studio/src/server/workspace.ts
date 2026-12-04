@@ -16,7 +16,8 @@ import {
 } from "../shared/repository-branches.ts";
 
 const exec = promisify(execFile);
-function currentBranch(root: string) {
+/** The branch checked out in `root`, or null outside Git or on a detached HEAD. */
+export function currentBranch(root: string) {
   return new Promise<string | null>((resolve) =>
     execFile("git", ["-C", root, "symbolic-ref", "--short", "HEAD"], (error, stdout) =>
       resolve(error ? null : String(stdout).trim()),
@@ -97,6 +98,10 @@ export function localWorkspace(
         branch,
         ...(options.mcpServer ? { mcp: options.mcpServer(library.root) } : {}),
       };
+    },
+    /** The branch saves go to, including the checkout Studio started with. */
+    async currentBranch() {
+      return repo ? branch : currentBranch(library.root);
     },
     async repositories(page: number) {
       const raw = JSON.parse(

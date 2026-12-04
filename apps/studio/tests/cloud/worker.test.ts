@@ -439,6 +439,50 @@ test("本と章を作成し目次と章を同一コミットに保存、古い�
   );
 });
 
+test("執筆中の記事は作成元のブランチでだけ保存し、公開済みなら別ブランチでも保存できる", async () => {
+  const { call, current } = await start();
+  const id = "articles/draft.md";
+  const draft = (branch: string, published = false) =>
+    `---\ntitle: 下書き\npublished: ${published}\nstudio_branch: ${branch}\n---\n\n本文\n`;
+  const outside = await call("/api/source?id=" + id, "PUT", {
+    source: draft("article/draft"),
+    original: null,
+  });
+  assert.equal(outside.status, 409);
+  assert.match(await outside.text(), /article\/draft/);
+  assert.equal(current()[id], undefined);
+
+  assert.equal(
+    (await call("/api/source?id=" + id, "PUT", { source: draft("main"), original: null })).status,
+    200,
+  );
+  const library = (await (await call("/api/library")).json()) as {
+    branch: string;
+    manuscriptMetadata: Record<string, { branch?: string }>;
+  };
+  assert.equal(library.branch, "main");
+  assert.equal(library.manuscriptMetadata[id]?.branch, "main");
+  // Retagging the draft for another branch would lock it out of the branch it is open on.
+  assert.equal(
+    (
+      await call("/api/source?id=" + id, "PUT", {
+        source: draft("article/other"),
+        original: draft("main"),
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (
+      await call("/api/source?id=" + id, "PUT", {
+        source: draft("article/other", true),
+        original: draft("main"),
+      })
+    ).status,
+    200,
+  );
+});
+
 test("読み込み上限を超える原稿はコミット前に拒否する", async () => {
   const { call, commits } = await start();
   await call("/api/books", "POST", { slug: "demo", title: "本" });

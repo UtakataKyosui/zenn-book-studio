@@ -272,6 +272,10 @@ export const SelectRepositoryResponse = zod.string();
  * @summary Manuscript files in the open repository.
  */
 export const GetLibraryResponse = zod.object({
+  branch: zod
+    .string()
+    .nullish()
+    .describe("Branch the open manuscripts are saved to; null when it cannot be determined."),
   bookCovers: zod
     .record(zod.string(), zod.string())
     .optional()
@@ -299,6 +303,10 @@ export const GetLibraryResponse = zod.object({
         published: zod.boolean().optional(),
         type: zod.string().optional(),
         topics: zod.array(zod.string()),
+        branch: zod
+          .string()
+          .optional()
+          .describe("Branch an article was created on, from its studio_branch front matter."),
       }),
     )
     .optional()

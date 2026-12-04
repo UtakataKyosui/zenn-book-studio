@@ -85,10 +85,10 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
   await fill(page, { path: "/images/sample.png", alt: "サンプル画像" }, "挿入");
   await expect(document.locator("img")).toBeVisible();
   await page.locator("#save").click();
-  await page
-    .getByRole("dialog", { name: "保存前チェック", exact: true })
-    .getByRole("button", { name: "保存", exact: true })
-    .click();
+  const saveCheck = page.getByRole("dialog", { name: "保存前チェック", exact: true });
+  await saveCheck.getByRole("button", { name: "保存", exact: true }).click();
+  // Inserting the image leaves the previous "保存しました" in place, so wait for this save.
+  await expect(saveCheck).toHaveCount(0);
   await expect(page.locator("#status")).toHaveText("保存しました");
   expect(await (await request.get(sourceUrl)).text()).toContain("/images/sample.png");
 

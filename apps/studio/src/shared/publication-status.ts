@@ -1,4 +1,5 @@
 import { parseDocument } from "@utakatakyosui/zenn-book-core/config";
+import { articleBranchKey } from "./article-branch.ts";
 
 /** Publication settings keyed by article path or book config path. Unreadable settings are omitted. */
 export async function publicationStatus(
@@ -12,7 +13,7 @@ export async function libraryMetadata(
   files: string[],
   read: (id: string) => string | Promise<string>,
 ) {
-  type Metadata = { published?: boolean; type?: string; topics: string[] };
+  type Metadata = { published?: boolean; type?: string; topics: string[]; branch?: string };
   const entries = await Promise.all(
     files
       .filter((id) => /^(?:articles\/[^/]+\.md|books\/[^/]+\/config\.yaml)$/.test(id))
@@ -29,7 +30,9 @@ export async function libraryMetadata(
             published?: unknown;
             type?: unknown;
             topics?: unknown;
+            [articleBranchKey]?: unknown;
           } | null;
+          const branch = id.startsWith("articles/") ? value?.[articleBranchKey] : undefined;
           return [
             id,
             {
@@ -45,6 +48,7 @@ export async function libraryMetadata(
                     ),
                   ]
                 : [],
+              ...(typeof branch === "string" && branch.trim() ? { branch: branch.trim() } : {}),
             },
           ];
         } catch {

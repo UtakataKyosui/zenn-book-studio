@@ -17,6 +17,7 @@ import {
   Eye,
   FilePlus,
   FileText,
+  GitBranch,
   ImagePlus,
   Pencil,
   Printer,
@@ -47,6 +48,7 @@ import { ManuscriptCheck } from "@/components/manuscript-check";
 import { api, bookOf, defaultPrintSettings, templateFor, type BookPreview } from "@/lib/api";
 import { savedLibraryChange } from "@/lib/library-refresh";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
+import { articleBranch, articleSaveMismatch } from "../shared/article-branch";
 
 type Preview =
   | { kind: "zenn"; url: string; html?: string; book?: BookPreview; chapter?: number }
@@ -152,6 +154,25 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       return dirty();
     } catch {
       return true;
+    }
+  }
+
+  /** Why the open branch cannot save `current`, checking both the saved and the edited text. */
+  function branchMismatch(current: ManuscriptSession) {
+    return articleSaveMismatch(
+      current.id,
+      editedText(current),
+      current.original,
+      library.data?.branch,
+    );
+  }
+
+  /** The current text; broken Zenn markers are reported when saving, so fall back to the saved text. */
+  function editedText(current: ManuscriptSession) {
+    try {
+      return current.current();
+    } catch {
+      return current.original ?? "";
     }
   }
 
@@ -280,6 +301,11 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   function requestSave(afterSave?: () => Promise<void>, action = "保存") {
     const current = session.current;
     if (busyRef.current || !current) return;
+    const mismatch = branchMismatch(current);
+    if (mismatch) {
+      setStatus(mismatch);
+      return;
+    }
     const source = current.current();
     if (markdownChanged(current) && (lintAvailable || aiCheckOnSave())) {
       setSavePending({ session: current, source, action, afterSave });
@@ -505,7 +531,10 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       if (library.data?.files.includes(id)) throw Error("同じ名前の原稿があります");
       if (!/^[a-z0-9][a-z0-9._-]*$/.test(values.id))
         throw Error("記事のIDは小文字英数字で始め、小文字英数字・.・_・-を使えます");
-      open(new ManuscriptSession(id, null, templateFor(id)), freshPrint());
+      open(
+        new ManuscriptSession(id, null, templateFor(id, library.data?.branch ?? null)),
+        freshPrint(),
+      );
       setStatus(id + "（未保存）");
     });
 
@@ -624,6 +653,8 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   const isNew = doc?.original === null;
   const changed = !!doc && unsaved();
   const article = active.startsWith("articles/");
+  const createdOn = article && doc ? articleBranch(doc.original ?? editedText(doc)) : null;
+  const wrongBranch = doc ? branchMismatch(doc) : null;
   const sidebarFiles = (library.data?.files ?? []).filter((id) =>
     book ? bookOf(id) === book : article && id.startsWith("articles/"),
   );
@@ -666,6 +697,18 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 {timeFormat.format(savedAt)} に保存済み
               </span>
             ) : null)}
+          {createdOn && (
+            <Badge
+              variant="outline"
+              className={"shrink-0" + (wrongBranch ? " border-amber-400 text-amber-900" : "")}
+              title={wrongBranch || "この記事を作成したブランチ"}
+              data-testid="active-branch"
+            >
+              <GitBranch />
+              {createdOn}
+              {wrongBranch && "（別ブランチ・保存不可）"}
+            </Badge>
+          )}
         </div>
         <div className="studio-actions ml-auto flex flex-wrap items-center gap-2">
           {!dashboard && (
@@ -709,8 +752,8 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
             <Button
               id="save"
               onClick={() => requestSave()}
-              disabled={busy || !active}
-              title="保存（Ctrl+S / ⌘S）"
+              disabled={busy || !active || !!wrongBranch}
+              title={wrongBranch || "保存（Ctrl+S / ⌘S）"}
               aria-keyshortcuts="Control+S Meta+S"
             >
               <Save />

@@ -649,6 +649,11 @@ components:
       type: object
       required: [files, zenn]
       properties:
+        branch:
+          type:
+            - string
+            - "null"
+          description: Branch the open manuscripts are saved to; null when it cannot be determined.
         bookCovers:
           type: object
           description: Cover revision keyed by book slug, only when cover.png exists.
@@ -692,6 +697,9 @@ components:
                 type: array
                 items:
                   type: string
+              branch:
+                type: string
+                description: Branch an article was created on, from its studio_branch front matter.
         publicationStatus:
           type: object
           description: Published setting keyed by article path or book config path.

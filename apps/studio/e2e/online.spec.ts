@@ -358,3 +358,60 @@ test("未保存の原稿があっても切り替え後は新しいリポジト�
   await expect(page.locator("#source")).toHaveValue("新しいリポジトリの本文");
   expect(unloads).toBe(0);
 });
+
+test("執筆中の記事に作成元のブランチを表示し、別ブランチでは保存できない", async ({ page }) => {
+  const files: Record<string, string> = {
+    "articles/elsewhere.md":
+      '---\ntitle: 別ブランチの下書き\npublished: false\nstudio_branch: "article/elsewhere"\n---\n\n本文\n',
+    "articles/here.md":
+      '---\ntitle: このブランチの下書き\npublished: false\nstudio_branch: "main"\n---\n\n本文\n',
+  };
+  const saves: string[] = [];
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      json: { online: true, login: "author", repo: "author/manuscripts", branch: "main" },
+    }),
+  );
+  await page.route("**/api/library", (route) =>
+    route.fulfill({
+      json: {
+        files: Object.keys(files),
+        branch: "main",
+        manuscriptMetadata: {
+          "articles/elsewhere.md": { published: false, topics: [], branch: "article/elsewhere" },
+          "articles/here.md": { published: false, topics: [], branch: "main" },
+        },
+        publicationStatus: { "articles/elsewhere.md": false, "articles/here.md": false },
+        online: true,
+        zenn: "",
+      },
+    }),
+  );
+  await page.route("**/api/source?*", (route) => {
+    const id = new URL(route.request().url()).searchParams.get("id")!;
+    if (route.request().method() === "PUT") {
+      saves.push(id);
+      return route.fulfill({ body: "GitHubに保存しました" });
+    }
+    return route.fulfill({ body: files[id] });
+  });
+  await page.goto("/");
+  await page.getByRole("tab", { name: /記事/ }).click();
+  const elsewhere = page.locator('[data-dashboard-id="articles/elsewhere.md"]');
+  await expect(elsewhere.getByTestId("article-branch")).toHaveText(
+    "article/elsewhere（別ブランチ・保存不可）",
+  );
+  await expect(
+    page.locator('[data-dashboard-id="articles/here.md"]').getByTestId("article-branch"),
+  ).toHaveText("main");
+
+  await elsewhere.click();
+  await expect(page.getByTestId("active-file")).toHaveText("articles/elsewhere.md");
+  await expect(page.getByTestId("active-branch")).toHaveText(
+    "article/elsewhere（別ブランチ・保存不可）",
+  );
+  await expect(page.locator("#save")).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.locator("#status")).toContainText("article/elsewhere を開いてから保存");
+  expect(saves).toEqual([]);
+});

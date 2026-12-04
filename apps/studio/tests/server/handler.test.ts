@@ -2,6 +2,7 @@ import { GetLibraryResponse } from "../../src/shared/api.zod.ts";
 import { coverBase64 } from "../../src/shared/book-cover.ts";
 import { afterEach, onTestFinished, test, vi } from "vite-plus/test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createServer, request } from "node:http";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -117,6 +118,31 @@ test("APIで本と章を作成し、楽観的排他で原稿を保存する", as
   assert.equal(stale.status, 400);
   assert.match(await stale.text(), /更新/);
   assert.equal(library.read(id), original + "本文");
+});
+
+test("執筆中の記事は作成元のブランチを開いているときだけ保存し、一覧にブランチを返す", async () => {
+  const { root, library, call, post } = await start();
+  const id = "articles/draft.md";
+  const source =
+    '---\ntitle: 下書き\npublished: false\nstudio_branch: "article/draft"\n---\n\n本文\n';
+  const outside = await post("PUT", "/api/source?id=" + id, { source, original: null });
+  assert.equal(outside.status, 400);
+  assert.match(await outside.text(), /article\/draft/);
+  assert.deepEqual(library.list(), []);
+
+  execFileSync("git", ["init", "-q", "-b", "article/draft", root]);
+  assert.equal((await post("PUT", "/api/source?id=" + id, { source, original: null })).status, 200);
+  const index = GetLibraryResponse.parse(await (await call("/api/library")).json());
+  assert.equal(index.branch, "article/draft");
+  assert.equal(index.manuscriptMetadata?.[id]?.branch, "article/draft");
+
+  execFileSync("git", ["-C", root, "checkout", "-q", "-b", "main"]);
+  const edited = source + "追記\n";
+  assert.equal(
+    (await post("PUT", "/api/source?id=" + id, { source: edited, original: source })).status,
+    400,
+  );
+  assert.equal(library.read(id), source);
 });
 
 test("別オリジン・JSON以外・別ホストからの要求を拒否し、API以外は呼び出し元へ渡す", async () => {
