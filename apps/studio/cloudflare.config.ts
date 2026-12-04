@@ -12,6 +12,7 @@ export default defineConfig({
     },
     env: {
       ASSETS: bindings.assets(),
+      AI: bindings.ai(),
       APP_ORIGIN: bindings.secret(),
       GITHUB_CLIENT_ID: bindings.secret(),
       GITHUB_CLIENT_SECRET: bindings.secret(),

@@ -41,6 +41,7 @@ Client IDとClient secretをWorkerのSecretへ設定します。秘密情報を 
 | `SESSION_SECRET`       | 32文字以上のランダムな暗号化鍵               |
 
 `RENDER_URL` や `RENDER_TOKEN` は不要です。
+Workers AIのバインディング `AI` も `cloudflare.config.ts` で宣言しています。推敲案をClef-flashで判定するためのもので、アカウントのWorkers AIの無料枠（1日10,000 Neurons）を使います。無料枠を超えた日は判定を省き、推敲案をそのまま返します。
 `SESSION_SECRET` を変更すると既存セッションは無効になります。
 CookieはSecure・HttpOnly・SameSite=Laxで、GitHubトークンはAES-GCMで暗号化します。
 書き込みAPIは同一OriginのJSONリクエストだけを受け付けます。

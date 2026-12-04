@@ -6,6 +6,7 @@ import {
 import { WritingComparison } from "../../src/shared/writing-assist.ts";
 import { WritingProgressEvent } from "../../src/shared/writing-progress.ts";
 import { streamWritingSuggestion } from "../../src/server/writing-progress.ts";
+import type { WritingJudge } from "../../src/server/writing-judge.ts";
 
 const draft = { task: "continue", body: "編集中の原稿", instruction: "用語を統一する" } as const;
 const signal = new AbortController().signal;
@@ -485,7 +486,7 @@ function scriptedClaude(...replies: ((marker: string, sent: SentRequest) => stri
 }
 
 const rewriteWith = (
-  options: { compareRewrite?: boolean; body?: string },
+  options: { compareRewrite?: boolean; body?: string; judge?: WritingJudge },
   progress: string[] = [],
 ) =>
   generateWritingSuggestion(
@@ -496,6 +497,7 @@ const rewriteWith = (
       compareRewrite: options.compareRewrite,
       model: "anthropic/claude-sonnet-5-5",
       apiKey: "test-key",
+      judge: options.judge,
     },
     signal,
     (stage) => progress.push(stage),
@@ -582,6 +584,50 @@ test("a comparison repairs the reviewed suggestion after validating it", async (
     draft: { repairs: 0 },
     reviewed: { text: "レビューを修正した案。\n\n:::message\n注意点\n:::", repairs: 1 },
   });
+});
+
+test("a draft the judge rejects is repaired once with its problem, with Zenn blocks restored", async () => {
+  const { sent } = scriptedClaude(
+    (marker) => "意味を変えた案。\n\n" + marker,
+    (marker) => "意味を保った案。\n\n" + marker,
+  );
+  const judge = vi.fn<WritingJudge>(
+    async () => "推敲で原稿の技術的な内容が変わった可能性があります。",
+  );
+  const progress: string[] = [];
+  await expect(rewriteWith({ judge }, progress)).resolves.toBe(
+    "意味を保った案。\n\n:::message\n注意点\n:::",
+  );
+  expect(judge).toHaveBeenCalledTimes(1);
+  expect(judge).toHaveBeenCalledWith(
+    { manuscript: notationBody, draft: "意味を変えた案。\n\n:::message\n注意点\n:::" },
+    expect.any(AbortSignal),
+  );
+  expect(progress).toEqual(["draft", "validate", "repair"]);
+  const marker = markerOf(sent[0].payload.preservedBlocks![0].id);
+  expect(sent[1].payload).toMatchObject({
+    rejected: "意味を変えた案。\n\n" + marker,
+    problem: "推敲で原稿の技術的な内容が変わった可能性があります。",
+  });
+  expect(JSON.stringify(sent[1].system)).toContain("判定モデル");
+});
+
+test("a draft the judge accepts is returned without a repair", async () => {
+  const { fetchModel } = scriptedClaude((marker) => "推敲した案。\n\n" + marker);
+  const judge = vi.fn<WritingJudge>(async () => undefined);
+  await expect(rewriteWith({ judge })).resolves.toBe("推敲した案。\n\n:::message\n注意点\n:::");
+  expect(judge).toHaveBeenCalledTimes(1);
+  expect(fetchModel).toHaveBeenCalledTimes(1);
+});
+
+test("a draft already repaired for Zenn notation is not judged", async () => {
+  scriptedClaude(
+    () => "目印のない案。",
+    (marker) => "修正した案。\n\n" + marker,
+  );
+  const judge = vi.fn<WritingJudge>(async () => "問題");
+  await expect(rewriteWith({ judge })).resolves.toBe("修正した案。\n\n:::message\n注意点\n:::");
+  expect(judge).not.toHaveBeenCalled();
 });
 
 test("a network failure is retried once, a provider answer is not", async () => {

@@ -27,6 +27,7 @@ import { decode } from "../shared/validate.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
 import { readStyleGuide } from "./style-guide-file.ts";
 import { streamWritingSuggestion } from "./writing-progress.ts";
+import { judgeFromEnv } from "./writing-judge.ts";
 import {
   generateWritingReview,
   generateWritingSuggestion,
@@ -213,6 +214,7 @@ export function createStudioHandler({
             ...input,
             apiKey: input.apiKey,
             styleRules: input.styleGuide ? readStyleGuide(library.root)?.text : undefined,
+            judge: judgeFromEnv(process.env),
           };
           const controller = new AbortController();
           const disconnect = () => controller.abort();
