@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, work]
   pull_request:
   merge_group:
 permissions:
@@ -154,7 +154,7 @@ jobs:
       - run: vp exec cf deploy --prebuilt --mode production --dry-run
         working-directory: apps/studio
       - uses: actions/upload-artifact@v7.0.2
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.deploy == 'true'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/work') && needs.changes.outputs.deploy == 'true'
         with:
           name: worker-${{ github.sha }}
           path: apps/studio/.cloudflare/output
@@ -258,6 +258,45 @@ jobs:
       - name: Deploy
         # cf reads .cloudflare/output from the working directory, outside the pnpm workspace,
         # where npm does not check devEngines.
+        working-directory: ${{ runner.temp }}/deploy
+        run: npx --yes cf@1.0.0-rc.6 deploy --prebuilt --mode production --message "$GITHUB_SHA"
+        env:
+          CF_SEND_TELEMETRY: "false"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  deploy-work:
+    name: Deploy work to Cloudflare Workers
+    needs: [ci, changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/work' && needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: work
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-worker-work
+      cancel-in-progress: false
+    steps:
+      # Deploy only the Build Output produced by this work push run; no checkout, install, or build.
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: worker-${{ github.sha }}
+          path: ${{ runner.temp }}/deploy/.cloudflare/output
+      - name: Rename the Worker
+        working-directory: ${{ runner.temp }}/deploy
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = ".cloudflare/output/v1/workers/default/worker.config.json";
+            const config = JSON.parse(fs.readFileSync(path, "utf8"));
+            config.name = "zenn-book-studio-work";
+            fs.writeFileSync(path, JSON.stringify(config));
+          '
+      - name: Deploy
         working-directory: ${{ runner.temp }}/deploy
         run: npx --yes cf@1.0.0-rc.6 deploy --prebuilt --mode production --message "$GITHUB_SHA"
         env:
