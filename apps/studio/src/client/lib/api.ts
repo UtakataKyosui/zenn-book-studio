@@ -5,6 +5,7 @@ import {
   writingProgressType,
   type WritingStage,
 } from "../../shared/writing-progress.ts";
+import { withArticleBranch } from "../../shared/article-branch.ts";
 import { WritingComparison, WritingReview } from "../../shared/writing-assist.ts";
 import {
   CreateChapterResponse,
@@ -260,12 +261,16 @@ export const bookOf = (id: string) => (id.startsWith("books/") ? id.split("/")[1
 export const defaultPrintSettings =
   'size: B5\ntitle: ""\nauthor: ""\nedition: ""\ncolophon: |\n  発行サークル・連絡先など\n';
 
-export function templateFor(id: string) {
+/** A new file's text; articles record `branch`, the branch they are created on. */
+export function templateFor(id: string, branch: string | null = null) {
   if (id.endsWith("/print.yaml")) return defaultPrintSettings;
   if (id.endsWith("config.yaml"))
     return 'title: 新しい本\nsummary: ""\ntopics: []\npublished: false\nprice: 0\nchapters: []\n';
   if (id.startsWith("articles/"))
-    return '---\ntitle: 新しい記事\nemoji: "📘"\ntype: tech\ntopics: []\npublished: false\n---\n\n';
+    return withArticleBranch(
+      '---\ntitle: 新しい記事\nemoji: "📘"\ntype: tech\ntopics: []\npublished: false\n---\n\n',
+      branch,
+    );
   return "---\ntitle: 新しい章\n---\n\n";
 }
 

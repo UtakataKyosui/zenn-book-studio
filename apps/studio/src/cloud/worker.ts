@@ -12,6 +12,7 @@ import {
   SelectRepositoryBody,
   WriteSourceBody,
 } from "../shared/api.zod.ts";
+import { articleSaveMismatch } from "../shared/article-branch.ts";
 import { articleTitles } from "../shared/article-titles.ts";
 import { bookTitles } from "../shared/book-titles.ts";
 import { memoRead } from "../shared/memo-read.ts";
@@ -451,6 +452,7 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
             )
             .map((entry) => [entry.path.split("/")[1], entry.sha]),
         ),
+        branch: session.branch,
         zenn: "",
         online: true,
         pdf: true,
@@ -511,6 +513,8 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
     );
     const id = url.searchParams.get("id") ?? "";
     validateSource(id, data.source);
+    const mismatch = articleSaveMismatch(id, data.source, data.original, session.branch);
+    if (mismatch) throw new HttpError(409, mismatch);
     await library.commit(
       snapshot,
       [{ path: id, source: data.source, original: data.original }],

@@ -1,4 +1,4 @@
-import { BookOpen, FileText, ArrowUpRight, Search } from "lucide-react";
+import { BookOpen, FileText, ArrowUpRight, GitBranch, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -295,6 +295,14 @@ export function Dashboard({
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {visible.map((entry) => {
                 const Icon = entry.kind === "本" ? BookOpen : FileText;
+                const branch =
+                  entry.kind === "記事"
+                    ? library.manuscriptMetadata?.[entry.id]?.branch
+                    : undefined;
+                const lockedElsewhere =
+                  !!branch &&
+                  library.publicationStatus?.[entry.id] !== true &&
+                  branch !== library.branch;
                 return (
                   <Button
                     key={entry.id}
@@ -333,6 +341,21 @@ export function Dashboard({
                     <p className="mt-2 w-full truncate text-sm text-muted-foreground">
                       {entry.label}
                     </p>
+                    {branch && (
+                      <p
+                        className={
+                          "mt-2 flex w-full min-w-0 items-center gap-1 text-xs " +
+                          (lockedElsewhere ? "text-amber-800" : "text-muted-foreground")
+                        }
+                        data-testid="article-branch"
+                      >
+                        <GitBranch className="size-3.5 shrink-0" />
+                        <span className="truncate">
+                          {branch}
+                          {lockedElsewhere && "（別ブランチ・保存不可）"}
+                        </span>
+                      </p>
+                    )}
                     <p className="mt-6 text-xs text-muted-foreground">{entry.detail} · 編集する</p>
                   </Button>
                 );

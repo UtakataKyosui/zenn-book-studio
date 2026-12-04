@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
 import { renderBookPdf, type Library } from "@utakatakyosui/zenn-book-core";
-import type { LocalWorkspace } from "./workspace.ts";
+import { currentBranch, type LocalWorkspace } from "./workspace.ts";
 import { readAsset } from "./assets.ts";
 import {
   CreateBookBody,
@@ -15,6 +15,7 @@ import {
   SelectRepositoryBody,
   WriteSourceBody,
 } from "../shared/api.zod.ts";
+import { articleSaveMismatch } from "../shared/article-branch.ts";
 import { articleTitles } from "../shared/article-titles.ts";
 import { bookTitles } from "../shared/book-titles.ts";
 import { memoRead } from "../shared/memo-read.ts";
@@ -81,6 +82,8 @@ export function createStudioHandler({
 }: StudioHandlerOptions) {
   const host = new URL(origin).host;
   let writing = false;
+  const openBranch = () =>
+    workspace ? workspace.currentBranch() : currentBranch(initialLibrary.root);
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
     try {
       if (req.headers.host !== host) {
@@ -139,6 +142,7 @@ export function createStudioHandler({
               ...(await libraryMetadata(files, read)),
               lint: readRepositoryLint(library.root),
               bookCovers: bookCovers(library.root, files),
+              branch: await openBranch(),
               zenn: zennUrl,
             }),
           );
@@ -285,6 +289,8 @@ export function createStudioHandler({
           const { source, original } = decode(WriteSourceBody, data, () =>
             Error("本文と保存前の原稿が必要です"),
           );
+          const mismatch = articleSaveMismatch(id, source, original, await openBranch());
+          if (mismatch) throw Error(mismatch);
           library.save(id, source, original);
         }
         send(res, "text/plain; charset=utf-8", "保存しました");
