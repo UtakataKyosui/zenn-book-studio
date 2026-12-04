@@ -30,6 +30,7 @@ import { decode } from "../shared/validate.ts";
 import { writingProvider } from "../shared/writing-assist.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
 import { streamWritingSuggestion } from "../server/writing-progress.ts";
+import { clefJudge, workersAiBinding } from "../server/writing-judge.ts";
 import { readWritingKey, writeWritingKey } from "./writing-keys.ts";
 import {
   generateWritingReview,
@@ -404,7 +405,8 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
       const library = new GithubLibrary(session.token, session.repo, session.branch);
       styleRules = (await readStyleGuide(library, await library.snapshot()))?.text;
     }
-    const writing = { ...input, apiKey, styleRules };
+    const judge = env.AI ? clefJudge(workersAiBinding(env.AI)) : undefined;
+    const writing = { ...input, apiKey, styleRules, judge };
     if (input.task === "rewrite" && request.headers.get("Accept") === writingProgressType) {
       return streamWritingSuggestion(writing, request.signal);
     }

@@ -1,9 +1,12 @@
+import type { WorkersAiBinding } from "../server/writing-judge.ts";
 export interface CloudEnv {
   APP_ORIGIN: string;
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
   SESSION_SECRET: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
+  /** Judges rewrite drafts with Clef when bound. */
+  AI?: WorkersAiBinding;
 }
 
 export interface Session {

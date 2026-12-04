@@ -4,11 +4,11 @@
 
 ## 流れ
 
-| 依頼               | 経路                                                                                  | 主なファイル                               |
-| ------------------ | ------------------------------------------------------------------------------------- | ------------------------------------------ |
-| 校正（`review`）   | Agent を1回呼び、`structuredOutput` で指摘の配列を受け取る                            | `generate-writing.ts`、`writing-review.ts` |
-| 推敲（`rewrite`）  | Workflow `zenn-rewrite`（`research → draft → repair-draft → review → repair-review`） | `writing-workflow.ts`                      |
-| 続き（`continue`） | Agent を1回呼ぶ                                                                       | `generate-writing.ts`                      |
+| 依頼               | 経路                                                                                                | 主なファイル                               |
+| ------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| 校正（`review`）   | Agent を1回呼び、`structuredOutput` で指摘の配列を受け取る                                          | `generate-writing.ts`、`writing-review.ts` |
+| 推敲（`rewrite`）  | Workflow `zenn-rewrite`（`research → draft → repair-draft → judge-draft → review → repair-review`） | `writing-workflow.ts`、`writing-judge.ts`  |
+| 続き（`continue`） | Agent を1回呼ぶ                                                                                     | `generate-writing.ts`                      |
 
 - Agent はリクエストごとに作ります。利用者の API キーをモデルに持たせるためです。Memory とツールは使いません。
 - Processor（`writing-processors.ts`）はモジュールに1つだけ置き、状態を持ちません。リクエストごとの状態（目印に置き換えたブロック、取得したリンク先など）は `RequestContext` に入れます。Worker の isolate は同時に複数のリクエストを処理するためです。
@@ -19,6 +19,12 @@
 Zenn 記法の目印が欠けた・重複した・展開された案は、失敗の理由（`problem`）と元の案（`rejected`）をモデルに渡して1回だけ作り直させます。作り直しても直らなければ 422 です。YAML ヘッダーを含む案は作り直さずに 422 にします。
 
 各 step の `retries` は1回で、対象はリクエストを中断していないときの `TypeError`（fetch のネットワークエラー）だけです。認証・権限・利用枠・5xx などは `MastraNonRetryableError` にして再試行しません。
+
+## Clef による推敲案の判定
+
+`judge-draft` は、記法の確認を通った通常案を Workers AI の `@cf/cloudflare/clef-flash` に渡します。`state` は `{ manuscript, draft }`（目印を戻した後の本文）で、質問は `noul` 型の2問（技術的な内容を保っているか、書き足していないか）です。どちらかの確率が `judgeThreshold`（0.3）を下回ると、その理由を `problem` にして `repair` で1回作り直します。記法の修正で作り直した案（`repairs > 0`）は判定しません。どの案も作り直しは最大1回です。
+
+判定の失敗（無料枠の超過、5xx、ネットワークエラー、読めない応答）では推敲案を通します。Worker では `env.AI`、ローカルでは `WORKERS_AI_ACCOUNT_ID` と `WORKERS_AI_API_TOKEN` から REST API を使います。どちらもなければ判定しません。
 
 ## Mastra 1.86 で確認した挙動
 

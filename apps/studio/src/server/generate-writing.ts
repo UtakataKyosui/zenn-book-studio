@@ -30,6 +30,7 @@ import {
   type WritingReview,
 } from "./writing-review.ts";
 import { runRewrite, type Attempt, type Generated } from "./writing-workflow.ts";
+import type { WritingJudge } from "./writing-judge.ts";
 
 export { WritingGenerationError, ZennNotationError } from "./writing-errors.ts";
 
@@ -161,6 +162,8 @@ type WritingRequest = WritingInput & {
   apiKey: string;
   /** The style guide the server read for a request with `styleGuide`, already capped. */
   styleRules?: string;
+  /** Judges a rewrite's draft before it is shown. */
+  judge?: WritingJudge;
 };
 
 interface WritingRun {
@@ -171,6 +174,7 @@ interface WritingRun {
     input: object,
     schema?: typeof ReviewOutput,
   ) => Promise<Generated>;
+  judge?: WritingJudge;
 }
 
 /** Sets up the agent and the session, and maps failures to the errors shown to the user. */
@@ -184,6 +188,7 @@ async function writing<T>(
     compareRewrite,
     researchLinks: research,
     styleRules,
+    judge,
   }: WritingRequest,
   disconnected: AbortSignal,
   run: (run: WritingRun) => Promise<T>,
@@ -200,6 +205,7 @@ async function writing<T>(
     const session: WritingSession = { task, body, research: !!research, signal };
     return await run({
       session,
+      judge,
       generate: (stage, base, input, schema) =>
         generateText(
           agent,
