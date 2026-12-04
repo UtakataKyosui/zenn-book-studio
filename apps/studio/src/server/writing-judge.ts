@@ -67,10 +67,22 @@ export function clefJudge(run: WorkersAiRun): WritingJudge {
   };
 }
 
+/** Stops waiting when the request is aborted, though the binding cannot cancel the inference. */
 export const workersAiBinding =
   (ai: WorkersAiBinding): WorkersAiRun =>
-  (model, input) =>
-    ai.run(model, input);
+  async (model, input, signal) => {
+    signal.throwIfAborted();
+    let stop!: () => void;
+    const aborted = new Promise<never>((_, reject) => {
+      stop = () => reject(signal.reason);
+      signal.addEventListener("abort", stop, { once: true });
+    });
+    try {
+      return await Promise.race([ai.run(model, input), aborted]);
+    } finally {
+      signal.removeEventListener("abort", stop);
+    }
+  };
 
 /** The Workers AI REST API, for running outside a Worker. */
 export const workersAiRest =

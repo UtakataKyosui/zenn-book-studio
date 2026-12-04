@@ -3,6 +3,7 @@ import {
   clefJudge,
   judgeFromEnv,
   judgeModel,
+  workersAiBinding,
   workersAiRest,
   type WorkersAiRun,
 } from "../../src/server/writing-judge.ts";
@@ -80,4 +81,21 @@ test("the local judge needs both the account and the token", () => {
   expect(judgeFromEnv({ WORKERS_AI_ACCOUNT_ID: "a", WORKERS_AI_API_TOKEN: "t" })).toBeTypeOf(
     "function",
   );
+});
+
+test("the binding stops waiting when the request is aborted", async () => {
+  const controller = new AbortController();
+  const run = workersAiBinding({ run: () => new Promise(() => {}) });
+  const waiting = run(judgeModel, {}, controller.signal);
+  controller.abort(Error("disconnected"));
+  await expect(waiting).rejects.toThrow("disconnected");
+  await expect(run(judgeModel, {}, controller.signal)).rejects.toThrow("disconnected");
+});
+
+test("the binding returns the inference result and keeps no abort listener", async () => {
+  const controller = new AbortController();
+  const remove = vi.spyOn(controller.signal, "removeEventListener");
+  const run = workersAiBinding({ run: async () => ({ answers: {} }) });
+  await expect(run(judgeModel, {}, controller.signal)).resolves.toEqual({ answers: {} });
+  expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
 });
