@@ -99,6 +99,13 @@ GitHubのリポジトリに次を設定します。`deploy` ジョブは `produc
 
 Worker名は `cloudflare.config.ts` の `name`（`zenn-book-studio`）です。初回のデプロイで作成されます。上の「Workerの設定」の変数・Secretは、初回デプロイ後に設定してください。
 
+### work版
+
+`work` へのpushでCIが全て成功すると、`deploy-work` ジョブが同じBuild OutputのWorker名を `zenn-book-studio-work` に書き換え、`work` Environmentのアカウントへデプロイします。URLは `https://zenn-book-studio-work.<アカウントのサブドメイン>.workers.dev` です。
+
+`work` Environmentに、Productionと同じ名前で `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を登録します。
+ホストが本番と異なるため、work版用のGitHub OAuth Appを別に登録し、初回デプロイ後に「Workerの設定」の4つのSecretをwork版のWorkerへ設定します。`APP_ORIGIN` はwork版のURLです。
+
 ## 動作確認
 
 1. 未ログインで `/api/library` と `/api/book-snapshot` が401を返すことを確認します。
