@@ -55,6 +55,26 @@ const providers = {
   "workers-ai": { label: "Cloudflare Workers AI" },
 } as const;
 
+const modelKey = "zenn-studio:writing-model";
+
+/** The model the writer chose last time, if it is still one of ours. */
+function rememberedModel() {
+  try {
+    const stored = localStorage.getItem(modelKey);
+    return stored && stored in models ? (stored as Model) : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberModel(model: Model) {
+  try {
+    localStorage.setItem(modelKey, model);
+  } catch {
+    /* Private windows may refuse storage; the choice then lasts for this dialog only. */
+  }
+}
+
 const efforts: Record<Effort | "", string> = {
   "": "モデルの既定",
   low: "浅い（速い）",
@@ -167,6 +187,7 @@ export function WritingAssist({
   const [pending, setPending] = useState(false);
   const [updatingKey, setUpdatingKey] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [restored, setRestored] = useState(false);
   const autoChecked = useRef(false);
   const request = useRef<AbortController>(null);
   const queryClient = useQueryClient();
@@ -184,6 +205,8 @@ export function WritingAssist({
   const cloudflareCredentials = provider === "workers-ai";
   const accountIdValid = /^[0-9a-f]{32}$/.test(accountId.trim());
   const saved = online && keyProvider !== null && keys.data?.[keyProvider] === true;
+  /** Whether a request could be sent without the writer entering anything. */
+  const ready = keyProvider ? saved : workersAiAvailable;
   const busy = pending || updatingKey || saving;
   const suggestion = comparison?.[variant].text ?? draftText;
   const activeStep = steps.findLastIndex((step) => step.stage === stage);
@@ -275,10 +298,20 @@ export function WritingAssist({
     }
   }
 
+  // The remembered model is only valid once the server has said whether Workers AI is offered.
+  useEffect(() => {
+    if (restored || (online && keys.isPending)) return;
+    const remembered = rememberedModel();
+    if (remembered && (writingProvider(remembered) !== "workers-ai" || workersAiAvailable))
+      setModel(remembered);
+    setRestored(true);
+  }, [restored, online, keys.isPending, workersAiAvailable]);
+
   useEffect(() => {
     if (
       saveCheck &&
-      saved &&
+      restored &&
+      ready &&
       !styleGuide.isPending &&
       body.trim() &&
       body.length <= 60_000 &&
@@ -287,7 +320,7 @@ export function WritingAssist({
       autoChecked.current = true;
       void generate();
     }
-  }, [saved, saveCheck, styleGuide.isPending]);
+  }, [ready, restored, saveCheck, styleGuide.isPending]);
 
   async function confirmSave() {
     if (!saveCheck || !saveCheck.ready || busy) return;
@@ -335,6 +368,7 @@ export function WritingAssist({
                   const nextModel = event.target.value as Model;
                   if (writingProvider(nextModel) !== provider) setApiKey("");
                   setModel(nextModel);
+                  rememberModel(nextModel);
                   setDraftText("");
                   setComparison(null);
                   setFindings(null);

@@ -269,6 +269,9 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   await expect(source).toHaveValue(metadata + "レビュー済みの本文\n\n続きの本文\n");
 
   await page.getByRole("button", { name: "AI 執筆補助" }).click();
+  // The model chosen last is remembered.
+  await expect(model).toHaveValue("openai/gpt-6.2-sol");
+  await model.selectOption("anthropic/claude-sonnet-5-5");
   await dialog.getByLabel("Claude Console の API キー").fill("test-claude-key");
   await generate.click();
   const findings = dialog.getByRole("list", { name: "校正の指摘" }).getByRole("listitem");
