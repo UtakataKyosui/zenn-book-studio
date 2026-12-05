@@ -1,0 +1,33 @@
+name: Writing evaluation matrix
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Studio model ID, including the provider prefix"
+        type: string
+        required: true
+      long_rewrite:
+        description: "Also evaluate a long rewrite"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          node-version: "24"
+      - run: vp run -r build
+      - name: Evaluate writing assist
+        run: pnpm --dir apps/studio exec vp test run tests/server/writing-live.test.ts
+        env:
+          WRITING_EVAL_LIVE: "1"
+          WRITING_EVAL_MODEL: ${{ inputs.model }}
+          WRITING_EVAL_LONG: ${{ inputs.long_rewrite && '1' || '0' }}
+          WRITING_EVAL_API_KEY: ${{ secrets[startsWith(inputs.model, 'openai/') && 'OPENAI_EVAL_API_KEY' || 'ANTHROPIC_EVAL_API_KEY'] }}
