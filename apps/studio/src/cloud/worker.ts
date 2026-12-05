@@ -277,7 +277,9 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
   const privateRoute =
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/preview/") ||
+    url.pathname === "/images" ||
     url.pathname.startsWith("/images/") ||
+    url.pathname === "/manuscripts" ||
     url.pathname.startsWith("/manuscripts/");
   if (!privateRoute) {
     const asset = await env.ASSETS.fetch(request);
