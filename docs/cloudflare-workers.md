@@ -43,6 +43,27 @@ Client IDとClient secretをWorkerのSecretへ設定します。秘密情報を 
 
 `RENDER_URL` や `RENDER_TOKEN` は不要です。
 
+### Cloudflare にログイン（任意）
+
+AI 執筆補助で Workers AI を使うとき、アカウント ID と API トークンを入力する代わりに、Cloudflare の OAuth でログインできます。次の3つをすべて設定したときだけ、画面に「Cloudflare にログイン」が出ます。未設定ならこれまでどおり手入力です。
+
+| 変数                       | 内容                                                           |
+| -------------------------- | -------------------------------------------------------------- |
+| `CLOUDFLARE_CLIENT_ID`     | Cloudflare の OAuth クライアントの Client ID                   |
+| `CLOUDFLARE_CLIENT_SECRET` | 同じクライアントの Client secret                               |
+| `CLOUDFLARE_OAUTH_SCOPES`  | クライアントに登録したスコープを、スペース区切りで書いた文字列 |
+
+1. Cloudflare ダッシュボードの Manage Account → OAuth clients → Create client で、認可コードフローのクライアントを作ります。Token authentication method は `client_secret_basic`、Redirect URL は `<APP_ORIGIN>/auth/callback` ではなく `<APP_ORIGIN>/auth/cloudflare/callback` です。
+2. スコープは、Workers AI の実行と AI Gateway の Run に当たるものを選びます。名前は API トークンの権限名に対応します。一覧は `GET https://api.cloudflare.com/client/v4/oauth/scopes` で確認できます。アカウントの一覧（`GET /client/v4/accounts`）を読める権限も必要です。
+3. 登録したスコープを、そのまま `CLOUDFLARE_OAUTH_SCOPES` に設定します。
+
+- ログインは別タブで開きます。完了すると、元の画面でアカウント ID と API トークンの入力が不要になります。
+- アクセストークンは、ログイン中の GitHub アカウントごとに暗号化した Cookie（`__Host-studio-cloudflare-<ユーザー ID>`）へ入れます。ブラウザの JavaScript には返しません。更新トークンは使わず、有効期間は最長1時間です。切れたら、もう一度ログインします。
+- 同意画面で選んだアカウントのうち、最初の1件を使います。利用料はそのアカウントに課金されます。
+- 手入力した資格情報があれば、そちらを優先します。
+- ローカル版は OAuth のコールバックを持たないため、ログインは使えません。
+- 新しいクライアントは非公開で、作成したアカウントのメンバーだけが認可できます。他の人にも使わせるには、クライアントを公開にします。公開には、クライアント URL のドメイン所有確認（DNS の TXT レコード）が必要です。`*.workers.dev` では TXT レコードを設定できないため、独自ドメインで公開します。
+
 ### Workers AI
 
 AI 執筆補助の Workers AI のモデルは、Worker の `AI` バインディングを使いません。利用者が画面で入力した Cloudflare のアカウント ID と API トークンで、そのアカウントの REST API を呼びます。Worker に設定する Secret や binding はなく、利用料は利用者自身のアカウントに課金されます。

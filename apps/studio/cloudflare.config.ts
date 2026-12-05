@@ -16,6 +16,9 @@ export default defineConfig({
       GITHUB_CLIENT_ID: bindings.secret(),
       GITHUB_CLIENT_SECRET: bindings.secret(),
       SESSION_SECRET: bindings.secret(),
+      CLOUDFLARE_CLIENT_ID: bindings.secret(),
+      CLOUDFLARE_CLIENT_SECRET: bindings.secret(),
+      CLOUDFLARE_OAUTH_SCOPES: bindings.secret(),
     },
   },
 });

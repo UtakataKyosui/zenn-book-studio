@@ -422,3 +422,90 @@ test("未保存の原稿があっても切り替え後は新しいリポジト�
   await expect(page.locator("#source")).toHaveValue("新しいリポジトリの本文");
   expect(unloads).toBe(0);
 });
+
+test("Cloudflare にログインすると、アカウント ID とトークンを入力せずに Workers AI を使える", async ({
+  page,
+  context,
+}) => {
+  let connected = false;
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      json: { online: true, login: "author", repo: "author/manuscripts", branch: "main" },
+    }),
+  );
+  await page.route("**/api/library", (route) =>
+    route.fulfill({
+      json: {
+        files: ["books/demo/config.yaml", "books/demo/intro.md"],
+        online: true,
+        zenn: "",
+        pdf: true,
+      },
+    }),
+  );
+  await page.route("**/api/writing-keys", (route) =>
+    route.fulfill({
+      json: {
+        anthropic: false,
+        openai: false,
+        cloudflareLogin: true,
+        workersAi: connected,
+        ...(connected && { cloudflareAccountId: "0123456789abcdef0123456789abcdef" }),
+      },
+    }),
+  );
+  await page.route("**/api/style-guide", (route) =>
+    route.fulfill({ json: { available: false, length: 0, truncated: false } }),
+  );
+  // The login opens in a second tab, which only the context's routes reach.
+  await context.route("**/auth/cloudflare/login", (route) => {
+    connected = true;
+    return route.fulfill({
+      body: "<title>Cloudflare にログインしました</title>",
+      contentType: "text/html",
+    });
+  });
+  await page.route("**/auth/cloudflare/logout", (route) => {
+    connected = false;
+    return route.fulfill({ status: 204 });
+  });
+  const requests: Record<string, unknown>[] = [];
+  await page.route("**/api/writing-assist", async (route) => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ body: "続きの提案", contentType: "text/plain; charset=utf-8" });
+  });
+  await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await page.locator('[data-id="books/demo/intro.md"]').click();
+  await page.getByRole("button", { name: "AI 執筆補助" }).click();
+  const dialog = page.getByRole("dialog", { name: "AI 執筆補助" });
+  await dialog.getByLabel("モデル").selectOption("workers-ai/@cf/openai/gpt-oss-120b");
+  await dialog.getByLabel("依頼内容").selectOption("continue");
+  const generate = dialog.getByRole("button", { name: "提案を生成" });
+  await expect(generate).toBeDisabled();
+  const login = dialog.getByRole("link", { name: "Cloudflare にログイン" });
+  await expect(login).toHaveAttribute("href", "/auth/cloudflare/login");
+  await expect(login).toHaveAttribute("target", "_blank");
+  const opened = context.waitForEvent("page");
+  await login.click();
+  await (await opened).close();
+  await page.bringToFront();
+  await page.evaluate(() => {
+    const target = globalThis as unknown as {
+      dispatchEvent(event: unknown): void;
+      Event: new (type: string) => unknown;
+    };
+    for (const type of ["visibilitychange", "focus"]) target.dispatchEvent(new target.Event(type));
+  });
+  await expect(dialog.getByText("Cloudflare にログイン済みです")).toBeVisible();
+  await expect(generate).toBeEnabled();
+  await generate.click();
+  await expect(dialog.getByText("続きの提案")).toBeVisible();
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({ model: "workers-ai/@cf/openai/gpt-oss-120b" });
+  expect(requests[0]).not.toHaveProperty("accountId");
+  expect(requests[0]).not.toHaveProperty("apiKey");
+  await dialog.getByRole("button", { name: "Cloudflare からログアウト" }).click();
+  await expect(dialog.getByRole("link", { name: "Cloudflare にログイン" })).toBeVisible();
+  await expect(generate).toBeDisabled();
+});

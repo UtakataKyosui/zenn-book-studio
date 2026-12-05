@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -211,6 +211,8 @@ export function WritingAssist({
   const accountIdValid = /^[0-9a-f]{32}$/.test(accountId.trim());
   const saved = online && keyProvider !== null && keys.data?.[keyProvider] === true;
   const workersAiAvailable = online && keys.data?.workersAi === true;
+  const cloudflareLogin = online && keys.data?.cloudflareLogin === true;
+  const cloudflareConnected = cloudflareLogin && workersAiAvailable;
   /** Whether a request could be sent without the writer entering anything. */
   const ready = keyProvider ? saved : workersAiAvailable;
   const busy = pending || updatingKey || saving;
@@ -226,6 +228,28 @@ export function WritingAssist({
       setApiKey("");
       await queryClient.invalidateQueries({ queryKey: ["writing-keys"] });
       setMessage(value ? "API キーを保存しました" : "保存済みの API キーを削除しました");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setUpdatingKey(false);
+    }
+  }
+
+  // The login finishes in another tab; the writer coming back to this one is the cue to check for it.
+  useEffect(() => {
+    if (!cloudflareLogin || cloudflareConnected) return;
+    const check = () => void keys.refetch();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, [cloudflareLogin, cloudflareConnected]);
+
+  async function cloudflareLogout() {
+    setUpdatingKey(true);
+    setMessage("");
+    try {
+      await api.cloudflareLogout();
+      await queryClient.invalidateQueries({ queryKey: ["writing-keys"] });
+      setMessage("Cloudflare からログアウトしました");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
@@ -250,7 +274,7 @@ export function WritingAssist({
       const input = {
         model,
         apiKey: apiKey.trim() || undefined,
-        ...(cloudflareCredentials && { accountId: accountId.trim() }),
+        ...(cloudflareCredentials && accountId.trim() ? { accountId: accountId.trim() } : {}),
         task,
         body,
         instruction,
@@ -343,6 +367,50 @@ export function WritingAssist({
     }
   }
 
+  const manualFields = (
+    <>
+      <Label htmlFor="writing-account-id">Cloudflare のアカウント ID</Label>
+      <Input
+        id="writing-account-id"
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={32}
+        value={accountId}
+        disabled={busy}
+        aria-invalid={accountId.trim() !== "" && !accountIdValid}
+        placeholder="32桁の英数字（小文字）"
+        onChange={(event) => setAccountId(event.target.value)}
+      />
+      <Label htmlFor="writing-api-key">Cloudflare の API トークン</Label>
+      <p className="-mt-2 text-xs text-muted-foreground">
+        トークンは
+        <a
+          className="mx-1 underline underline-offset-2 hover:text-foreground"
+          href="https://dash.cloudflare.com/profile/api-tokens"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Cloudflare のダッシュボード
+        </a>
+        で発行できます。「Workers AI」の Read と「AI Gateway」の Run の権限が必要です。
+      </p>
+      <Input
+        id="writing-api-key"
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={512}
+        value={apiKey}
+        disabled={busy}
+        onChange={(event) => setApiKey(event.target.value)}
+      />
+      <p className="text-sm text-muted-foreground">
+        アカウント ID とトークンはこの画面を閉じると破棄されます。トークンは Cloudflare
+        以外には送信しません。
+      </p>
+    </>
+  );
+
   return (
     <Dialog
       open
@@ -356,7 +424,7 @@ export function WritingAssist({
           <DialogDescription>
             {keyProvider
               ? "本文と追加の要望を選んだモデルの提供元へ送信します。API の利用料はサブスクとは別に計算されます。送信データは原則としてモデルの学習に使われません（提供元との契約やデータ共有設定による例外があります）。不正利用の監視などで提供元に保持される場合があります。"
-              : "本文と追加の要望を、入力した Cloudflare アカウントの Workers AI へ送信します。利用料はそのアカウントに課金されます。選べるモデルは Cloudflare の Zero data retention の対象で、AI Gateway のリクエストログにも記録しません。"}
+              : "本文と追加の要望を、入力した（またはログインした）Cloudflare アカウントの Workers AI へ送信します。利用料はそのアカウントに課金されます。選べるモデルは Cloudflare の Zero data retention の対象で、AI Gateway のリクエストログにも記録しません。"}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
@@ -481,89 +549,53 @@ export function WritingAssist({
                 </p>
               )}
             </>
-          ) : cloudflareCredentials ? (
-            <>
-              <Label htmlFor="writing-account-id">Cloudflare のアカウント ID</Label>
-              <Input
-                id="writing-account-id"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={32}
-                value={accountId}
-                disabled={busy}
-                aria-invalid={accountId.trim() !== "" && !accountIdValid}
-                placeholder="32桁の英数字（小文字）"
-                onChange={(event) => setAccountId(event.target.value)}
-              />
-              <Label htmlFor="writing-api-key">Cloudflare の API トークン</Label>
-              <p className="-mt-2 text-xs text-muted-foreground">
-                トークンは
-                <a
-                  className="mx-1 underline underline-offset-2 hover:text-foreground"
-                  href="https://dash.cloudflare.com/profile/api-tokens"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Cloudflare のダッシュボード
-                </a>
-                で発行できます。「Workers AI」の Read と「AI Gateway」の Run の権限が必要です。
-              </p>
-              <Input
-                id="writing-api-key"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={512}
-                value={apiKey}
-                disabled={busy}
-                onChange={(event) => setApiKey(event.target.value)}
-              />
-              <p className="text-sm text-muted-foreground">
-                アカウント ID とトークンはこの画面を閉じると破棄されます。トークンは Cloudflare
-                以外には送信しません。
-              </p>
-            </>
           ) : (
             <>
-              <Label htmlFor="writing-account-id">Cloudflare のアカウント ID</Label>
-              <Input
-                id="writing-account-id"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={32}
-                value={accountId}
-                disabled={busy}
-                aria-invalid={accountId.trim() !== "" && !accountIdValid}
-                placeholder="32桁の英数字（小文字）"
-                onChange={(event) => setAccountId(event.target.value)}
-              />
-              <Label htmlFor="writing-api-key">Cloudflare の API トークン</Label>
-              <p className="-mt-2 text-xs text-muted-foreground">
-                トークンは
-                <a
-                  className="mx-1 underline underline-offset-2 hover:text-foreground"
-                  href="https://dash.cloudflare.com/profile/api-tokens"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Cloudflare のダッシュボード
-                </a>
-                で発行できます。「Workers AI」の Read と「AI Gateway」の Run の権限が必要です。
-              </p>
-              <Input
-                id="writing-api-key"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={512}
-                value={apiKey}
-                disabled={busy}
-                onChange={(event) => setApiKey(event.target.value)}
-              />
-              <p className="text-sm text-muted-foreground">
-                アカウント ID とトークンは保存せず、この画面を閉じると破棄されます。トークンは
-                Cloudflare 以外には送信しません。
-              </p>
+              {cloudflareLogin && (
+                <div className="grid gap-2 rounded-md border p-3 text-sm">
+                  {cloudflareConnected ? (
+                    <>
+                      <p>
+                        Cloudflare にログイン済みです（アカウント {keys.data?.cloudflareAccountId}
+                        ）。アカウント ID と API トークンの入力は不要です。
+                      </p>
+                      <div>
+                        <Button variant="ghost" disabled={busy} onClick={cloudflareLogout}>
+                          Cloudflare からログアウト
+                        </Button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <p>
+                        Cloudflare にログインすると、アカウント ID と API トークンを入力せずに
+                        Workers AI を使えます。ログインは別のタブで開きます。
+                      </p>
+                      <a
+                        className={buttonVariants({ variant: "outline", className: "w-fit" })}
+                        href="/auth/cloudflare/login"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Cloudflare にログイン
+                      </a>
+                      <p className="text-xs text-muted-foreground">
+                        ログインが終わったら、このタブに戻ってください。ログインは1時間で切れます。
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
+              {cloudflareLogin ? (
+                <details className="rounded-md border">
+                  <summary className="cursor-pointer list-none rounded-md px-3 py-2 text-sm font-medium outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring">
+                    アカウント ID と API トークンを入力して使う
+                  </summary>
+                  <div className="grid gap-3 border-t px-3 py-3">{manualFields}</div>
+                </details>
+              ) : (
+                manualFields
+              )}
             </>
           )}
           <Label htmlFor="writing-instruction">追加の要望（任意）</Label>
@@ -650,7 +682,9 @@ export function WritingAssist({
             disabled={
               busy ||
               (keyProvider !== null && !saved && !apiKey.trim()) ||
-              (cloudflareCredentials && (!accountIdValid || !apiKey.trim())) ||
+              (cloudflareCredentials &&
+                !workersAiAvailable &&
+                (!accountIdValid || !apiKey.trim())) ||
               body.length > 60_000
             }
           >

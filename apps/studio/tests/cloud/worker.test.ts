@@ -1246,3 +1246,126 @@ test("Workers AI の推敲は進捗の NDJSON を流し、最後に結果を返�
   assert.deepEqual(events.at(-1), { type: "result", result: "推敲した本文。" });
   assert.ok(events.some((event) => event.type === "progress"));
 });
+
+test("Cloudflare ログインは OAuth の設定があるときだけ使え、トークンは同じ GitHub アカウントの暗号化 Cookie に残る", async () => {
+  const account = {
+    token: "user-token",
+    login: "author",
+    userId: 123,
+    repo: "author/manuscripts",
+    branch: "main",
+    expires: Date.now() + 600_000,
+  };
+  const signedIn = (await writeSession(account, env)).split(";")[0];
+  const other = (await writeSession({ ...account, userId: 456 }, env)).split(";")[0];
+  const oauthEnv: CloudEnv = {
+    ...env,
+    CLOUDFLARE_CLIENT_ID: "cf-client",
+    CLOUDFLARE_CLIENT_SECRET: "cf-secret",
+    CLOUDFLARE_OAUTH_SCOPES: "ai:write",
+  };
+  const get = (e: CloudEnv, path: string, cookie: string) =>
+    worker.fetch(new Request(origin + path, { headers: { Cookie: cookie } }), e);
+
+  assert.equal((await get(env, "/auth/cloudflare/login", signedIn)).status, 404);
+  assert.deepEqual(await (await get(env, "/api/writing-keys", signedIn)).json(), {
+    anthropic: false,
+    openai: false,
+  });
+  assert.equal((await get(oauthEnv, "/auth/cloudflare/login", "")).status, 401);
+
+  const login = await get(oauthEnv, "/auth/cloudflare/login", signedIn);
+  assert.equal(login.status, 302);
+  const target = new URL(login.headers.get("Location")!);
+  assert.equal(target.origin + target.pathname, "https://dash.cloudflare.com/oauth2/auth");
+  assert.equal(target.searchParams.get("client_id"), "cf-client");
+  assert.equal(target.searchParams.get("redirect_uri"), origin + "/auth/cloudflare/callback");
+  assert.equal(target.searchParams.get("scope"), "ai:write");
+  assert.equal(target.searchParams.get("code_challenge_method"), "S256");
+  const state = target.searchParams.get("state")!;
+  const stateCookie = login.headers.get("Set-Cookie")!.split(";")[0];
+
+  const upstream = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "https://dash.cloudflare.com/oauth2/token") {
+      const body = init?.body as URLSearchParams;
+      assert.equal(body.get("code"), "auth-code");
+      assert.ok(body.get("code_verifier"));
+      assert.equal(
+        new Headers(init?.headers).get("Authorization"),
+        "Basic " + btoa("cf-client:cf-secret"),
+      );
+      return Response.json({ access_token: "cf-access-token", expires_in: 3600 });
+    }
+    assert.match(url, /^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts/);
+    assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer cf-access-token");
+    return Response.json({ result: [{ id: "0123456789abcdef0123456789abcdef" }] });
+  });
+  vi.stubGlobal("fetch", upstream);
+  const callback = (cookie: string, returned = state) =>
+    get(oauthEnv, `/auth/cloudflare/callback?code=auth-code&state=${returned}`, cookie);
+
+  assert.equal((await callback(signedIn + "; " + stateCookie, "forged")).status, 400);
+  assert.equal((await callback(other + "; " + stateCookie)).status, 400);
+  assert.equal(upstream.mock.calls.length, 0);
+
+  const done = await callback(signedIn + "; " + stateCookie);
+  assert.equal(done.status, 200);
+  const cookies = done.headers.getSetCookie();
+  const saved = cookies.find((value) => value.startsWith("__Host-studio-cloudflare-123="))!;
+  assert.match(saved, /Secure; HttpOnly; SameSite=Lax/);
+  assert.doesNotMatch(saved, /cf-access-token/);
+  const connected = signedIn + "; " + saved.split(";")[0];
+
+  assert.deepEqual(await (await get(oauthEnv, "/api/writing-keys", connected)).json(), {
+    anthropic: false,
+    openai: false,
+    cloudflareLogin: true,
+    workersAi: true,
+    cloudflareAccountId: "0123456789abcdef0123456789abcdef",
+  });
+  assert.deepEqual(await (await get(oauthEnv, "/api/writing-keys", signedIn)).json(), {
+    anthropic: false,
+    openai: false,
+    cloudflareLogin: true,
+    workersAi: false,
+  });
+  assert.deepEqual(
+    await (await get(oauthEnv, "/api/writing-keys", other + "; " + saved.split(";")[0])).json(),
+    { anthropic: false, openai: false, cloudflareLogin: true, workersAi: false },
+  );
+
+  const gateway = vi.fn(async (_url: string, init?: RequestInit) => {
+    assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer cf-access-token");
+    return Response.json({ error: { message: "mock error" } }, { status: 401 });
+  });
+  vi.stubGlobal("fetch", gateway);
+  const assist = (cookie: string) =>
+    worker.fetch(
+      new Request(origin + "/api/writing-assist", {
+        method: "POST",
+        headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "workers-ai/@cf/openai/gpt-oss-120b",
+          task: "review",
+          body: "原稿",
+          instruction: "",
+        }),
+      }),
+      oauthEnv,
+    );
+  assert.equal((await assist(signedIn)).status, 400);
+  assert.equal(gateway.mock.calls.length, 0);
+  await assist(connected);
+  assert.ok(gateway.mock.calls.length > 0);
+
+  const logout = await worker.fetch(
+    new Request(origin + "/auth/cloudflare/logout", {
+      method: "POST",
+      headers: { Cookie: connected, Origin: origin, "Content-Type": "application/json" },
+      body: "{}",
+    }),
+    oauthEnv,
+  );
+  assert.equal(logout.status, 204);
+  assert.match(logout.headers.get("Set-Cookie")!, /__Host-studio-cloudflare-123=;.*Max-Age=0/);
+});
