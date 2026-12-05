@@ -36,6 +36,7 @@ export const GetWritingKeysResponse = zod.object({
 /**
  * @summary Save a provider key or remove it by sending null.
  */
+export const updateWritingKeyBodyApiKeyMin = 1;
 export const updateWritingKeyBodyApiKeyMax = 512;
 
 export const updateWritingKeyBodyApiKeyRegExp = new RegExp("^[!-~]+$");
@@ -44,7 +45,7 @@ export const UpdateWritingKeyBody = zod.object({
   provider: zod.enum(["anthropic", "openai"]),
   apiKey: zod
     .string()
-    .min(1)
+    .min(updateWritingKeyBodyApiKeyMin)
     .max(updateWritingKeyBodyApiKeyMax)
     .regex(updateWritingKeyBodyApiKeyRegExp)
     .nullable(),
@@ -55,10 +56,12 @@ export const UpdateWritingKeyResponse = zod.void();
 /**
  * @summary Generate a writing suggestion through Mastra, using a request-scoped API key or, for workers-ai/ models, a request-scoped Cloudflare account ID and API token.
  */
+export const generateWritingSuggestionBodyApiKeyMin = 1;
 export const generateWritingSuggestionBodyApiKeyMax = 512;
 
 export const generateWritingSuggestionBodyApiKeyRegExp = new RegExp("^[!-~]+$");
 export const generateWritingSuggestionBodyAccountIdRegExp = new RegExp("^[0-9a-f]{32}$");
+export const generateWritingSuggestionBodyBodyMin = 1;
 export const generateWritingSuggestionBodyBodyMax = 60000;
 
 export const generateWritingSuggestionBodyInstructionMax = 2000;
@@ -85,7 +88,7 @@ export const GenerateWritingSuggestionBody = zod.object({
   ]),
   apiKey: zod
     .string()
-    .min(1)
+    .min(generateWritingSuggestionBodyApiKeyMin)
     .max(generateWritingSuggestionBodyApiKeyMax)
     .regex(generateWritingSuggestionBodyApiKeyRegExp)
     .optional()
@@ -120,7 +123,10 @@ export const GenerateWritingSuggestionBody = zod.object({
     .describe(
       "Add the open repository's .zenn-studio/style.md, up to 4,000 characters, to the instructions. Ignored when the file is missing.",
     ),
-  body: zod.string().min(1).max(generateWritingSuggestionBodyBodyMax),
+  body: zod
+    .string()
+    .min(generateWritingSuggestionBodyBodyMin)
+    .max(generateWritingSuggestionBodyBodyMax),
   instruction: zod.string().max(generateWritingSuggestionBodyInstructionMax),
 });
 
@@ -230,13 +236,14 @@ export const GetSessionResponse = zod.object({
  * @summary Writable GitHub repositories, most recently pushed first.
  */
 export const listRepositoriesQueryPageDefault = 1;
+export const listRepositoriesQueryPageMin = 1;
 export const listRepositoriesQueryPageMax = 1000;
 
 export const ListRepositoriesQueryParams = zod.object({
   page: zod.coerce
     .number()
     .int()
-    .min(1)
+    .min(listRepositoriesQueryPageMin)
     .max(listRepositoriesQueryPageMax)
     .default(listRepositoriesQueryPageDefault),
 });
@@ -258,6 +265,7 @@ export const ListRepositoriesResponse = zod.object({
  */
 export const listBranchesQueryRepoRegExp = new RegExp("^[a-zA-Z0-9-]+/[a-zA-Z0-9._-]+$");
 export const listBranchesQueryPageDefault = 1;
+export const listBranchesQueryPageMin = 1;
 export const listBranchesQueryPageMax = 1000;
 
 export const ListBranchesQueryParams = zod.object({
@@ -265,7 +273,7 @@ export const ListBranchesQueryParams = zod.object({
   page: zod.coerce
     .number()
     .int()
-    .min(1)
+    .min(listBranchesQueryPageMin)
     .max(listBranchesQueryPageMax)
     .default(listBranchesQueryPageDefault),
 });
