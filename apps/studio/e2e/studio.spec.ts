@@ -314,7 +314,9 @@ test("画面から本と章を作成し章順を登録する", async ({ page, re
   await page.getByRole("button", { name: "タイトル・公開設定（YAMLヘッダー）" }).click();
   const header = page.locator("#metadata");
   await expect(header).toHaveValue(/free: true/);
-  await header.fill((await header.inputValue()).replace("title: 最初の章", "title: 最初の章（改）"));
+  await header.fill(
+    (await header.inputValue()).replace("title: 最初の章", "title: 最初の章（改）"),
+  );
   await expect(header).toHaveValue(/free: true/);
   await page.locator("#save").click();
   await page
