@@ -97,3 +97,38 @@ for (const online of [false, true]) {
       .toBe(192);
   });
 }
+
+test("表紙がない本は、タイトルから500x700の比率のPNGを生成して保存できる", async ({ page }) => {
+  const book = "cover-generated";
+  const title = "表紙をつくる本";
+  await page.request.post("/api/books", {
+    headers: { Origin: "http://127.0.0.1:44310" },
+    data: { slug: book, title },
+  });
+  await page.goto("/");
+  await page.locator(`[data-dashboard-id="books/${book}/config.yaml"]`).click();
+  const cover = page.getByRole("region", { name: "本の表紙", exact: true });
+  await expect(cover).toContainText("cover.png はありません");
+  await cover.getByRole("button", { name: "タイトルから表紙を生成", exact: true }).click();
+  await expect(cover).toContainText("まだ保存されていません");
+  const image = cover.getByRole("img", { name: "本の表紙", exact: true });
+  await expect
+    .poll(() =>
+      image.evaluate((node) => {
+        const { naturalWidth, naturalHeight } = node as unknown as {
+          naturalWidth: number;
+          naturalHeight: number;
+        };
+        return `${naturalWidth}x${naturalHeight}`;
+      }),
+    )
+    .toBe("1000x1400");
+  await cover.getByRole("button", { name: "表紙を保存", exact: true }).click();
+  await expect(cover).toContainText("cover.png があります");
+  await expect(
+    cover.getByRole("button", { name: "タイトルから表紙を生成", exact: true }),
+  ).toHaveCount(0);
+  const saved = await page.request.get(`/manuscripts/books/${book}/cover.png`);
+  expect(saved.ok()).toBe(true);
+  expect((await saved.body()).subarray(1, 4).toString()).toBe("PNG");
+});

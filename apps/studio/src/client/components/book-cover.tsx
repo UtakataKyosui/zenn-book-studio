@@ -14,12 +14,14 @@ import { coverUrl, coverBase64, maxCoverBytes, validateCover } from "../../share
 
 export function BookCover({
   book,
+  title,
   revision,
   jpegRevision,
   online,
   disabled,
 }: {
   book: string;
+  title: string;
   revision?: string;
   jpegRevision?: string;
   online: boolean;
@@ -67,6 +69,25 @@ export function BookCover({
       setCandidate({ bytes, url: URL.createObjectURL(file), revision: revision ?? null });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "PNG画像を読み込めませんでした");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function generate() {
+    setMessage("");
+    setPending(true);
+    try {
+      const { generateCoverPng } = await import("@/lib/cover-image");
+      const bytes = await generateCoverPng(title);
+      if (!mounted.current) return;
+      setCandidate({
+        bytes,
+        url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/png" })),
+        revision: revision ?? null,
+      });
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "表紙を生成できませんでした");
     } finally {
       setPending(false);
     }
@@ -127,6 +148,17 @@ export function BookCover({
           event.target.value = "";
         }}
       />
+      {!storedRevision && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled || pending}
+          onClick={generate}
+        >
+          タイトルから表紙を生成
+        </Button>
+      )}
       {candidate && (
         <>
           <p>選択した画像は、まだ保存されていません。</p>
