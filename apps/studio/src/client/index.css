@@ -254,6 +254,9 @@ textarea {
 .workspace-grid {
   align-items: start;
 }
+.workspace-grid.with-side-preview {
+  grid-template-columns: 15rem minmax(0, 1.1fr) minmax(0, 1fr);
+}
 .manuscript-sidebar {
   background: #fff;
   min-height: 75vh;
@@ -365,7 +368,8 @@ textarea {
 .pane-heading label {
   line-height: 1.25rem;
 }
-.editor-surface {
+.editor-surface,
+.side-preview-surface {
   height: 70vh;
   min-height: 32rem;
 }

@@ -1,4 +1,4 @@
-import { parseDocument } from "@utakatakyosui/zenn-book-core/config";
+import { parseDocument } from "yaml";
 
 export type TocDepth = 0 | 1 | 2 | 3;
 

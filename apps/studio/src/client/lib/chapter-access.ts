@@ -1,4 +1,4 @@
-import { parseDocument } from "@utakatakyosui/zenn-book-core/config";
+import { parseDocument } from "yaml";
 
 function headerDocument(metadata: string) {
   const document = parseDocument(

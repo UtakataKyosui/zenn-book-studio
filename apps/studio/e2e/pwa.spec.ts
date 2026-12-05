@@ -11,6 +11,8 @@ interface Browser {
   };
 }
 
+type BrowserFontFace = { family: string; status: string };
+
 test("Service Workerがアプリの画面だけを保存し、オフラインでも画面を開ける", async ({
   page,
   context,
@@ -48,6 +50,8 @@ test("Service Workerがアプリの画面だけを保存し、オフラインで
   expect(cached).toContain("/");
   expect(cached.some((path) => path.startsWith("/assets/index-"))).toBe(true);
   const previewModule = cached.find((path) => /^\/assets\/browser-preview-.*\.js$/.test(path));
+  // The renderer and fonts can be needed for the first time after going offline.
+  expect(cached.some((path) => /^\/assets\/KaTeX_.*\.woff2$/.test(path))).toBe(true);
   expect(previewModule).toBeTruthy();
   expect(
     cached.filter((path) => /^\/(api|auth|preview|images|manuscripts)(\/|$)/.test(path)),
@@ -58,10 +62,30 @@ test("Service Workerがアプリの画面だけを保存し、オフラインで
   // even when the network (or a subsequent deployment) no longer has those files.
   const preview = await page.evaluate(async (path) => {
     const { browserPreview } = await import(path);
-    return browserPreview("articles/sample.md", "# 検証\n\n```ts\nconst value = 1;\n```\n");
+    return browserPreview(
+      "articles/sample.md",
+      "# 検証\n\n```ts\nconst value = 1;\n```\n\n$x^2$\n",
+    );
   }, previewModule!);
   expect(preview).toContain("検証");
   expect(preview).toContain("value");
+  await page.locator("#root").evaluate((root, srcdoc) => {
+    const frame = root.ownerDocument.createElement("iframe");
+    frame.id = "offline-zenn-preview";
+    frame.sandbox.add("allow-scripts", "allow-same-origin");
+    frame.srcdoc = srcdoc;
+    root.after(frame);
+  }, preview);
+  const math = page.frameLocator("#offline-zenn-preview").locator("embed-katex .katex");
+  await expect(math).toBeVisible();
+  expect(
+    await math.evaluate(async ({ ownerDocument }) => {
+      const fonts = (await ownerDocument.fonts.ready) as Iterable<BrowserFontFace>;
+      return Array.from(fonts).some(
+        (font) => font.family.startsWith("KaTeX_") && font.status === "loaded",
+      );
+    }),
+  ).toBe(true);
   await page.reload();
   await expect(page.locator("#root")).not.toBeEmpty();
   await context.setOffline(false);

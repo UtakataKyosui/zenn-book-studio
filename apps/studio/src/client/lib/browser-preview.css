@@ -1,0 +1,49 @@
+@import "zenn-content-css";
+
+body {
+  box-sizing: border-box;
+  max-width: 50rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  color: #1e293b;
+  background: #fff;
+  font:
+    1rem/1.9 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.chapter-contents {
+  margin-block-end: 2rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid #d6e3ed;
+  border-radius: 0.5rem;
+  background: #f5f9fc;
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+
+.chapter-contents ul {
+  margin: 0.375rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chapter-contents a {
+  color: #0868ce;
+  text-decoration: none;
+}
+
+.chapter-contents a:hover,
+.chapter-contents a:focus-visible {
+  text-decoration: underline;
+}
+
+.znc :is(h1, h2, h3) {
+  scroll-margin-block-start: 1rem;
+}
+
+.znc summary:focus-visible {
+  outline: 2px solid #0868ce;
+  outline-offset: 2px;
+}

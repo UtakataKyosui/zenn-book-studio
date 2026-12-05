@@ -166,8 +166,9 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
     "books/demo/config.yaml": "title: ブラウザで作る本\nchapters: [intro, next]\ntoc_depth: 1\n",
     "books/demo/print.yaml": "size: A5\nauthor: テスト著者\ncolophon: テスト発行元\n",
     "books/demo/intro.md":
-      "---\ntitle: はじめに\n---\n\n# 執筆テスト\n\n日本語の本文です。\n\n:::message alert\nZennの注意書き\n:::\n\n![画像](/images/sample.png)\n\n## 補足\n",
-    "books/demo/next.md": "---\ntitle: 続きの章\n---\n\n# 次の見出し\n\n二つ目の章です。\n",
+      "---\ntitle: はじめに\n---\n\n# 執筆テスト\n\n日本語の本文です。 $x^2$\n\n![画像](/images/sample.png)\n\n$$\n\\frac{1}{2}\n$$\n\n:::message alert\nZennの注意書き\n:::\n\n## 補足\n",
+    "books/demo/next.md":
+      "---\ntitle: 続きの章\n---\n\n# 次の見出し\n\n二つ目の章です。\n\nhttps://laravel.com/blog/introducing-laravel-for-go\n",
   };
   const image = await readFile(
     new URL("../node_modules/vditor/dist/images/emoji/b3log.png", import.meta.url),
@@ -214,6 +215,22 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   await page.route("**/images/sample.png", (route) =>
     route.fulfill({ body: image, contentType: "image/png" }),
   );
+  const embedOrigin = "https://embed.zenn.studio";
+  await page.route(embedOrigin + "/card", (route) =>
+    route.fulfill({
+      body: `<p></p><script>
+        const id = location.hash.slice(1);
+        addEventListener("message", (event) => {
+          const { type, data } = JSON.parse(event.data);
+          if (type !== "rendering") return;
+          document.querySelector("p").textContent = decodeURIComponent(data.src);
+          parent.postMessage(JSON.stringify({ type: "resize", data: { id, height: 120 } }), "*");
+        });
+        parent.postMessage(JSON.stringify({ type: "ready", data: { id } }), "*");
+      </script>`,
+      contentType: "text/html",
+    }),
+  );
   const external: string[] = [];
   page.on("request", (request) => {
     if (request.url().startsWith("http") && !request.url().startsWith("http://127.0.0.1:44310/"))
@@ -224,11 +241,18 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
   await page.locator("#web").click();
   await expect(page.locator("#status")).toHaveText("Zenn記法プレビュー（オンライン版）");
-  await expect(page.frameLocator("#preview").locator("body")).toContainText("Zennの注意書き");
-  await expect(page.frameLocator("#preview").locator("img")).toBeVisible();
-  const headings = page
-    .frameLocator("#preview")
-    .getByRole("navigation", { name: "チャプターの目次" });
+  const frame = page.frameLocator("#preview");
+  await expect(frame.locator("embed-katex:not([display-mode]) .katex")).toBeVisible();
+  await expect(frame.locator("embed-katex[display-mode] .katex-display .mfrac")).toBeVisible();
+  const alert = frame.locator("aside.msg.alert");
+  await expect(alert).toContainText("Zennの注意書き");
+  await expect(alert).toHaveCSS("display", "flex");
+  await expect(frame.getByRole("heading", { name: "執筆テスト" })).toHaveCSS(
+    "border-bottom-style",
+    "solid",
+  );
+  await expect(frame.locator("img")).toBeVisible();
+  const headings = frame.getByRole("navigation", { name: "チャプターの目次" });
   await expect(headings.getByRole("link")).toHaveText(["執筆テスト"]);
   await headings.getByRole("link", { name: "執筆テスト" }).click();
   await expect(page.frameLocator("#preview").locator("h1:target")).toHaveText("執筆テスト");
@@ -237,6 +261,15 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   await expect(toc.getByRole("button", { name: "前の章", exact: true })).toBeDisabled();
   await toc.getByRole("button", { name: "次の章", exact: true }).click();
   await expect(page.frameLocator("#preview").locator("body")).toContainText("二つ目の章です。");
+  const card = frame.locator('iframe[src^="https://embed.zenn.studio/card#"]');
+  await expect(card).toHaveAttribute(
+    "data-content",
+    encodeURIComponent("https://laravel.com/blog/introducing-laravel-for-go"),
+  );
+  await expect(
+    card.contentFrame().getByText("https://laravel.com/blog/introducing-laravel-for-go"),
+  ).toBeVisible();
+  await expect(card).toHaveAttribute("height", "120");
   await expect(headings.getByRole("link")).toHaveText(["次の見出し"]);
   await expect(toc.getByLabel("目次", { exact: true })).toHaveValue("1");
   await expect(toc.getByRole("button", { name: "次の章", exact: true })).toBeDisabled();
@@ -259,7 +292,91 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   expect(pdf.length).toBeGreaterThan(10_000);
   expect(errors).toEqual([]);
-  expect(external).toEqual([]);
+  expect([...new Set(external)]).toEqual([embedOrigin + "/card"]);
+});
+
+test("PCの右横プレビューに未保存の編集を表示し、スマホではモーダルを使う", async ({ page }) => {
+  const article = "articles/sample.md";
+  const config = "books/demo/config.yaml";
+  const chapter = "books/demo/intro.md";
+  const files: Record<string, string> = {
+    [article]: "---\ntitle: 記事\n---\n\n# 最初の記事\n",
+    [config]: "title: 本\nchapters: [intro]\n",
+    [chapter]: "---\ntitle: はじめに\n---\n\n# 本の章\n",
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      json: { online: true, login: "author", repo: "author/manuscripts", branch: "main" },
+    }),
+  );
+  await page.route("**/api/library", (route) =>
+    route.fulfill({ json: { files: Object.keys(files), online: true, zenn: "", pdf: true } }),
+  );
+  await page.route("**/api/source?*", (route) =>
+    route.fulfill({ body: files[new URL(route.request().url()).searchParams.get("id")!] }),
+  );
+  await page.route("**/api/preview?*", (route) => {
+    const id = new URL(route.request().url()).searchParams.get("id")!;
+    return route.fulfill({ json: { id, source: files[id] } });
+  });
+  await page.goto("/");
+  await page.getByRole("tab", { name: /^記事/ }).click();
+  await page.locator(`[data-dashboard-id="${article}"]`).click();
+
+  const settings = page.getByRole("dialog", { name: "ワークスペース設定" });
+  const layout = settings.getByLabel("PCでのZennプレビュー");
+  const modal = page.getByRole("dialog", { name: "Zennプレビュー", exact: true });
+  await page.locator("#web").click();
+  await expect(modal).toBeVisible();
+  await modal.getByRole("button", { name: "閉じて執筆に戻る" }).click();
+  await page.getByRole("button", { name: "設定", exact: true }).click();
+  await layout.selectOption("side");
+  await settings.getByRole("button", { name: "Close", exact: true }).click();
+
+  const side = page.getByRole("region", { name: "Zennプレビュー" });
+  const rendered = page.frameLocator("#side-preview");
+  await expect(rendered.getByRole("heading", { name: "最初の記事" })).toBeVisible();
+  const editorBox = await page.locator(".editor-column").boundingBox();
+  const previewBox = await side.boundingBox();
+  expect(previewBox!.x).toBeGreaterThanOrEqual(editorBox!.x + editorBox!.width);
+  expect(previewBox!.y).toBe(editorBox!.y);
+
+  const visual = page.locator('.vditor-wysiwyg [contenteditable="true"]');
+  await visual.getByRole("heading", { name: "最初の記事" }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.insertText("の追記");
+  await expect(rendered.getByRole("heading", { name: "最初の記事の追記" })).toBeVisible();
+
+  await page.locator("#source-mode").click();
+  await page.locator("#source").fill(files[article] + "\n未保存の本文\n");
+  await expect(rendered.getByText("未保存の本文")).toBeVisible();
+  await expect(page.getByTestId("save-state")).toHaveText("未保存の変更");
+  await expect(modal).toHaveCount(0);
+  await page.getByRole("button", { name: "原稿一覧に戻る" }).click();
+  await page.getByRole("button", { name: "破棄する", exact: true }).click();
+
+  await page.reload();
+  await page.locator(`[data-dashboard-id="${config}"]`).click();
+  await page.locator(`[data-id="${chapter}"]`).click();
+  await expect(rendered.getByRole("heading", { name: "本の章" })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(side).toHaveCount(0);
+  await page.locator("#web").click();
+  await expect(
+    modal.frameLocator("#preview").getByRole("heading", { name: "本の章" }),
+  ).toBeVisible();
+  await modal.getByRole("button", { name: "閉じて執筆に戻る" }).click();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(side).toBeVisible();
+  await page.getByRole("button", { name: "設定", exact: true }).click();
+  await expect(layout).toHaveValue("side");
+  await layout.selectOption("modal");
+  await settings.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(side).toHaveCount(0);
+  await expect(page.locator("#web")).toBeVisible();
 });
 
 test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存する", async ({ page }) => {
