@@ -242,6 +242,11 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   await expect(toc.getByRole("button", { name: "次の章", exact: true })).toBeDisabled();
   await toc.getByLabel("目次", { exact: true }).selectOption("0");
   await expect(page.frameLocator("#preview").locator("body")).toContainText("Zennの注意書き");
+  await expect(toc.getByLabel("章内目次", { exact: true })).toHaveValue("1");
+  await toc.getByLabel("章内目次", { exact: true }).selectOption("0");
+  await expect(headings).toHaveCount(0);
+  await toc.getByLabel("章内目次", { exact: true }).selectOption("2");
+  await expect(headings.getByRole("link")).toHaveText(["執筆テスト"]);
   await page.getByRole("button", { name: "閉じて執筆に戻る" }).click();
   await page.locator("#print").click();
   await expect(page.locator("#status")).toHaveText("技術書典向け 本文PDF", { timeout: 60_000 });

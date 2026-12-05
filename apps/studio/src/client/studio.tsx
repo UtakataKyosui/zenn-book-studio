@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
 import { chapterFree, setChapterFree } from "@/lib/chapter-access";
+import { bookTocDepth, isTocDepth, setBookTocDepth, type TocDepth } from "@/lib/toc-depth";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type Vditor from "vditor";
 import { useDialogs } from "@/components/dialogs";
@@ -67,6 +68,12 @@ function pdfFailure(error: unknown): Preview {
 }
 
 const timeFormat = new Intl.DateTimeFormat("ja-JP", { hour: "2-digit", minute: "2-digit" });
+const tocDepthOptions: { value: TocDepth; label: string }[] = [
+  { value: 0, label: "非表示 (0)" },
+  { value: 1, label: "h1まで (1)" },
+  { value: 2, label: "h2まで (2)" },
+  { value: 3, label: "h3まで (3)" },
+];
 interface PrintSettings {
   original: string | null;
   baseline: string;
@@ -353,19 +360,27 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       if (library.data!.online) {
         setStatus("プレビュー生成中…");
         const input = await api.preview(s.id);
+        const bookPreview = input.book
+          ? {
+              ...input.book,
+              tocDepth: s.id.endsWith("/config.yaml")
+                ? (bookTocDepth(s.current()) ?? input.book.tocDepth ?? 2)
+                : (input.book.tocDepth ?? 2),
+            }
+          : undefined;
         const { browserPreview } = await loadPreviewModule();
         const html = await browserPreview(
           input.id,
           input.source,
-          input.book ? (input.book.tocDepth ?? 2) : 0,
+          bookPreview ? bookPreview.tocDepth : 0,
         );
         clearPreview();
         setPreview({
           kind: "zenn",
           url: "about:blank",
           html,
-          book: input.book,
-          chapter: input.book?.chapters.findIndex((chapter) => chapter.id === input.id),
+          book: bookPreview,
+          chapter: bookPreview?.chapters.findIndex((chapter) => chapter.id === input.id),
         });
         setStatus("Zenn記法プレビュー（オンライン版）");
         return;
@@ -388,6 +403,20 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
     const html = await browserPreview(chapter.id, chapter.source, current.book.tocDepth ?? 2);
     setPreview((previous) =>
       previous === current ? { ...current, html, chapter: index } : previous,
+    );
+  }
+
+  async function previewTocDepth(depth: TocDepth) {
+    const current = preview;
+    if (current?.kind !== "zenn" || !current.book) return;
+    const chapter = current.book.chapters[current.chapter ?? 0];
+    if (!chapter) return;
+    const { browserPreview } = await loadPreviewModule();
+    const html = await browserPreview(chapter.id, chapter.source, depth);
+    setPreview((previous) =>
+      previous === current
+        ? { ...current, html, book: { ...current.book!, tocDepth: depth } }
+        : previous,
     );
   }
 
@@ -645,6 +674,8 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
           },
         }
       : undefined;
+  const configFile = active.endsWith("/config.yaml");
+  const configTocDepth = configFile && doc ? bookTocDepth(source) : null;
   const sidebarFiles = (library.data?.files ?? []).filter((id) =>
     book ? bookOf(id) === book : article && id.startsWith("articles/"),
   );
@@ -870,6 +901,38 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                   </Button>
                 </CollapsibleTrigger>
                 <CollapsibleContent className="grid gap-2 px-2 pb-2">
+                  {configFile && (
+                    <div className="grid gap-1 rounded-md border p-2">
+                      <Label htmlFor="config-toc-depth" className="text-xs">
+                        章内目次（toc_depth）
+                      </Label>
+                      <select
+                        id="config-toc-depth"
+                        className="rounded-md border bg-background px-2 py-1 text-sm"
+                        value={configTocDepth ?? 2}
+                        disabled={busy || configTocDepth === null}
+                        onChange={(event) => {
+                          const next = Number(event.target.value);
+                          if (!doc || !isTocDepth(next)) return;
+                          const updated = setBookTocDepth(doc.current(), next);
+                          doc.setSource(updated);
+                          setSource(updated);
+                          edited();
+                        }}
+                      >
+                        {tocDepthOptions.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                      {configTocDepth === null && (
+                        <p className="text-xs text-muted-foreground">
+                          config.yaml の書式を確認してください
+                        </p>
+                      )}
+                    </div>
+                  )}
                   {markdown && (
                     <Button
                       id="delete-chapter"
@@ -1201,6 +1264,23 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                 >
                   次の章
                 </Button>
+                <Label htmlFor="preview-toc-depth">章内目次</Label>
+                <select
+                  id="preview-toc-depth"
+                  className="rounded-md border bg-background px-2 py-1"
+                  value={preview.book.tocDepth ?? 2}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const next = Number(event.target.value);
+                    if (isTocDepth(next)) void run(() => previewTocDepth(next));
+                  }}
+                >
+                  {tocDepthOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
               </div>
             </nav>
           )}

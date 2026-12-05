@@ -387,6 +387,9 @@ test("画面から本と章を作成し章順を登録する", async ({ page, re
     .getByRole("button", { name: "章を削除する", exact: true })
     .click();
   await expect(page.getByTestId("active-file")).toHaveText("books/new-book/config.yaml");
+  await expect(page.locator("#config-toc-depth")).toHaveValue("2");
+  await page.locator("#config-toc-depth").selectOption("1");
+  await expect(page.locator("#source")).toHaveValue(/toc_depth: 1/);
   const library = await (await request.get("/api/library")).json();
   expect(library.files).not.toContain("books/new-book/intro.md");
   expect(await (await request.get("/api/source?id=books/new-book/config.yaml")).text()).toContain(
