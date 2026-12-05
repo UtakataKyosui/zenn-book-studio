@@ -639,6 +639,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               if (free === null) return;
               doc.updateMetadata((metadata) => setChapterFree(metadata, !free));
               if (doc.mode === "source") setSource(doc.current());
+              else setMetadata(doc.currentMetadata);
               edited();
             });
           },
