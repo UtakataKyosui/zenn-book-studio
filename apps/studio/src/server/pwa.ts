@@ -43,7 +43,13 @@ export function pwa() {
       // Large dictionaries, models, and Wasm still load on demand.
       // Keep large lazy chunks in the precache instead of silently skipping files over 2 MiB.
       maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-      globPatterns: ["index.html", "assets/**/*.{js,css}", "manifest.webmanifest", "icon*"],
+      globPatterns: [
+        "index.html",
+        "assets/**/*.{js,css}",
+        "assets/KaTeX_*.woff2",
+        "manifest.webmanifest",
+        "icon*",
+      ],
       // Precache "/" rather than "/index.html": a host may redirect the latter, and a
       // redirected response cannot answer a navigation.
       manifestTransforms: [

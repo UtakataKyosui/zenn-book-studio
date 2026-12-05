@@ -1,6 +1,8 @@
 import { renderZenn } from "@utakatakyosui/zenn-book-core/render";
+import mathCss from "katex/dist/katex.min.css?inline";
 import previewCss from "./browser-preview.css?inline";
 import embedBridge from "./browser-preview-embed.js?raw";
+import mathScriptUrl from "./zenn-math-frame.ts?worker&url";
 
 const embedOrigin = "https://embed.zenn.studio";
 
@@ -37,7 +39,8 @@ export async function browserPreview(id: string, source: string, tocDepth = 0) {
   const template = document.createElement("template");
   template.innerHTML = html;
   const hasZennEmbed = template.content.querySelector(`iframe[src^="${embedOrigin}/"]`);
-  const scriptNonce = hasZennEmbed ? crypto.randomUUID() : undefined;
+  const hasMath = template.content.querySelector("embed-katex");
+  const scriptNonce = hasZennEmbed || hasMath ? crypto.randomUUID() : undefined;
   // The srcdoc frame has its own styles and may be opened offline.
   return `<!doctype html>
 <html lang="ja">
@@ -45,10 +48,11 @@ export async function browserPreview(id: string, source: string, tocDepth = 0) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; frame-src ${embedOrigin}; script-src ${scriptNonce ? `'nonce-${scriptNonce}'` : "'none'"}">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; font-src 'self' data:; frame-src ${embedOrigin}; script-src ${scriptNonce ? `'nonce-${scriptNonce}'` : "'none'"}">
   <base href="${base}">
   <style>${previewCss}</style>
-  ${scriptNonce ? `<script nonce="${scriptNonce}">${embedBridge}</script>` : ""}
+  ${hasZennEmbed ? `<script nonce="${scriptNonce}">${embedBridge}</script>` : ""}
+  ${hasMath ? `<style id="katex-css">${mathCss}</style><script type="module" nonce="${scriptNonce}" src="${mathScriptUrl}"></script>` : ""}
 </head>
 <body>
   ${chapterContents(template.content, tocDepth)}

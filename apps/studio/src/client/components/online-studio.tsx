@@ -12,13 +12,24 @@ import { useState } from "react";
 import { BookOpen, LogIn, Layers3, PenLine } from "lucide-react";
 import { StudioMark } from "@/components/studio-mark";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import type { PreviewLayout } from "@/components/live-zenn-preview";
 import { Studio } from "@/studio";
 import { api } from "@/lib/api";
+
+const previewLayoutKey = "zenn-studio.preview-layout";
 
 export function OnlineStudio() {
   const session = useQuery({ queryKey: ["session"], queryFn: api.session, retry: false });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [previewLayout, setPreviewLayout] = useState<PreviewLayout>(() => {
+    try {
+      return localStorage.getItem(previewLayoutKey) === "side" ? "side" : "modal";
+    } catch {
+      return "modal";
+    }
+  });
   const queryClient = useQueryClient();
   async function onRepositorySelected() {
     // Unmount the old editor and its unload guard before loading the new workspace.
@@ -46,8 +57,76 @@ export function OnlineStudio() {
         {session.error.message}
       </Alert>
     );
-  if (!session.data) return <Studio />;
   const user = session.data;
+  const settings = (
+    <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>ワークスペース設定</DialogTitle>
+          <DialogDescription>プレビューの表示方法や原稿の保存先を設定します。</DialogDescription>
+        </DialogHeader>
+        <div className="hidden gap-2 border-b pb-4 lg:grid">
+          <Label htmlFor="preview-layout">PCでのZennプレビュー</Label>
+          <select
+            id="preview-layout"
+            className="native-select w-full"
+            value={previewLayout}
+            onChange={(event) => {
+              const next = event.currentTarget.value === "side" ? "side" : "modal";
+              setPreviewLayout(next);
+              try {
+                localStorage.setItem(previewLayoutKey, next);
+              } catch {
+                // The selected layout still works for the current session.
+              }
+            }}
+          >
+            <option value="modal">モーダルで表示</option>
+            <option value="side">執筆欄の右横に常時表示</option>
+          </select>
+        </div>
+        {user?.repo && (
+          <>
+            <div className="grid gap-2 border-b pb-4 text-sm">
+              <p>{user.local ? "ローカル編集" : `GitHub: ${user.login}`}</p>
+              <p className="break-all font-mono">
+                {user.repo}
+                {user.branch ? " / " + user.branch : ""}
+              </p>
+            </div>
+            <RepositorySettings
+              local={!!user.local}
+              repo={user.repo}
+              branch={user.branch}
+              confirmSwitch
+              onSelected={onRepositorySelected}
+            />
+            {!user.local && (
+              <form
+                method="post"
+                action="/auth/logout"
+                onSubmit={(event) => {
+                  if (!window.confirm("未保存の変更がある場合は失われます。ログアウトしますか？"))
+                    event.preventDefault();
+                }}
+              >
+                <Button type="submit" variant="ghost">
+                  ログアウト
+                </Button>
+              </form>
+            )}
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+  if (!user)
+    return (
+      <>
+        <Studio previewLayout={previewLayout} onOpenSettings={() => setSettingsOpen(true)} />
+        {settings}
+      </>
+    );
   return (
     <>
       {!user.repo && (
@@ -140,46 +219,10 @@ export function OnlineStudio() {
         <>
           <Studio
             key={user.repo + ":" + user.branch}
+            previewLayout={previewLayout}
             onOpenSettings={() => setSettingsOpen(true)}
           />
-          <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-            <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
-              <DialogHeader>
-                <DialogTitle>ワークスペース設定</DialogTitle>
-                <DialogDescription>
-                  原稿の保存先を確認し、リポジトリを切り替えます。
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-2 border-b pb-4 text-sm">
-                <p>{user.local ? "ローカル編集" : `GitHub: ${user.login}`}</p>
-                <p className="break-all font-mono">
-                  {user.repo}
-                  {user.branch ? " / " + user.branch : ""}
-                </p>
-              </div>
-              <RepositorySettings
-                local={!!user.local}
-                repo={user.repo}
-                branch={user.branch}
-                confirmSwitch
-                onSelected={onRepositorySelected}
-              />
-              {!user.local && (
-                <form
-                  method="post"
-                  action="/auth/logout"
-                  onSubmit={(event) => {
-                    if (!window.confirm("未保存の変更がある場合は失われます。ログアウトしますか？"))
-                      event.preventDefault();
-                  }}
-                >
-                  <Button type="submit" variant="ghost">
-                    ログアウト
-                  </Button>
-                </form>
-              )}
-            </DialogContent>
-          </Dialog>
+          {settings}
         </>
       )}
     </>

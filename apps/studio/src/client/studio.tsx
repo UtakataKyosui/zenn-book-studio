@@ -29,7 +29,7 @@ import {
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
 import { chapterFree, setChapterFree } from "@/lib/chapter-access";
 import { bookTocDepth, isTocDepth, setBookTocDepth, type TocDepth } from "@/lib/toc-depth";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type Vditor from "vditor";
 import { useDialogs } from "@/components/dialogs";
 import { FileTree } from "@/components/file-tree";
@@ -49,6 +49,11 @@ import { ManuscriptCheck } from "@/components/manuscript-check";
 import { api, bookOf, defaultPrintSettings, templateFor, type BookPreview } from "@/lib/api";
 import { savedLibraryChange } from "@/lib/library-refresh";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
+import {
+  LiveZennPreview,
+  zennPreviewSandbox,
+  type PreviewLayout,
+} from "@/components/live-zenn-preview";
 
 type Preview =
   | { kind: "zenn"; url: string; html?: string; book?: BookPreview; chapter?: number }
@@ -95,7 +100,16 @@ function setManuscriptBase(id: string) {
     ?.setAttribute("href", "/manuscripts/" + (book ? "books/" + book + "/" : "articles/"));
 }
 
-export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {}) {
+const desktop = window.matchMedia("(min-width: 1024px)");
+function subscribeDesktop(listener: () => void) {
+  desktop.addEventListener("change", listener);
+  return () => desktop.removeEventListener("change", listener);
+}
+
+export function Studio({
+  onOpenSettings,
+  previewLayout = "modal",
+}: { onOpenSettings?: () => void; previewLayout?: PreviewLayout } = {}) {
   const dialogs = useDialogs();
   const queryClient = useQueryClient();
   const library = useQuery({ queryKey: ["library"], queryFn: api.library });
@@ -145,19 +159,24 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   const active = doc?.id ?? "";
   const book = bookOf(active);
   const markdown = active.endsWith(".md");
+  const desktopLayout = useSyncExternalStore(subscribeDesktop, () => desktop.matches);
+  const sidePreview = !dashboard && markdown && previewLayout === "side" && desktopLayout;
   const lint = library.data?.lint ?? { markdownlint: false, textlint: false };
   const lintAvailable = lint.markdownlint || lint.textlint;
 
-  const dirty = useCallback(() => {
+  const dirty = useCallback((text?: string) => {
     const s = session.current;
     if (!s) return false;
-    return s.dirty() || (!!bookOf(s.id) && print.current.value !== print.current.baseline);
+    return (
+      (text === undefined ? s.dirty() : text !== s.original) ||
+      (!!bookOf(s.id) && print.current.value !== print.current.baseline)
+    );
   }, []);
 
   /** Unsaved state for display; broken Zenn markers still count as unsaved edits. */
-  function unsaved() {
+  function unsaved(text?: string) {
     try {
-      return dirty();
+      return dirty(text);
     } catch {
       return true;
     }
@@ -656,7 +675,16 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
 
   const editorReady = editorState === "ready";
   const isNew = doc?.original === null;
-  const changed = !!doc && unsaved();
+  let previewSource: string | undefined;
+  let previewSourceError: string | undefined;
+  if (sidePreview && doc) {
+    try {
+      previewSource = doc.current();
+    } catch (error) {
+      previewSourceError = error instanceof Error ? error.message : String(error);
+    }
+  }
+  const changed = !!doc && (previewSourceError !== undefined || unsaved(previewSource));
   const article = active.startsWith("articles/");
   const chapterAccess =
     book && markdown && doc
@@ -679,7 +707,6 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   const sidebarFiles = (library.data?.files ?? []).filter((id) =>
     book ? bookOf(id) === book : article && id.startsWith("articles/"),
   );
-
   return (
     <div className="studio-shell flex min-h-svh flex-col">
       <header
@@ -768,16 +795,18 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
               <Save />
               保存
             </Button>
-            <Button
-              id="web"
-              variant="outline"
-              onClick={() => showPreview(false)}
-              disabled={busy || !active}
-            >
-              <Eye />
-              <span className="sm:hidden">確認</span>
-              <span className="max-sm:sr-only">Zennで確認</span>
-            </Button>
+            {!sidePreview && (
+              <Button
+                id="web"
+                variant="outline"
+                onClick={() => showPreview(false)}
+                disabled={busy || !active}
+              >
+                <Eye />
+                <span className="sm:hidden">確認</span>
+                <span className="max-sm:sr-only">Zennで確認</span>
+              </Button>
+            )}
             {book && (
               <Button
                 id="print"
@@ -834,7 +863,8 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
         className={
           dashboard
             ? "hidden"
-            : "workspace-grid grid flex-1 gap-5 p-5 lg:grid-cols-[15rem_minmax(0,1fr)]"
+            : "workspace-grid grid flex-1 gap-5 p-5 " +
+              (sidePreview ? "with-side-preview" : "lg:grid-cols-[15rem_minmax(0,1fr)]")
         }
       >
         <Button
@@ -1214,6 +1244,14 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
             </div>
           </div>
         </main>
+        {sidePreview && (
+          <LiveZennPreview
+            key={active}
+            id={active}
+            source={previewSource}
+            sourceError={previewSourceError}
+          />
+        )}
       </div>
       <Dialog
         open={preview !== null}
@@ -1307,11 +1345,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
             title="Zennまたは本のPDFプレビュー"
             src={preview && preview.kind !== "error" ? preview.url : "about:blank"}
             srcDoc={preview?.kind === "zenn" ? preview.html : undefined}
-            sandbox={
-              preview?.kind === "zenn" && preview.html
-                ? "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-                : undefined
-            }
+            sandbox={preview?.kind === "zenn" && preview.html ? zennPreviewSandbox : undefined}
             className={
               preview?.kind === "error"
                 ? "hidden"

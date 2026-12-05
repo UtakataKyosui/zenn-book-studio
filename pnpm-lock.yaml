@@ -400,6 +400,9 @@ importers:
       cn:
         specifier: 'catalog:'
         version: 0.5.2
+      katex:
+        specifier: 0.16.47
+        version: 0.16.47
       kuromojin:
         specifier: 'catalog:'
         version: 3.1.0
@@ -449,6 +452,9 @@ importers:
         specifier: ^2.9.1
         version: 2.9.1
       zenn-content-css:
+        specifier: 0.5.17
+        version: 0.5.17
+      zenn-embed-elements:
         specifier: 0.5.17
         version: 0.5.17
 
@@ -8958,6 +8964,9 @@ packages:
 
   zenn-content-css@0.5.17:
     resolution: {integrity: sha512-Ac/8fXSBsJWmWPxWhYEvJvu5WNC41AHybmhdedIEyew7361itb6+qC83A8AseRgwtVsswYy8XnG7oNm5/IV14w==}
+
+  zenn-embed-elements@0.5.17:
+    resolution: {integrity: sha512-I/5KmJ7ypZAASgTfKs/I5wNYoPkmY4Rn6JpJjwqc5fWP+duZZpdyc7mgkiZdf3ZOFB0MgkjeXiA0XTY4tQzA6g==}
 
   zenn-markdown-html@0.5.17:
     resolution: {integrity: sha512-HSQ09hNAunY5lq3+HqLt8oYy04fieb5bj1Ia20sP/uRSgXzSsMKFmrAKBR8LawB9TLLzdokI482kVI3hBTw0+w==}
@@ -18307,6 +18316,8 @@ snapshots:
       - utf-8-validate
 
   zenn-content-css@0.5.17: {}
+
+  zenn-embed-elements@0.5.17: {}
 
   zenn-markdown-html@0.5.17:
     dependencies:
