@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-async function openDraft(page: Page, online: boolean, savedKey = online) {
+async function openDraft(page: Page, online: boolean, savedKey = online, workersAi = false) {
   let stored = "---\ntitle: 検査\n---\n# 検証\n\n元の本文です。\n";
   const writes: string[] = [];
   const reviews: Record<string, unknown>[] = [];
@@ -25,7 +25,7 @@ async function openDraft(page: Page, online: boolean, savedKey = online) {
     route.fulfill({ json: { available: false, length: 0, truncated: false } }),
   );
   await page.route("**/api/writing-keys", (route) =>
-    route.fulfill({ json: { anthropic: savedKey, openai: false, workersAi: false } }),
+    route.fulfill({ json: { anthropic: savedKey, openai: false, workersAi } }),
   );
   await page.route("**/api/source?**", async (route) => {
     if (new URL(route.request().url()).searchParams.get("id") !== "books/demo/intro.md")
@@ -135,6 +135,55 @@ test("保存のたびにAI校正を開く設定を覚え、修正案を反映し
   await dialog.getByRole("button", { name: "確認して保存", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(writes).toHaveLength(1);
+});
+
+test("覚えた Workers AI のモデルで、キーなしのまま保存前の AI 校正を自動で開く", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("zenn-studio:writing-model", "workers-ai/@cf/openai/gpt-oss-120b");
+    localStorage.setItem("zenn-studio:ai-check-on-save", "1");
+  });
+  const { writes, reviews } = await openDraft(page, true, false, true);
+  await page.locator("#save").click();
+  const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
+  await expect(dialog.getByRole("list", { name: "校正の指摘" })).toContainText("tsuzuri", {
+    timeout: 20_000,
+  });
+  expect(reviews).toHaveLength(1);
+  expect(reviews[0]).toMatchObject({ model: "workers-ai/@cf/openai/gpt-oss-120b" });
+  expect(reviews[0]).not.toHaveProperty("apiKey");
+  expect(writes).toHaveLength(0);
+});
+
+test("覚えた Workers AI のモデルは、使えない環境では Claude に戻し、自動では送らない", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("zenn-studio:writing-model", "workers-ai/@cf/openai/gpt-oss-120b");
+    localStorage.setItem("zenn-studio:ai-check-on-save", "1");
+  });
+  const { reviews } = await openDraft(page, true, false, false);
+  await page.locator("#save").click();
+  const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
+  await expect(dialog.getByLabel("モデル")).toHaveValue("anthropic/claude-sonnet-5-5");
+  await expect(dialog.getByLabel("Claude Console の API キー")).toBeVisible();
+  expect(reviews).toHaveLength(0);
+});
+
+test("選んだモデルを覚えて、次に開いたときも選んだままにする", async ({ page }) => {
+  await openDraft(page, true, false, true);
+  await page.getByRole("button", { name: "AI 執筆補助" }).click();
+  const dialog = page.getByRole("dialog", { name: "AI 執筆補助" });
+  await expect(dialog.getByLabel("モデル")).toHaveValue("anthropic/claude-sonnet-5-5");
+  await dialog.getByLabel("モデル").selectOption("workers-ai/@cf/zai-org/glm-4.7-flash");
+  await page.reload();
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await page.locator('[data-id="books/demo/intro.md"]').click();
+  await page.getByRole("button", { name: "AI 執筆補助" }).click();
+  await expect(page.getByRole("dialog", { name: "AI 執筆補助" }).getByLabel("モデル")).toHaveValue(
+    "workers-ai/@cf/zai-org/glm-4.7-flash",
+  );
 });
 
 test("AIチェックや保存に失敗しても原稿を失わず、明示的な省略と再試行ができる", async ({ page }) => {
