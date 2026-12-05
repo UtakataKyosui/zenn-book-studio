@@ -167,7 +167,12 @@ export function WritingAssist({
     onSave: () => Promise<void>;
   };
 }) {
-  const [model, setModel] = useState<Model>("anthropic/claude-sonnet-5-5");
+  const [model, setModel] = useState<Model>(() => {
+    const remembered = rememberedModel();
+    return remembered && writingProvider(remembered) !== "workers-ai"
+      ? remembered
+      : "anthropic/claude-sonnet-5-5";
+  });
   const [apiKey, setApiKey] = useState("");
   const [accountId, setAccountId] = useState("");
   const [task, setTask] = useState<Task>("review");
@@ -205,6 +210,7 @@ export function WritingAssist({
   const cloudflareCredentials = provider === "workers-ai";
   const accountIdValid = /^[0-9a-f]{32}$/.test(accountId.trim());
   const saved = online && keyProvider !== null && keys.data?.[keyProvider] === true;
+  const workersAiAvailable = online && keys.data?.workersAi === true;
   /** Whether a request could be sent without the writer entering anything. */
   const ready = keyProvider ? saved : workersAiAvailable;
   const busy = pending || updatingKey || saving;
@@ -302,10 +308,12 @@ export function WritingAssist({
   useEffect(() => {
     if (restored || (online && keys.isPending)) return;
     const remembered = rememberedModel();
-    if (remembered && (writingProvider(remembered) !== "workers-ai" || workersAiAvailable))
+    if (remembered && (writingProvider(remembered) !== "workers-ai" || workersAiAvailable)) {
+      if (writingProvider(remembered) !== provider) setApiKey("");
       setModel(remembered);
+    }
     setRestored(true);
-  }, [restored, online, keys.isPending, workersAiAvailable]);
+  }, [restored, online, keys.isPending, workersAiAvailable, provider]);
 
   useEffect(() => {
     if (
