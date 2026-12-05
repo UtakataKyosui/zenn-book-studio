@@ -235,13 +235,13 @@ export function WritingAssist({
     }
   }
 
-  // The login finishes in another tab; the writer coming back to this one is the cue to check for it.
+  // The login finishes in another tab and expires after an hour; the writer coming back to this one is the cue to recheck it.
   useEffect(() => {
-    if (!cloudflareLogin || cloudflareConnected) return;
+    if (!cloudflareLogin) return;
     const check = () => void keys.refetch();
     window.addEventListener("focus", check);
     return () => window.removeEventListener("focus", check);
-  }, [cloudflareLogin, cloudflareConnected]);
+  }, [cloudflareLogin]);
 
   async function cloudflareLogout() {
     setUpdatingKey(true);
