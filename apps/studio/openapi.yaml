@@ -60,7 +60,7 @@ paths:
   /api/writing-assist:
     post:
       operationId: generateWritingSuggestion
-      summary: Generate a writing suggestion through Mastra, using a request-scoped API key or, for workers-ai/ models on the Worker, its AI binding.
+      summary: Generate a writing suggestion through Mastra, using a request-scoped API key, a request-scoped Cloudflare account ID and API token for workers-ai/ models on the local server, or, on the Worker, its AI binding.
       requestBody:
         required: true
         content:
@@ -91,7 +91,11 @@ paths:
                   maxLength: 512
                   pattern: "^[!-~]+$"
                   writeOnly: true
-                  description: Required for anthropic/ and openai/ models on the local server. Not used for workers-ai/ models, which run on the Worker's AI binding.
+                  description: The provider API key for anthropic/ and openai/ models on the local server. For workers-ai/ models on the local server, a Cloudflare API token with Workers AI Read and AI Gateway Run. Not used on the Worker, where workers-ai/ models run on its AI binding.
+                accountId:
+                  type: string
+                  pattern: "^[0-9a-f]{32}$"
+                  description: The Cloudflare account ID the local server calls Workers AI for. Required for workers-ai/ models on the local server; not used on the Worker.
                 task:
                   type: string
                   enum: [review, rewrite, continue]

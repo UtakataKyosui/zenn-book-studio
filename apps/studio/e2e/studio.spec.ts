@@ -292,6 +292,42 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   expect(await (await request.get(sourceUrl)).text()).toBe(original);
 });
 
+test("ローカル版は Workers AI に Cloudflare のアカウント ID とトークンを入力して使う", async ({
+  page,
+}) => {
+  const accountId = "0123456789abcdef0123456789abcdef";
+  const sent: Record<string, unknown>[] = [];
+  await page.route("/api/writing-assist", async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ contentType: "text/plain", body: "続きの本文" });
+  });
+  await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await page.locator('[data-id="books/demo/intro.md"]').click();
+  await page.locator("#source-mode").click();
+  await page.getByRole("button", { name: "AI 執筆補助" }).click();
+  const dialog = page.getByRole("dialog", { name: "AI 執筆補助" });
+  await dialog
+    .getByLabel("モデル", { exact: true })
+    .selectOption("workers-ai/@cf/openai/gpt-oss-20b");
+  await dialog.getByLabel("依頼内容").selectOption("continue");
+  const generate = dialog.getByRole("button", { name: "提案を生成" });
+  await expect(generate).toBeDisabled();
+  await dialog.getByLabel("Cloudflare のアカウント ID").fill("not-an-account-id");
+  await dialog.getByLabel("Cloudflare の API トークン").fill("cf-token");
+  await expect(generate).toBeDisabled();
+  await dialog.getByLabel("Cloudflare のアカウント ID").fill(accountId);
+  await expect(generate).toBeEnabled();
+  await generate.click();
+  await expect(dialog.getByLabel("提案", { exact: true })).toHaveValue("続きの本文");
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    model: "workers-ai/@cf/openai/gpt-oss-20b",
+    accountId,
+    apiKey: "cf-token",
+  });
+});
+
 test("画面から本と章を作成し章順を登録する", async ({ page, request }) => {
   await page.goto("/");
   await page.locator("#add-book").click();

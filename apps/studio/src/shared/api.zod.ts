@@ -40,11 +40,12 @@ export const UpdateWritingKeyBody = zod.object({
 export const UpdateWritingKeyResponse = zod.void();
 
 /**
- * @summary Generate a writing suggestion through Mastra, using a request-scoped API key or, for workers-ai/ models on the Worker, its AI binding.
+ * @summary Generate a writing suggestion through Mastra, using a request-scoped API key, a request-scoped Cloudflare account ID and API token for workers-ai/ models on the local server, or, on the Worker, its AI binding.
  */
 export const generateWritingSuggestionBodyApiKeyMax = 512;
 
 export const generateWritingSuggestionBodyApiKeyRegExp = new RegExp("^[!-~]+$");
+export const generateWritingSuggestionBodyAccountIdRegExp = new RegExp("^[0-9a-f]{32}$");
 export const generateWritingSuggestionBodyBodyMax = 60000;
 
 export const generateWritingSuggestionBodyInstructionMax = 2000;
@@ -72,7 +73,14 @@ export const GenerateWritingSuggestionBody = zod.object({
     .regex(generateWritingSuggestionBodyApiKeyRegExp)
     .optional()
     .describe(
-      "Required for anthropic/ and openai/ models on the local server. Not used for workers-ai/ models, which run on the Worker's AI binding.",
+      "The provider API key for anthropic/ and openai/ models on the local server. For workers-ai/ models on the local server, a Cloudflare API token with Workers AI Read and AI Gateway Run. Not used on the Worker, where workers-ai/ models run on its AI binding.",
+    ),
+  accountId: zod
+    .string()
+    .regex(generateWritingSuggestionBodyAccountIdRegExp)
+    .optional()
+    .describe(
+      "The Cloudflare account ID the local server calls Workers AI for. Required for workers-ai/ models on the local server; not used on the Worker.",
     ),
   task: zod.enum(["review", "rewrite", "continue"]),
   compareRewrite: zod

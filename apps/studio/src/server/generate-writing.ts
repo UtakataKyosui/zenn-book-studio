@@ -175,7 +175,7 @@ const variant = ({ text, elapsedMs, tokens, repairs }: Attempt) => ({
 type WritingRequest = WritingInput & {
   /** The user's key for an `anthropic/` or `openai/` model. Workers AI models take none. */
   apiKey?: string;
-  /** Absent on the local server, which has no AI binding. */
+  /** Built from the AI binding on the Worker, or from the request's Cloudflare credentials locally. */
   workersAi?: WorkersAiModel;
   /** The style guide the server read for a request with `styleGuide`, already capped. */
   styleRules?: string;
@@ -193,8 +193,7 @@ interface WritingRun {
 
 function writingModel({ model, apiKey, workersAi }: WritingRequest): AgentModel {
   if (writingProvider(model) === "workers-ai") {
-    if (!workersAi)
-      throw new WritingGenerationError("Workers AI のモデルはオンライン版でだけ使えます", 400);
+    if (!workersAi) throw new WritingGenerationError("Workers AI を利用できません", 400);
     return workersAi(workersAiModelId(model));
   }
   if (!apiKey) throw new WritingGenerationError("選んだ提供元の API キーを入力してください", 400);

@@ -29,6 +29,7 @@ import { writingProvider } from "../shared/writing-assist.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
 import { readStyleGuide } from "./style-guide-file.ts";
 import { streamWritingSuggestion } from "./writing-progress.ts";
+import { restWorkersAi } from "./workers-ai-rest.ts";
 import {
   generateWritingReview,
   generateWritingSuggestion,
@@ -219,8 +220,13 @@ export function createStudioHandler({
           const input = decode(GenerateWritingSuggestionBody, data, () =>
             Error(invalidWritingRequest),
           );
-          if (!input.apiKey && writingProvider(input.model) !== "workers-ai")
-            throw Error("選んだ提供元の API キーを入力してください");
+          const cloudflare = writingProvider(input.model) === "workers-ai";
+          if (cloudflare ? !input.apiKey || !input.accountId : !input.apiKey)
+            throw Error(
+              cloudflare
+                ? "Cloudflare のアカウント ID と API トークンを入力してください"
+                : "選んだ提供元の API キーを入力してください",
+            );
           if (writing) {
             send(res, "text/plain; charset=utf-8", "別の提案を生成中です", 409);
             return true;
@@ -228,6 +234,10 @@ export function createStudioHandler({
           const request = {
             ...input,
             apiKey: input.apiKey,
+            workersAi:
+              cloudflare && input.accountId && input.apiKey
+                ? await restWorkersAi(input.accountId, input.apiKey)
+                : undefined,
             styleRules: input.styleGuide ? readStyleGuide(library.root)?.text : undefined,
           };
           const controller = new AbortController();

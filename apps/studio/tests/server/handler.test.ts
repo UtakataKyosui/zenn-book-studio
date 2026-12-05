@@ -311,21 +311,68 @@ test("校正は Accept が JSON なら指摘の配列を、それ以外は同じ
   assert.ok(!markdown.includes("原稿にない文"));
 });
 
-test("ローカル版は Workers AI のモデルを、API キーを求めずに使えないと返す", async () => {
-  const { origin, post } = await start();
+const accountId = "0123456789abcdef0123456789abcdef";
+
+function cloudflareFetch(origin: string, content = "Workers AI の提案") {
   const local = fetch;
-  const upstream = vi.fn();
+  const upstream = vi.fn(async (_url: string, _init?: RequestInit) =>
+    Response.json({
+      success: true,
+      result: {
+        id: "chatcmpl-test",
+        object: "chat.completion",
+        created: 1,
+        model: "@cf/openai/gpt-oss-120b",
+        choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 12, completion_tokens: 4, total_tokens: 16 },
+      },
+    }),
+  );
   vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
-    if (new Request(input, init).url.startsWith(origin)) return local(input, init);
-    return upstream();
+    const request = new Request(input, init);
+    if (request.url.startsWith(origin)) return local(input, init);
+    return upstream(request.url, init);
   });
+  return upstream;
+}
+
+test("ローカル版は Workers AI のモデルに、アカウント ID と API トークンを求める", async () => {
+  const { origin, post } = await start();
+  const upstream = cloudflareFetch(origin);
+  const model = "workers-ai/@cf/openai/gpt-oss-120b";
+  const input = { model, task: "continue", body: "原稿", instruction: "" };
+  for (const credentials of [{}, { apiKey: "token" }, { accountId }]) {
+    const response = await post("POST", "/api/writing-assist", { ...input, ...credentials });
+    assert.equal(response.status, 400);
+    assert.match(await response.text(), /アカウント ID と API トークン/);
+  }
+  const malformed = await post("POST", "/api/writing-assist", {
+    ...input,
+    apiKey: "token",
+    accountId: "../../other",
+  });
+  assert.equal(malformed.status, 400);
+  assert.equal(upstream.mock.calls.length, 0);
+});
+
+test("ローカル版は入力した資格情報で Cloudflare の REST API だけを呼ぶ", async () => {
+  const { origin, post } = await start();
+  const upstream = cloudflareFetch(origin);
   const response = await post("POST", "/api/writing-assist", {
     model: "workers-ai/@cf/openai/gpt-oss-120b",
+    apiKey: "cf-token",
+    accountId,
     task: "continue",
     body: "原稿",
     instruction: "",
   });
-  assert.equal(response.status, 400);
-  assert.match(await response.text(), /オンライン版/);
-  assert.equal(upstream.mock.calls.length, 0);
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "Workers AI の提案");
+  assert.ok(upstream.mock.calls.length > 0);
+  for (const [url, init] of upstream.mock.calls) {
+    assert.equal(new URL(url).origin, "https://api.cloudflare.com");
+    assert.ok(url.startsWith(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/`));
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer cf-token");
+  }
+  assert.match(String(upstream.mock.calls[0][1]?.body), /原稿/);
 });
