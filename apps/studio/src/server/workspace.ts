@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { openLibrary, type Library } from "@utakatakyosui/zenn-book-core";
 import { githubRepository, openGithubLibrary } from "@utakatakyosui/zenn-book-core/github";
 import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
+import { originBranch } from "../shared/origin-branch.ts";
 import {
   branchPage,
   newBranchRule,
@@ -112,6 +113,15 @@ export function localWorkspace(
       return branchPage(
         JSON.parse(await runGh(["api", `repos/${name}/branches?per_page=100&page=${page}`])),
         page,
+      );
+    },
+    /** Null while no GitHub repository is open: a plain directory has no pull requests to ask. */
+    async originBranch(id: string) {
+      if (!repo || !branch) return null;
+      return originBranch(
+        async (path) => JSON.parse(await runGh(["api", `repos/${repo}${path}`])),
+        branch,
+        id,
       );
     },
     async select(value: string, selectedBranch = "", create?: { base?: string }) {

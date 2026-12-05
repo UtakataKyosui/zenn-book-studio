@@ -342,6 +342,50 @@ test("Dashboardから記事を作成して保存する", async ({ page, request 
   );
 });
 
+test("Dashboardは未公開の原稿に追加元のブランチを出し、記事のパスから articles/ を省く", async ({
+  page,
+}) => {
+  await page.route("**/api/library", (route) =>
+    route.fulfill({
+      json: {
+        files: ["articles/draft.md", "articles/live.md", "articles/direct.md"],
+        articleTitles: {
+          "articles/draft.md": "下書き",
+          "articles/live.md": "公開済み",
+          "articles/direct.md": "直接コミット",
+        },
+        publicationStatus: {
+          "articles/draft.md": false,
+          "articles/live.md": true,
+          "articles/direct.md": false,
+        },
+        zenn: "/preview",
+        online: false,
+        pdf: true,
+      },
+    }),
+  );
+  const asked: string[] = [];
+  await page.route("**/api/origin-branch?**", (route) => {
+    const id = new URL(route.request().url()).searchParams.get("id")!;
+    asked.push(id);
+    return route.fulfill({
+      json: { branch: id === "articles/draft.md" ? "article/new-post" : null },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("tab", { name: /^記事/ }).click();
+  const draft = page.locator('[data-dashboard-id="articles/draft.md"]');
+  await expect(draft).toContainText("article/new-post");
+  await expect(draft).toContainText("draft.md");
+  await expect(draft).not.toContainText("articles/");
+  await expect(page.locator('[data-dashboard-id="articles/live.md"]')).not.toContainText(
+    "article/",
+  );
+  await expect(page.locator('[data-dashboard-id="articles/direct.md"]')).toContainText("direct.md");
+  expect(asked.sort()).toEqual(["articles/direct.md", "articles/draft.md"]);
+});
+
 test("Dashboardのタブで本と記事の一覧を切り替える", async ({ page }) => {
   await page.route("**/api/library", (route) =>
     route.fulfill({

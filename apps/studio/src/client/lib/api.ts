@@ -11,6 +11,7 @@ import {
   type GenerateWritingSuggestionBody,
   GetBookSnapshotResponse,
   GetLibraryResponse,
+  GetOriginBranchResponse,
   GetPreviewResponse,
   GetSessionResponse,
   GetStyleGuideResponse,
@@ -203,6 +204,11 @@ export const apiEffect = {
   updateBookCover: (book: string, image: string, original: string | null) =>
     text("/api/book-cover" + query("book", book), send("PUT", { image, original })),
   library: () => json(GetLibraryResponse, "/api/library"),
+  /** The branch that first brought the article or book in; null when GitHub cannot tell. */
+  originBranch: (id: string) =>
+    json(GetOriginBranchResponse, "/api/origin-branch" + query("id", id)).pipe(
+      Effect.map(({ branch }) => branch),
+    ),
   read: (id: string, signal?: AbortSignal) => text("/api/source" + query("id", id), { signal }),
   write: (id: string, source: string, original: string | null) =>
     text("/api/source" + query("id", id), send("PUT", { source, original })),

@@ -312,6 +312,17 @@ export const GetLibraryResponse = zod.object({
   pdf: zod.boolean().optional(),
 });
 
+/**
+ * @summary Branch whose pull request first brought an article or book into the open branch. Null when unknown, such as a direct commit or a workspace without a GitHub repository.
+ */
+export const GetOriginBranchQueryParams = zod.object({
+  id: zod.string().describe("Manuscript path such as books/my-book/intro.md"),
+});
+
+export const GetOriginBranchResponse = zod.object({
+  branch: zod.string().nullable(),
+});
+
 export const ReadSourceQueryParams = zod.object({
   id: zod.string().describe("Manuscript path such as books/my-book/intro.md"),
 });
