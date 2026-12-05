@@ -29,7 +29,11 @@ export async function originBranch(get: GithubGet, branch: string, id: string) {
     head?: { ref?: unknown };
     merged_at?: unknown;
   }[];
-  const pull = pulls.find((entry) => entry.merged_at) ?? pulls[0];
+  // GitHub does not order the pull requests; the earliest merge is the one that brought the commit in.
+  const pull =
+    pulls
+      .filter((entry) => typeof entry.merged_at === "string")
+      .sort((a, b) => (a.merged_at as string).localeCompare(b.merged_at as string))[0] ?? pulls[0];
   const ref = pull?.head?.ref;
   return typeof ref === "string" && ref ? ref : null;
 }

@@ -26,6 +26,17 @@ test("follows commit pages to the first commit", async () => {
   expect(await originBranch(get, "feature/x", "books/guide/config.yaml")).toBe("book/guide");
 });
 
+test("takes the earliest merged pull request when a branch chain returns several", async () => {
+  const get = async (path: string) =>
+    path.startsWith("/commits?")
+      ? commits("added")
+      : [
+          { head: { ref: "work" }, merged_at: "2026-12-03T00:00:00Z" },
+          { head: { ref: "article/x" }, merged_at: "2026-12-01T00:00:00Z" },
+        ];
+  expect(await originBranch(get, "main", "articles/a.md")).toBe("article/x");
+});
+
 test("prefers a merged pull request over an open one", async () => {
   const get = async (path: string) =>
     path.startsWith("/commits?")
