@@ -33,7 +33,7 @@ test("オンライン版でキーを保存し、入力なしで提案を生成�
   let saved = false;
   await page.route("**/api/writing-keys", async (route) => {
     if (route.request().method() === "GET") {
-      await route.fulfill({ json: { anthropic: saved, openai: false } });
+      await route.fulfill({ json: { anthropic: saved, openai: false, workersAi: false } });
       return;
     }
     expect(route.request().postDataJSON()).toEqual({
@@ -103,6 +103,61 @@ test("オンライン版でキーを保存し、入力なしで提案を生成�
   await dialog.getByRole("button", { name: "保存済みキーを削除" }).click();
   await expect(dialog.getByRole("button", { name: "このブラウザに保存" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "提案を生成" })).toBeDisabled();
+});
+
+test("Workers AIのモデルはキー欄を出さず、キーなしで提案を生成する。AI バインディングがなければ選べない", async ({
+  page,
+}) => {
+  let workersAi = false;
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      json: { online: true, login: "author", repo: "author/manuscripts", branch: "main" },
+    }),
+  );
+  await page.route("**/api/library", (route) =>
+    route.fulfill({
+      json: {
+        files: ["books/demo/config.yaml", "books/demo/intro.md"],
+        online: true,
+        zenn: "",
+        pdf: true,
+      },
+    }),
+  );
+  await page.route("**/api/writing-keys", (route) =>
+    route.fulfill({ json: { anthropic: false, openai: false, workersAi } }),
+  );
+  await page.route("**/api/style-guide", (route) =>
+    route.fulfill({ json: { available: false, length: 0, truncated: false } }),
+  );
+  const requests: Record<string, unknown>[] = [];
+  await page.route("**/api/writing-assist", async (route) => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ body: "続きの提案", contentType: "text/plain; charset=utf-8" });
+  });
+  const open = async () => {
+    await page.goto("/");
+    await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+    await page.locator('[data-id="books/demo/intro.md"]').click();
+    await page.getByRole("button", { name: "AI 執筆補助" }).click();
+    return page.getByRole("dialog", { name: "AI 執筆補助" });
+  };
+
+  let dialog = await open();
+  await expect(dialog.getByRole("option", { name: /gpt-oss-120b/ })).toHaveCount(0);
+
+  workersAi = true;
+  dialog = await open();
+  await dialog.getByLabel("モデル").selectOption("workers-ai/@cf/openai/gpt-oss-120b");
+  await dialog.getByLabel("依頼内容").selectOption("continue");
+  await expect(dialog.getByText("Cloudflare Workers AI の API キーは不要です。")).toBeVisible();
+  await expect(dialog.getByLabel(/の API キー$/)).toHaveCount(0);
+  await expect(dialog.getByText("AI Gateway のリクエストログにも記録しません")).toBeVisible();
+  await dialog.getByRole("button", { name: "提案を生成" }).click();
+  await expect(dialog.getByText("続きの提案")).toBeVisible();
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({ model: "workers-ai/@cf/openai/gpt-oss-120b" });
+  expect(requests[0]).not.toHaveProperty("apiKey");
 });
 
 test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Zenn記法をプレビューする", async ({

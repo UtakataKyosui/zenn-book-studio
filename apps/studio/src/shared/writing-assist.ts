@@ -13,10 +13,16 @@ export function writingInstructions(task: keyof typeof writingTasks) {
   ].join("\n");
 }
 
-export type WritingProvider = "anthropic" | "openai";
+/** Providers that take the user's own API key. */
+export type KeyedWritingProvider = "anthropic" | "openai";
+export type WritingProvider = KeyedWritingProvider | "workers-ai";
 
 export function writingProvider(model: `${WritingProvider}/${string}`): WritingProvider {
-  return model.startsWith("anthropic/") ? "anthropic" : "openai";
+  if (model.startsWith("anthropic/")) return "anthropic";
+  return model.startsWith("workers-ai/") ? "workers-ai" : "openai";
 }
+
+/** The Workers AI model id of a `workers-ai/@cf/...` model. */
+export const workersAiModelId = (model: string) => model.slice("workers-ai/".length);
 
 export const [WritingComparison, WritingReview] = GenerateWritingSuggestionResponse.options;

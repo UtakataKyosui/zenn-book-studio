@@ -189,10 +189,15 @@ test("保存した API キーは同じ GitHub アカウントだけが再ログ�
   assert.doesNotMatch(header, /test-saved-key/);
   const stored = header.split(";")[0];
   const signedIn = later + "; " + stored;
-  assert.deepEqual(await (await call(path, signedIn)).json(), { anthropic: true, openai: false });
+  assert.deepEqual(await (await call(path, signedIn)).json(), {
+    anthropic: true,
+    openai: false,
+    workersAi: false,
+  });
   assert.deepEqual(await (await call(path, other + "; " + stored)).json(), {
     anthropic: false,
     openai: false,
+    workersAi: false,
   });
   const upstream = vi.fn(async (_url: string, init?: RequestInit) => {
     assert.equal(new Headers(init?.headers).get("x-api-key"), "test-saved-key");
@@ -1068,4 +1073,63 @@ test("オンライン版で作成元のブランチから article/・book/ の�
   assert.equal(response.status, 200);
   assert.deepEqual(created, [{ ref: "refs/heads/article/new-post", sha: "draft-sha" }]);
   assert.match(response.headers.get("Set-Cookie")!, /Secure; HttpOnly/);
+});
+
+test("Workers AI の執筆補助は API キーなしで AI バインディングを使い、バインディングがなければ 400 を返す", async () => {
+  const upstream = vi.fn();
+  vi.stubGlobal("fetch", upstream);
+  const run = vi.fn(async () =>
+    Response.json({
+      id: "chatcmpl-test",
+      object: "chat.completion",
+      created: 1,
+      model: "@cf/openai/gpt-oss-120b",
+      choices: [
+        { index: 0, message: { role: "assistant", content: "続き" }, finish_reason: "stop" },
+      ],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    }),
+  );
+  const withAi = { ...env, AI: { run, fetch: vi.fn() } };
+  const cookie = (
+    await writeSession(
+      {
+        token: "user-token",
+        login: "author",
+        userId: 1,
+        repo: "author/manuscripts",
+        branch: "main",
+        expires: Date.now() + 600_000,
+      },
+      env,
+    )
+  ).split(";")[0];
+  const send = (path: string, workerEnv: CloudEnv, data?: object) =>
+    worker.fetch(
+      new Request(origin + path, {
+        method: data ? "POST" : "GET",
+        headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
+        body: data && JSON.stringify(data),
+      }),
+      workerEnv,
+    );
+  const draft = {
+    model: "workers-ai/@cf/openai/gpt-oss-120b",
+    task: "continue",
+    body: "原稿",
+    instruction: "",
+  };
+  assert.equal(((await (await send("/api/writing-keys", withAi)).json()) as any).workersAi, true);
+  assert.equal(((await (await send("/api/writing-keys", env)).json()) as any).workersAi, false);
+
+  const result = await send("/api/writing-assist", withAi, draft);
+  assert.equal(result.status, 200);
+  assert.equal(await result.text(), "続き");
+  assert.equal(run.mock.calls.length, 1);
+  assert.equal(upstream.mock.calls.length, 0);
+
+  const missing = await send("/api/writing-assist", env, draft);
+  assert.equal(missing.status, 400);
+  assert.match(await missing.text(), /Workers AI/);
+  assert.equal(run.mock.calls.length, 1);
 });

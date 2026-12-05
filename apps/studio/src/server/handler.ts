@@ -25,6 +25,7 @@ import { bookCovers, writeBookCover } from "./book-cover-file.ts";
 import { decodeCover } from "../shared/book-cover.ts";
 import { styleGuideStatus } from "../shared/style-guide.ts";
 import { decode } from "../shared/validate.ts";
+import { writingProvider } from "../shared/writing-assist.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
 import { readStyleGuide } from "./style-guide-file.ts";
 import { streamWritingSuggestion } from "./writing-progress.ts";
@@ -218,7 +219,8 @@ export function createStudioHandler({
           const input = decode(GenerateWritingSuggestionBody, data, () =>
             Error(invalidWritingRequest),
           );
-          if (!input.apiKey) throw Error("選んだ提供元の API キーを入力してください");
+          if (!input.apiKey && writingProvider(input.model) !== "workers-ai")
+            throw Error("選んだ提供元の API キーを入力してください");
           if (writing) {
             send(res, "text/plain; charset=utf-8", "別の提案を生成中です", 409);
             return true;

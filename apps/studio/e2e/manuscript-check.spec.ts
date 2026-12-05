@@ -107,7 +107,7 @@ for (const online of [false, true]) {
         }),
       );
       await page.route("**/api/writing-keys", (route) =>
-        route.fulfill({ json: { anthropic: false, openai: false } }),
+        route.fulfill({ json: { anthropic: false, openai: false, workersAi: false } }),
       );
     }
     const errors: string[] = [];

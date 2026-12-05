@@ -14,6 +14,15 @@
 - Processor（`writing-processors.ts`）はモジュールに1つだけ置き、状態を持ちません。リクエストごとの状態（目印に置き換えたブロック、取得したリンク先など）は `RequestContext` に入れます。Worker の isolate は同時に複数のリクエストを処理するためです。
 - スタイルガイド（`.zenn-studio/style.md`）は `styleGuide: true` のときだけ読み、すべての呼び出しのシステム指示に加えます。
 
+## Workers AI
+
+Worker では、`workers-ai/@cf/...` のモデルを `agents/models/ai-sdk` の `createAI({ binding: env.AI, collectLog: false })` で作り、Agent の `model` に渡します。`createAI` は AI SDK v7 のモデル（`LanguageModelV4`）を返し、Mastra が受け取れます。`apps/studio/src/cloud/worker.ts` だけが `agents` を読み込み、生成したモデルを `generate-writing.ts` の `workersAi` として渡します。ローカル版の `dist/server` には `agents` を含めません。
+
+- API キーは使いません。`/api/writing-keys` の応答の `workersAi` で、画面がモデルを出すかを決めます。
+- 思考深度は `providerOptions.cloudflare.reasoningEffort` で渡します。
+- `review` の構造化出力は、`response_format: json_schema` として binding に渡ります。完了理由は `stop` に正規化され、`length` は他の提供元と同じく 422 になります。
+- `collectLog: false` は binding の `gateway` オプションとして渡ります。
+
 ## 推敲の自己修正
 
 Zenn 記法の目印が欠けた・重複した・展開された案は、失敗の理由（`problem`）と元の案（`rejected`）をモデルに渡して1回だけ作り直させます。作り直しても直らなければ 422 です。YAML ヘッダーを含む案は作り直さずに 422 にします。
@@ -33,12 +42,13 @@ Zenn 記法の目印が欠けた・重複した・展開された案は、失敗
 
 実モデルでの評価は未実施です。模擬応答のテストと、ローカルの workerd（Wrangler 4.140.0、互換日付 2026-09-30）で次を確認しました。
 
-| 項目                                                 | 状況                                                                                     |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Worker 内での Agent・Workflow の実行                 | 確認済み（模擬応答）                                                                     |
-| Worker 内でのリンク先の取得                          | ローカルの workerd から https://example.com の取得に成功。本番の Cloudflare からは未確認 |
-| 思考深度ごとの時間・トークン・質                     | 未実施                                                                                   |
-| 目印の保持率、422 の割合、自己修正で減る割合         | 未実施。比較の応答の `repairs` と、`elapsedMs`・`tokens`（作り直し分を含む）で測れます   |
-| リンク先との食い違いの指摘、根拠のない追記           | 未実施                                                                                   |
-| 180 秒のタイムアウトと 32,000 トークンの上限         | 未実施。推敲の比較は作り直しを含めて最大4回の呼び出しを 180 秒で行います                 |
-| Workers Free の CPU 時間、起動時間（gzip で約1.9MB） | 未実施                                                                                   |
+| 項目                                                      | 状況                                                                                      |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Worker 内での Agent・Workflow の実行                      | 確認済み（模擬応答）                                                                      |
+| Workers AI の実モデル（gpt-oss・GLM）での校正・推敲・続き | 未実施。binding の呼び出し形（`run` の引数と `Response` の形）は模擬の binding で確認済み |
+| Worker 内でのリンク先の取得                               | ローカルの workerd から https://example.com の取得に成功。本番の Cloudflare からは未確認  |
+| 思考深度ごとの時間・トークン・質                          | 未実施                                                                                    |
+| 目印の保持率、422 の割合、自己修正で減る割合              | 未実施。比較の応答の `repairs` と、`elapsedMs`・`tokens`（作り直し分を含む）で測れます    |
+| リンク先との食い違いの指摘、根拠のない追記                | 未実施                                                                                    |
+| 180 秒のタイムアウトと 32,000 トークンの上限              | 未実施。推敲の比較は作り直しを含めて最大4回の呼び出しを 180 秒で行います                  |
+| Workers Free の CPU 時間、起動時間（gzip で約1.9MB）      | 未実施                                                                                    |

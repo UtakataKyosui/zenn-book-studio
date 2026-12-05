@@ -37,6 +37,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@ai-sdk/provider": "catalog:",
     "@cloudflare/vite-plugin": "catalog:",
     "@huggingface/transformers": "catalog:",
     "@playwright/test": "^1.65.1",
@@ -50,6 +51,7 @@
     "@utakatakyosui/zenn-book-mcp": "workspace:*",
     "@utakatakyosui/zenn-manuscript": "workspace:*",
     "@vitejs/plugin-react": "^6.3.0",
+    "agents": "catalog:",
     "cf": "catalog:",
     "class-variance-authority": "^0.7.1",
     "cn": "catalog:",

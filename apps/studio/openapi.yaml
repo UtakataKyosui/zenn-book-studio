@@ -13,7 +13,7 @@ paths:
   /api/writing-keys:
     get:
       operationId: getWritingKeys
-      summary: Report which providers have a key saved in this browser.
+      summary: Report which providers have a key saved in this browser, and whether the Worker offers Workers AI.
       responses:
         "200":
           description: Saved key availability
@@ -21,12 +21,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [anthropic, openai]
+                required: [anthropic, openai, workersAi]
                 properties:
                   anthropic:
                     type: boolean
                   openai:
                     type: boolean
+                  workersAi:
+                    type: boolean
+                    description: Whether the Worker has an AI binding, which needs no key.
         default:
           $ref: "#/components/responses/Error"
     put:
@@ -79,12 +82,16 @@ paths:
                     - openai/gpt-6.1-terra
                     - openai/gpt-6-luna
                     - openai/gpt-5.4-mini
+                    - workers-ai/@cf/openai/gpt-oss-120b
+                    - workers-ai/@cf/openai/gpt-oss-20b
+                    - workers-ai/@cf/zai-org/glm-4.7-flash
                 apiKey:
                   type: string
                   minLength: 1
                   maxLength: 512
                   pattern: "^[!-~]+$"
                   writeOnly: true
+                  description: Required for anthropic/ and openai/ models on the local server. Not used for workers-ai/ models, which run on the Worker's AI binding.
                 task:
                   type: string
                   enum: [review, rewrite, continue]

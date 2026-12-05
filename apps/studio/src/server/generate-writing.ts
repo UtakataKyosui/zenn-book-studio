@@ -5,7 +5,11 @@ import { createSkill } from "@mastra/core/skills";
 import { MastraError } from "@mastra/core/error";
 import type { z } from "zod";
 import type { GenerateWritingSuggestionBody } from "../shared/api.zod.ts";
-import { writingInstructions } from "../shared/writing-assist.ts";
+import {
+  workersAiModelId,
+  writingInstructions,
+  writingProvider,
+} from "../shared/writing-assist.ts";
 import type { WritingStage } from "../shared/writing-progress.ts";
 import { technicalEditingGuide, zennNotationGuide } from "@utakatakyosui/zenn-manuscript";
 import { proofreadingGuideUsage } from "@utakatakyosui/zenn-manuscript/guides";
@@ -69,6 +73,10 @@ const styleGuideInstructions = (rules: string) =>
 
 type WritingInput = z.output<typeof GenerateWritingSuggestionBody>;
 type Effort = WritingInput["effort"];
+type AgentModel = ConstructorParameters<typeof Agent>[0]["model"];
+
+/** Builds the model for a Workers AI model id, given without the `workers-ai/` prefix. */
+export type WorkersAiModel = (modelId: string) => AgentModel;
 
 function tokenCount(value: unknown) {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
@@ -80,10 +88,11 @@ function providerOptions(effort: Effort): AgentExecutionOptions["providerOptions
     // Adaptive thinking must be explicit for Claude Sonnet 4.6; newer Claude models always think.
     anthropic: { thinking: { type: "adaptive" }, effort },
     openai: { store: false, reasoningEffort: effort },
+    cloudflare: { reasoningEffort: effort },
   };
 }
 
-function writingAgent(model: ModelRouterLanguageModel) {
+function writingAgent(model: AgentModel) {
   // Built per request: the model carries the user's API key.
   const agent = new Agent({
     id: "zenn-writing",
@@ -158,7 +167,10 @@ const variant = ({ text, elapsedMs, tokens, repairs }: Attempt) => ({
 });
 
 type WritingRequest = WritingInput & {
-  apiKey: string;
+  /** The user's key for an `anthropic/` or `openai/` model. Workers AI models take none. */
+  apiKey?: string;
+  /** Absent on the local server, which has no AI binding. */
+  workersAi?: WorkersAiModel;
   /** The style guide the server read for a request with `styleGuide`, already capped. */
   styleRules?: string;
 };
@@ -173,30 +185,30 @@ interface WritingRun {
   ) => Promise<Generated>;
 }
 
+function writingModel({ model, apiKey, workersAi }: WritingRequest): AgentModel {
+  if (writingProvider(model) === "workers-ai") {
+    if (!workersAi)
+      throw new WritingGenerationError("Workers AI のモデルはオンライン版でだけ使えます", 400);
+    return workersAi(workersAiModelId(model));
+  }
+  if (!apiKey) throw new WritingGenerationError("選んだ提供元の API キーを入力してください", 400);
+  return new ModelRouterLanguageModel({ id: model, apiKey }, [writingGateway]);
+}
+
 /** Sets up the agent and the session, and maps failures to the errors shown to the user. */
 async function writing<T>(
-  {
-    model,
-    apiKey,
-    task,
-    body,
-    effort,
-    compareRewrite,
-    researchLinks: research,
-    styleRules,
-  }: WritingRequest,
+  request: WritingRequest,
   disconnected: AbortSignal,
   run: (run: WritingRun) => Promise<T>,
 ) {
+  const { task, body, effort, compareRewrite, researchLinks: research, styleRules } = request;
   if (!body.trim()) throw new WritingGenerationError("原稿の本文を入力してください", 400);
   if (compareRewrite && task !== "rewrite")
     throw new WritingGenerationError("独立レビューは本文の推敲で利用できます", 400);
   const timeout = AbortSignal.timeout(180_000);
   const signal = AbortSignal.any([timeout, disconnected]);
   try {
-    const agent = writingAgent(
-      new ModelRouterLanguageModel({ id: model, apiKey }, [writingGateway]),
-    );
+    const agent = writingAgent(writingModel(request));
     const session: WritingSession = { task, body, research: !!research, signal };
     return await run({
       session,

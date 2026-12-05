@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { api, type WritingComparison, type WritingFinding } from "@/lib/api";
 import type { z } from "zod";
 import type { GenerateWritingSuggestionBody } from "../../shared/api.zod";
-import { writingProvider } from "../../shared/writing-assist";
+import { writingProvider, type KeyedWritingProvider } from "../../shared/writing-assist";
 import { lineDiff } from "@/lib/line-diff";
 import type { WritingStage } from "../../shared/writing-progress";
 
@@ -36,24 +36,24 @@ const models: Record<Model, string> = {
   "openai/gpt-6.1-terra": "GPT-6.1 Terra",
   "openai/gpt-6-luna": "GPT-6 Luna",
   "openai/gpt-5.4-mini": "GPT-5.4 mini",
+  "workers-ai/@cf/openai/gpt-oss-120b": "gpt-oss-120b",
+  "workers-ai/@cf/openai/gpt-oss-20b": "gpt-oss-20b（低遅延）",
+  "workers-ai/@cf/zai-org/glm-4.7-flash": "GLM-4.7 Flash",
 };
 
-const providers = [
-  {
-    prefix: "anthropic/",
+const providers = {
+  anthropic: {
     label: "Claude",
     keyLabel: "Claude Console",
     keyUrl: "https://platform.claude.com/",
   },
-  {
-    prefix: "openai/",
+  openai: {
     label: "OpenAI",
     keyLabel: "OpenAI Platform",
     keyUrl: "https://platform.openai.com/api-keys",
   },
-] as const;
-
-const isClaude = (model: Model) => model.startsWith("anthropic/");
+  "workers-ai": { label: "Cloudflare Workers AI" },
+} as const;
 
 const efforts: Record<Effort | "", string> = {
   "": "モデルの既定",
@@ -178,16 +178,20 @@ export function WritingAssist({
   const styleGuide = useQuery({ queryKey: ["style-guide"], queryFn: api.styleGuide, retry: false });
   const applyingStyleGuide = styleGuide.data?.available === true && !skipStyleGuide;
   const provider = writingProvider(model);
-  const saved = online && keys.data?.[provider] === true;
+  /** Workers AI runs on the Worker's binding, so it has no key to enter or save. */
+  const keyProvider: KeyedWritingProvider | null = provider === "workers-ai" ? null : provider;
+  const workersAiAvailable = online && keys.data?.workersAi === true;
+  const saved = online && keyProvider !== null && keys.data?.[keyProvider] === true;
   const busy = pending || updatingKey || saving;
   const suggestion = comparison?.[variant].text ?? draftText;
   const activeStep = steps.findLastIndex((step) => step.stage === stage);
 
   async function updateKey(value: string | null) {
+    if (!keyProvider) return;
     setUpdatingKey(true);
     setMessage("");
     try {
-      await api.updateWritingKey({ provider, apiKey: value });
+      await api.updateWritingKey({ provider: keyProvider, apiKey: value });
       setApiKey("");
       await queryClient.invalidateQueries({ queryKey: ["writing-keys"] });
       setMessage(value ? "API キーを保存しました" : "保存済みの API キーを削除しました");
@@ -306,8 +310,9 @@ export function WritingAssist({
         <DialogHeader>
           <DialogTitle>{saveCheck ? "保存前チェック" : "AI 執筆補助"}</DialogTitle>
           <DialogDescription>
-            本文と追加の要望を選んだモデルの提供元へ送信します。API
-            の利用料はサブスクとは別に計算されます。送信データは原則としてモデルの学習に使われません（提供元との契約やデータ共有設定による例外があります）。不正利用の監視などで提供元に保持される場合があります。
+            {keyProvider
+              ? "本文と追加の要望を選んだモデルの提供元へ送信します。API の利用料はサブスクとは別に計算されます。送信データは原則としてモデルの学習に使われません（提供元との契約やデータ共有設定による例外があります）。不正利用の監視などで提供元に保持される場合があります。"
+              : "本文と追加の要望を、この Studio を運用している Cloudflare アカウントの Workers AI へ送信します。API キーは不要で、利用料はそのアカウントに課金されます。選べるモデルは Cloudflare の Zero data retention の対象で、AI Gateway のリクエストログにも記録しません。"}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
@@ -325,7 +330,7 @@ export function WritingAssist({
                 disabled={busy}
                 onChange={(event) => {
                   const nextModel = event.target.value as Model;
-                  if (isClaude(nextModel) !== isClaude(model)) setApiKey("");
+                  if (writingProvider(nextModel) !== provider) setApiKey("");
                   setModel(nextModel);
                   setDraftText("");
                   setComparison(null);
@@ -334,17 +339,19 @@ export function WritingAssist({
                   setMessage("");
                 }}
               >
-                {providers.map(({ prefix, label }) => (
-                  <optgroup key={prefix} label={label}>
-                    {Object.entries(models)
-                      .filter(([id]) => id.startsWith(prefix))
-                      .map(([id, name]) => (
-                        <option key={id} value={id}>
-                          {name}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
+                {Object.entries(providers)
+                  .filter(([id]) => id !== "workers-ai" || workersAiAvailable || provider === id)
+                  .map(([id, { label }]) => (
+                    <optgroup key={id} label={label}>
+                      {Object.entries(models)
+                        .filter(([modelId]) => modelId.startsWith(id + "/"))
+                        .map(([modelId, name]) => (
+                          <option key={modelId} value={modelId}>
+                            {name}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ))}
               </select>
             </div>
             <div className="flex items-center gap-2">
@@ -376,57 +383,65 @@ export function WritingAssist({
               yomiyasu・tsuzuri は、日本語の読みやすさと文の役割・つながりを確かめる校正方針です。
             </p>
           )}
-          <Label htmlFor="writing-api-key">
-            {providers[isClaude(model) ? 0 : 1].keyLabel} の API キー
-          </Label>
-          <p className="-mt-2 text-xs text-muted-foreground">
-            キーは
-            <a
-              className="mx-1 underline underline-offset-2 hover:text-foreground"
-              href={providers[isClaude(model) ? 0 : 1].keyUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {providers[isClaude(model) ? 0 : 1].keyLabel}
-            </a>
-            で発行できます。
-          </p>
-          <Input
-            id="writing-api-key"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={512}
-            value={apiKey}
-            disabled={busy}
-            placeholder={saved ? "空欄なら保存済みキーを使用" : undefined}
-            onChange={(event) => setApiKey(event.target.value)}
-          />
-          {online ? (
+          {keyProvider ? (
             <>
-              <p className="text-sm text-muted-foreground">
-                {keys.error?.message ??
-                  "保存すると、このブラウザで同じ GitHub アカウントから90日間使えます。"}
+              <Label htmlFor="writing-api-key">{providers[keyProvider].keyLabel} の API キー</Label>
+              <p className="-mt-2 text-xs text-muted-foreground">
+                キーは
+                <a
+                  className="mx-1 underline underline-offset-2 hover:text-foreground"
+                  href={providers[keyProvider].keyUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {providers[keyProvider].keyLabel}
+                </a>
+                で発行できます。
               </p>
-              {keys.isSuccess && (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    disabled={busy || !apiKey.trim()}
-                    onClick={() => updateKey(apiKey.trim())}
-                  >
-                    {saved ? "保存済みキーを更新" : "このブラウザに保存"}
-                  </Button>
-                  {saved && (
-                    <Button variant="ghost" disabled={busy} onClick={() => updateKey(null)}>
-                      保存済みキーを削除
-                    </Button>
+              <Input
+                id="writing-api-key"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={512}
+                value={apiKey}
+                disabled={busy}
+                placeholder={saved ? "空欄なら保存済みキーを使用" : undefined}
+                onChange={(event) => setApiKey(event.target.value)}
+              />
+              {online ? (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    {keys.error?.message ??
+                      "保存すると、このブラウザで同じ GitHub アカウントから90日間使えます。"}
+                  </p>
+                  {keys.isSuccess && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        disabled={busy || !apiKey.trim()}
+                        onClick={() => updateKey(apiKey.trim())}
+                      >
+                        {saved ? "保存済みキーを更新" : "このブラウザに保存"}
+                      </Button>
+                      {saved && (
+                        <Button variant="ghost" disabled={busy} onClick={() => updateKey(null)}>
+                          保存済みキーを削除
+                        </Button>
+                      )}
+                    </div>
                   )}
-                </div>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  キーはこの画面を閉じると破棄されます。
+                </p>
               )}
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">キーはこの画面を閉じると破棄されます。</p>
+            <p className="text-sm text-muted-foreground">
+              Cloudflare Workers AI の API キーは不要です。
+            </p>
           )}
           <Label htmlFor="writing-instruction">追加の要望（任意）</Label>
           <Textarea
@@ -509,7 +524,9 @@ export function WritingAssist({
           )}
           <Button
             onClick={generate}
-            disabled={busy || (!saved && !apiKey.trim()) || body.length > 60_000}
+            disabled={
+              busy || (keyProvider !== null && !saved && !apiKey.trim()) || body.length > 60_000
+            }
           >
             {pending ? "生成中…" : saveCheck ? "yomiyasu・tsuzuriでチェック" : "提案を生成"}
           </Button>

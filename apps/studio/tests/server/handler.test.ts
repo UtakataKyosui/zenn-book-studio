@@ -310,3 +310,22 @@ test("校正は Accept が JSON なら指摘の配列を、それ以外は同じ
   assert.match(markdown, /誤字がある/);
   assert.ok(!markdown.includes("原稿にない文"));
 });
+
+test("ローカル版は Workers AI のモデルを、API キーを求めずに使えないと返す", async () => {
+  const { origin, post } = await start();
+  const local = fetch;
+  const upstream = vi.fn();
+  vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    if (new Request(input, init).url.startsWith(origin)) return local(input, init);
+    return upstream();
+  });
+  const response = await post("POST", "/api/writing-assist", {
+    model: "workers-ai/@cf/openai/gpt-oss-120b",
+    task: "continue",
+    body: "原稿",
+    instruction: "",
+  });
+  assert.equal(response.status, 400);
+  assert.match(await response.text(), /オンライン版/);
+  assert.equal(upstream.mock.calls.length, 0);
+});

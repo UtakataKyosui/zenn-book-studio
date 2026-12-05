@@ -25,7 +25,7 @@ async function openDraft(page: Page, online: boolean, savedKey = online) {
     route.fulfill({ json: { available: false, length: 0, truncated: false } }),
   );
   await page.route("**/api/writing-keys", (route) =>
-    route.fulfill({ json: { anthropic: savedKey, openai: false } }),
+    route.fulfill({ json: { anthropic: savedKey, openai: false, workersAi: false } }),
   );
   await page.route("**/api/source?**", async (route) => {
     if (new URL(route.request().url()).searchParams.get("id") !== "books/demo/intro.md")

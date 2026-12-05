@@ -12,11 +12,12 @@
 import * as zod from "zod";
 
 /**
- * @summary Report which providers have a key saved in this browser.
+ * @summary Report which providers have a key saved in this browser, and whether the Worker offers Workers AI.
  */
 export const GetWritingKeysResponse = zod.object({
   anthropic: zod.boolean(),
   openai: zod.boolean(),
+  workersAi: zod.boolean().describe("Whether the Worker has an AI binding, which needs no key."),
 });
 
 /**
@@ -60,13 +61,19 @@ export const GenerateWritingSuggestionBody = zod.object({
     "openai/gpt-6.1-terra",
     "openai/gpt-6-luna",
     "openai/gpt-5.4-mini",
+    "workers-ai/@cf/openai/gpt-oss-120b",
+    "workers-ai/@cf/openai/gpt-oss-20b",
+    "workers-ai/@cf/zai-org/glm-4.7-flash",
   ]),
   apiKey: zod
     .string()
     .min(1)
     .max(generateWritingSuggestionBodyApiKeyMax)
     .regex(generateWritingSuggestionBodyApiKeyRegExp)
-    .optional(),
+    .optional()
+    .describe(
+      "Required for anthropic/ and openai/ models on the local server. Not used for workers-ai/ models, which run on the Worker's AI binding.",
+    ),
   task: zod.enum(["review", "rewrite", "continue"]),
   compareRewrite: zod
     .boolean()
