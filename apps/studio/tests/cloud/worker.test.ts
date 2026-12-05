@@ -2,6 +2,7 @@ import { GetLibraryResponse } from "../../src/shared/api.zod.ts";
 import assert from "node:assert/strict";
 import { test, vi, afterEach } from "vite-plus/test";
 import worker from "../../src/cloud/worker.ts";
+import { writingProgressType } from "../../src/shared/writing-progress.ts";
 import {
   readSession,
   seal,
@@ -189,7 +190,10 @@ test("保存した API キーは同じ GitHub アカウントだけが再ログ�
   assert.doesNotMatch(header, /test-saved-key/);
   const stored = header.split(";")[0];
   const signedIn = later + "; " + stored;
-  assert.deepEqual(await (await call(path, signedIn)).json(), { anthropic: true, openai: false });
+  assert.deepEqual(await (await call(path, signedIn)).json(), {
+    anthropic: true,
+    openai: false,
+  });
   assert.deepEqual(await (await call(path, other + "; " + stored)).json(), {
     anthropic: false,
     openai: false,
@@ -1134,4 +1138,111 @@ test("オンライン版で作成元のブランチから article/・book/ の�
   assert.equal(response.status, 200);
   assert.deepEqual(created, [{ ref: "refs/heads/article/new-post", sha: "draft-sha" }]);
   assert.match(response.headers.get("Set-Cookie")!, /Secure; HttpOnly/);
+});
+
+const accountId = "0123456789abcdef0123456789abcdef";
+
+function cloudflareRest(content: string, model = "@cf/openai/gpt-oss-120b") {
+  const upstream = vi.fn(async (_url: string, _init?: RequestInit) =>
+    Response.json({
+      success: true,
+      result: {
+        id: "chatcmpl-test",
+        object: "chat.completion",
+        created: 1,
+        model,
+        choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      },
+    }),
+  );
+  vi.stubGlobal("fetch", (input: string | URL | Request, init?: RequestInit) =>
+    upstream(new Request(input, init).url, init),
+  );
+  return upstream;
+}
+
+async function loginCookie() {
+  return (
+    await writeSession(
+      {
+        token: "user-token",
+        login: "author",
+        userId: 1,
+        repo: "author/manuscripts",
+        branch: "main",
+        expires: Date.now() + 600_000,
+      },
+      env,
+    )
+  ).split(";")[0];
+}
+
+test("Workers AI の執筆補助は入力された資格情報で、そのアカウントの REST API を呼ぶ", async () => {
+  const upstream = cloudflareRest("続き");
+  const cookie = await loginCookie();
+  const send = (data: object) =>
+    worker.fetch(
+      new Request(origin + "/api/writing-assist", {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify(data),
+      }),
+      env,
+    );
+  const draft = {
+    model: "workers-ai/@cf/openai/gpt-oss-120b",
+    task: "continue",
+    body: "原稿",
+    instruction: "",
+  };
+
+  for (const credentials of [{}, { apiKey: "token" }, { accountId }]) {
+    const rejected = await send({ ...draft, ...credentials });
+    assert.equal(rejected.status, 400);
+    assert.match(await rejected.text(), /アカウント ID と API トークン/);
+  }
+  assert.equal((await send({ ...draft, apiKey: "token", accountId: "../../other" })).status, 400);
+  assert.equal(upstream.mock.calls.length, 0);
+
+  const result = await send({ ...draft, apiKey: "cf-token", accountId });
+  assert.equal(result.status, 200);
+  assert.equal(await result.text(), "続き");
+  assert.ok(upstream.mock.calls.length > 0);
+  for (const [url, init] of upstream.mock.calls) {
+    assert.ok(url.startsWith(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/`));
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer cf-token");
+  }
+});
+
+test("Workers AI の推敲は進捗の NDJSON を流し、最後に結果を返す", async () => {
+  cloudflareRest("推敲した本文。", "@cf/zai-org/glm-4.7-flash");
+  const response = await worker.fetch(
+    new Request(origin + "/api/writing-assist", {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        "Content-Type": "application/json",
+        Accept: writingProgressType,
+        Cookie: await loginCookie(),
+      },
+      body: JSON.stringify({
+        model: "workers-ai/@cf/zai-org/glm-4.7-flash",
+        apiKey: "cf-token",
+        accountId,
+        task: "rewrite",
+        body: "原稿の本文。",
+        instruction: "",
+      }),
+    }),
+    env,
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Content-Type"), writingProgressType);
+  const events = (await response.text())
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(events.at(-1), { type: "result", result: "推敲した本文。" });
+  assert.ok(events.some((event) => event.type === "progress"));
 });

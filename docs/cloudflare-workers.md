@@ -42,9 +42,17 @@ Client IDとClient secretをWorkerのSecretへ設定します。秘密情報を 
 | `SESSION_SECRET`       | 32文字以上のランダムな暗号化鍵               |
 
 `RENDER_URL` や `RENDER_TOKEN` は不要です。
-`SESSION_SECRET` を変更すると既存セッションは無効になります。
-CookieはSecure・HttpOnly・SameSite=Laxで、GitHubトークンはAES-GCMで暗号化します。
-書き込みAPIは同一OriginのJSONリクエストだけを受け付けます。
+
+### Workers AI
+
+AI 執筆補助の Workers AI のモデルは、Worker の `AI` バインディングを使いません。利用者が画面で入力した Cloudflare のアカウント ID と API トークンで、そのアカウントの REST API を呼びます。Worker に設定する Secret や binding はなく、利用料は利用者自身のアカウントに課金されます。
+
+- 入力された資格情報は保存せず、リクエストごとに使います。API トークンには「Workers AI」の Read と「AI Gateway」の Run の権限が必要です。料金と無料枠は [Workers AI の料金](https://developers.cloudflare.com/workers-ai/platform/pricing/) を確認してください。
+- 呼び出しは AI Gateway（既定のゲートウェイ `default`）を通ります。原稿をリクエストログに残さないよう `collectLog: false` を付けています。ゲートウェイ側の設定は変更しません。
+- 使えるモデルは `@cf/openai/gpt-oss-120b`、`@cf/openai/gpt-oss-20b`、`@cf/zai-org/glm-4.7-flash` です。いずれも文脈長 128,000 トークン以上で、Zero data retention の対象です。追加するときは `apps/studio/openapi.yaml` の `model` に `workers-ai/<モデル ID>` を足し、`vp run @utakatakyosui/zenn-book-studio#generate:api` で `src/shared/api.zod.ts` を再生成します。
+  `SESSION_SECRET` を変更すると既存セッションは無効になります。
+  CookieはSecure・HttpOnly・SameSite=Laxで、GitHubトークンはAES-GCMで暗号化します。
+  書き込みAPIは同一OriginのJSONリクエストだけを受け付けます。
 
 `APP_ORIGIN` と異なるオリジンへのリクエストは403になります。
 たとえば `<version-prefix>-<worker-name>.<subdomain>.workers.dev` 形式の[バージョンURL](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/)も対象です。

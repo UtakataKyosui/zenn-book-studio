@@ -105,6 +105,57 @@ test("オンライン版でキーを保存し、入力なしで提案を生成�
   await expect(dialog.getByRole("button", { name: "提案を生成" })).toBeDisabled();
 });
 
+test("Workers AIのモデルはアカウントIDとトークンを入力して使い、保存しない", async ({ page }) => {
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      json: { online: true, login: "author", repo: "author/manuscripts", branch: "main" },
+    }),
+  );
+  await page.route("**/api/library", (route) =>
+    route.fulfill({
+      json: {
+        files: ["books/demo/config.yaml", "books/demo/intro.md"],
+        online: true,
+        zenn: "",
+        pdf: true,
+      },
+    }),
+  );
+  await page.route("**/api/writing-keys", (route) =>
+    route.fulfill({ json: { anthropic: false, openai: false } }),
+  );
+  await page.route("**/api/style-guide", (route) =>
+    route.fulfill({ json: { available: false, length: 0, truncated: false } }),
+  );
+  const requests: Record<string, unknown>[] = [];
+  await page.route("**/api/writing-assist", async (route) => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ body: "続きの提案", contentType: "text/plain; charset=utf-8" });
+  });
+  await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await page.locator('[data-id="books/demo/intro.md"]').click();
+  await page.getByRole("button", { name: "AI 執筆補助" }).click();
+  const dialog = page.getByRole("dialog", { name: "AI 執筆補助" });
+  await dialog.getByLabel("モデル").selectOption("workers-ai/@cf/openai/gpt-oss-120b");
+  await dialog.getByLabel("依頼内容").selectOption("continue");
+  await expect(dialog.getByText("AI Gateway のリクエストログにも記録しません")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "このブラウザに保存" })).toHaveCount(0);
+  const generate = dialog.getByRole("button", { name: "提案を生成" });
+  await expect(generate).toBeDisabled();
+  await dialog.getByLabel("Cloudflare のアカウント ID").fill("0123456789abcdef0123456789abcdef");
+  await expect(generate).toBeDisabled();
+  await dialog.getByLabel("Cloudflare の API トークン").fill("cf-token");
+  await generate.click();
+  await expect(dialog.getByText("続きの提案")).toBeVisible();
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({
+    model: "workers-ai/@cf/openai/gpt-oss-120b",
+    accountId: "0123456789abcdef0123456789abcdef",
+    apiKey: "cf-token",
+  });
+});
+
 test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Zenn記法をプレビューする", async ({
   page,
 }, testInfo) => {

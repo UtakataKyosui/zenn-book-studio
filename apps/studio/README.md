@@ -47,6 +47,10 @@ Markdown の編集画面で「AI 執筆補助」を開くと、校正・改善�
 
 ローカル版とオンライン版で、Claude と OpenAI のモデルを提供元ごとに選択できます。Claude は [Claude Console](https://platform.claude.com/)、GPT は [OpenAI Platform](https://platform.openai.com/api-keys) で発行した API キーを入力し、「提案を生成」を押します。Studio のサーバーが Mastra のモデルルーターを使って選択した提供元に直接リクエストします。API 利用料は各提供元でサブスクと別に計算されます。
 
+オンライン版では、[Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/) のモデルも選べます。Cloudflare のアカウント ID と、「Workers AI」の Read と「AI Gateway」の Run の権限を持つ API トークンを入力すると、本文と追加の要望は入力したアカウントの Workers AI へ送信されます。利用料は Studio の運用者ではなく、そのアカウントに課金されます。アカウント ID とトークンは保存せず、画面を閉じると破棄されます。選べるモデルは Cloudflare の Zero data retention の対象で、Studio は AI Gateway のリクエストログに記録しない設定（`collectLog: false`）で呼び出します。
+
+ローカル版でも同じ入力で使えます。Studio のサーバーが入力された資格情報で Cloudflare の REST API（`api.cloudflare.com`）を呼び、トークンは `api.cloudflare.com` と `gateway.ai.cloudflare.com` にだけ送ります。
+
 Claude のサブスクリプション（Pro / Max）だけで使いたい場合、サブスク用のトークンを Studio に入力することはできません（第三者アプリによるモデル呼び出しは規約で認められていません）。代わりに `zenn-book-studio mcp [原稿ディレクトリ]` で起動する MCP サーバーを Claude Code や Claude Desktop に登録すると、この AI 執筆補助（校正・推敲・続きを書く・独立レビュー）と保存前チェックの AI 校正を、公式クライアントのモデルが同じ依頼文で行います。Studio は原稿の取得、依頼の準備、Zenn 記法の保護と提案の検証だけを担当し、原稿は保存しません。登録コマンドは「AI 執筆補助」の「Claude のサブスクで使う（MCP 連携）」に表示され、コピーできます。詳しくは [packages/mcp/README.md](../../packages/mcp/README.md) を参照してください。
 
 オンライン版の「このブラウザに保存」は、提供元ごとのキーを GitHub アカウントに紐づけた暗号化 Cookie に90日間保存します。次回はキー欄を空にして生成できます。同じ画面で更新・削除でき、ブラウザのサイトデータを消去しても削除されます。保存機能の追加前からログインしている場合は、GitHub に再ログインしてください。
@@ -69,7 +73,7 @@ AI 校正の API 料金は利用者のキーに課金されます。オンライ
 
 [tsuzuri](https://github.com/MaryCache/tsuzuri) は revision `39dc9b4226a6b81ac475309f52a4afffedffe521` の既存原稿のレビュー方針を Mastra のスキルとして組み込みます。文の役割・前の文との接続・核と衛星の関係・読み手の負担を確認し、執筆意図が未提供なら推測として扱います。yomiyasu と合わせて1回のモデル呼び出しで指摘を返します。Python の `check`、`.tsuzuri` 記録・`.tsz` の生成、執筆意図の履歴管理は実行しません。MIT ライセンスは `third-party/tsuzuri/LICENSE` に同梱しています。
 
-「思考深度」で、モデルが回答前に考える量を「浅い」「標準」「深い」から選べます。Claude には adaptive thinking と effort、OpenAI には reasoning effort として渡します。「モデルの既定」ではどちらも送らず、各モデルの既定値で動きます。深くするほど時間と出力トークン（料金）が増えます。対応していない値を OpenAI のモデルが受け取った場合、その指定は無視されます。
+「思考深度」で、モデルが回答前に考える量を「浅い」「標準」「深い」から選べます。Claude には adaptive thinking と effort、OpenAI には reasoning effort として渡します。Workers AI では gpt-oss にだけ reasoning effort を渡し、GLM-4.7 Flash には指定を送りません。「モデルの既定」ではどちらも送らず、各モデルの既定値で動きます。深くするほど時間と出力トークン（料金）が増えます。対応していない値を OpenAI のモデルが受け取った場合、その指定は無視されます。
 
 モデルへの指示には、Zenn 独自の記法（メッセージ、折りたたみ、ファイル名付きコード、リンクカードや埋め込み、画像の幅指定、数式、脚注など）の説明を含めます。「本文の推敲」では送信前の前処理として、これらのブロックを `zenn-preserved` の目印に置き換えます。モデルが目印を残した位置へ、元の記法を一字も変えずに戻します。目印が欠けた・重複した提案や、目印を展開して記法を書き換えた提案は、問題点と元の提案をモデルに渡して1回だけ作り直させます（「Zenn 記法の修正を依頼中」と表示し、その分の API 利用料がかかります）。作り直しても直らなければ、反映できないエラーになります。比較時の所要時間とトークン数には作り直しの分を含めます。
 
@@ -79,6 +83,7 @@ AI 校正の API 料金は利用者のキーに課金されます。オンライ
 
 - Claude — Sonnet 5.5（初期選択）、Opus 5.5、Haiku 5.5、Fable 5.2、Sonnet 4.6
 - OpenAI — GPT-6.2 Sol、GPT-6.2 Astra、GPT-6.1 Terra、GPT-6 Luna、GPT-5.4 mini
+- Cloudflare Workers AI（Cloudflare のアカウント ID と API トークンを入力）— gpt-oss-120b、gpt-oss-20b、GLM-4.7 Flash
 
 ## Dashboardの検索
 

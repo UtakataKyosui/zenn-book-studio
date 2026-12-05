@@ -39,11 +39,12 @@ export const UpdateWritingKeyBody = zod.object({
 export const UpdateWritingKeyResponse = zod.void();
 
 /**
- * @summary Generate a writing suggestion through Mastra using a request-scoped API key.
+ * @summary Generate a writing suggestion through Mastra, using a request-scoped API key or, for workers-ai/ models, a request-scoped Cloudflare account ID and API token.
  */
 export const generateWritingSuggestionBodyApiKeyMax = 512;
 
 export const generateWritingSuggestionBodyApiKeyRegExp = new RegExp("^[!-~]+$");
+export const generateWritingSuggestionBodyAccountIdRegExp = new RegExp("^[0-9a-f]{32}$");
 export const generateWritingSuggestionBodyBodyMax = 60000;
 
 export const generateWritingSuggestionBodyInstructionMax = 2000;
@@ -60,13 +61,26 @@ export const GenerateWritingSuggestionBody = zod.object({
     "openai/gpt-6.1-terra",
     "openai/gpt-6-luna",
     "openai/gpt-5.4-mini",
+    "workers-ai/@cf/openai/gpt-oss-120b",
+    "workers-ai/@cf/openai/gpt-oss-20b",
+    "workers-ai/@cf/zai-org/glm-4.7-flash",
   ]),
   apiKey: zod
     .string()
     .min(1)
     .max(generateWritingSuggestionBodyApiKeyMax)
     .regex(generateWritingSuggestionBodyApiKeyRegExp)
-    .optional(),
+    .optional()
+    .describe(
+      "The provider API key for anthropic/ and openai/ models. For workers-ai/ models, a Cloudflare API token with Workers AI Read and AI Gateway Run. Always required for workers-ai/ models; it is never saved.",
+    ),
+  accountId: zod
+    .string()
+    .regex(generateWritingSuggestionBodyAccountIdRegExp)
+    .optional()
+    .describe(
+      "The Cloudflare account ID that Workers AI is called for. Required for workers-ai/ models; not used for other models. It is never saved.",
+    ),
   task: zod.enum(["review", "rewrite", "continue"]),
   compareRewrite: zod
     .boolean()

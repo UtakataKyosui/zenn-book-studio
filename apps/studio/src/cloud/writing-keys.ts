@@ -1,15 +1,15 @@
 import { cookie, cookieValue, seal, unseal, type CloudEnv, type Session } from "./auth.ts";
-import type { WritingProvider } from "../shared/writing-assist.ts";
+import type { KeyedWritingProvider } from "../shared/writing-assist.ts";
 
 const maxAge = 90 * 24 * 60 * 60;
-const cookieName = (provider: WritingProvider, userId: number) =>
+const cookieName = (provider: KeyedWritingProvider, userId: number) =>
   "__Host-studio-writing-" + provider + "-" + userId;
 
 export async function readWritingKey(
   request: Request,
   env: CloudEnv,
   session: Session,
-  provider: WritingProvider,
+  provider: KeyedWritingProvider,
 ) {
   if (!session.userId) return null;
   const name = cookieName(provider, session.userId);
@@ -22,7 +22,7 @@ export async function readWritingKey(
 export async function writeWritingKey(
   env: CloudEnv,
   userId: number,
-  provider: WritingProvider,
+  provider: KeyedWritingProvider,
   apiKey: string | null,
 ) {
   const name = cookieName(provider, userId);

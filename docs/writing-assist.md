@@ -14,6 +14,18 @@
 - Processor（`writing-processors.ts`）はモジュールに1つだけ置き、状態を持ちません。リクエストごとの状態（目印に置き換えたブロック、取得したリンク先など）は `RequestContext` に入れます。Worker の isolate は同時に複数のリクエストを処理するためです。
 - スタイルガイド（`.zenn-studio/style.md`）は `styleGuide: true` のときだけ読み、すべての呼び出しのシステム指示に加えます。
 
+## Workers AI
+
+Worker では、`workers-ai/@cf/...` のモデルを `agents/models/ai-sdk` の `createAI({ accountId, apiToken, collectLog: false })` で作り、Agent の `model` に渡します。`createAI` は AI SDK v7 のモデル（`LanguageModelV4`）を返し、Mastra が受け取れます。`apps/studio/src/cloud/worker.ts` だけが `agents` を読み込み、生成したモデルを `generate-writing.ts` の `workersAi` として渡します。
+
+ローカル版は Node のサーバーで、`apps/studio/src/server/workers-ai-rest.ts` が `createAI({ accountId, apiToken, collectLog: false })` で Cloudflare の REST API（`api.cloudflare.com/client/v4/accounts/<アカウント ID>/ai/run/<モデル>`）を呼ぶモデルを作ります。アカウント ID は `^[0-9a-f]{32}$` に合うものだけを受け付けます（URL のパスに入るため）。資格情報はリクエストごとに受け取り、保存しません。`agents` は devDependency のまま `tsdown` が `dist/server` の別チャンク（約 170 KB）に取り込み、Workers AI のモデルを選んだときだけ動的 import で読み込みます。`dist/server` は 432 KB から 604 KB になりますが、利用者に追加の依存はありません。
+
+- 利用者が入力した Cloudflare のアカウント ID と API トークン（Workers AI Read と AI Gateway Run）で、そのアカウントの REST API（`api.cloudflare.com`）を呼びます。利用料は利用者のアカウントに課金され、Worker を動かすアカウントには課金されません。そのため許可リストや回数制限は設けていません。
+- アカウント ID とトークンは、リクエストごとに受け取るだけで、Cookie にもサーバーにも保存しません。
+- 思考深度は `providerOptions.cloudflare.reasoningEffort` で渡します。
+- `review` の構造化出力は、`response_format: json_schema` として REST API に渡ります。完了理由は `stop` に正規化され、`length` は他の提供元と同じく 422 になります。
+- `collectLog: false` は AI Gateway のリクエストログに原稿を残さない設定です。
+
 ## 推敲の自己修正
 
 Zenn 記法の目印が欠けた・重複した・展開された案は、失敗の理由（`problem`）と元の案（`rejected`）をモデルに渡して1回だけ作り直させます。作り直しても直らなければ 422 です。YAML ヘッダーを含む案は作り直さずに 422 にします。
@@ -33,15 +45,16 @@ Zenn 記法の目印が欠けた・重複した・展開された案は、失敗
 
 実モデルでの評価は未実施です。模擬応答のテストと、ローカルの workerd（Wrangler 4.140.0、互換日付 2026-09-30）で次を確認しました。
 
-| 項目                                                 | 状況                                                                                     |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Worker 内での Agent・Workflow の実行                 | 確認済み（模擬応答）                                                                     |
-| Worker 内でのリンク先の取得                          | ローカルの workerd から https://example.com の取得に成功。本番の Cloudflare からは未確認 |
-| 思考深度ごとの時間・トークン・質                     | 未実施                                                                                   |
-| 目印の保持率、422 の割合、自己修正で減る割合         | 未実施。比較の応答の `repairs` と、`elapsedMs`・`tokens`（作り直し分を含む）で測れます   |
-| リンク先との食い違いの指摘、根拠のない追記           | 未実施                                                                                   |
-| 180 秒のタイムアウトと 32,000 トークンの上限         | 未実施。推敲の比較は作り直しを含めて最大4回の呼び出しを 180 秒で行います                 |
-| Workers Free の CPU 時間、起動時間（gzip で約1.9MB） | 未実施                                                                                   |
+| 項目                                                      | 状況                                                                                                                                                      |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worker 内での Agent・Workflow の実行                      | 確認済み（模擬応答）                                                                                                                                      |
+| Workers AI の実モデル（gpt-oss・GLM）での校正・推敲・続き | 未実施。Worker とローカル版のどちらも、REST API の宛先の URL と `Authorization` ヘッダーを `fetch` の模擬で確認しただけで、実トークンでの呼び出しは未実施 |
+| Worker 内でのリンク先の取得                               | ローカルの workerd から https://example.com の取得に成功。本番の Cloudflare からは未確認                                                                  |
+| 思考深度ごとの時間・トークン・質                          | 未実施                                                                                                                                                    |
+| 目印の保持率、422 の割合、自己修正で減る割合              | 未実施。比較の応答の `repairs` と、`elapsedMs`・`tokens`（作り直し分を含む）で測れます                                                                    |
+| リンク先との食い違いの指摘、根拠のない追記                | 未実施                                                                                                                                                    |
+| 180 秒のタイムアウトと 32,000 トークンの上限              | 未実施。推敲の比較は作り直しを含めて最大4回の呼び出しを 180 秒で行います                                                                                  |
+| Workers Free の CPU 時間、起動時間（gzip で約1.9MB）      | 未実施                                                                                                                                                    |
 
 ### 実モデルを使う評価
 

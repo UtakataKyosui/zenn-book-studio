@@ -27,9 +27,11 @@ import { bookCovers, writeBookCover } from "./book-cover-file.ts";
 import { decodeCover } from "../shared/book-cover.ts";
 import { styleGuideStatus } from "../shared/style-guide.ts";
 import { decode } from "../shared/validate.ts";
+import { writingProvider } from "../shared/writing-assist.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
 import { readStyleGuide } from "./style-guide-file.ts";
 import { streamWritingSuggestion } from "./writing-progress.ts";
+import { restWorkersAi } from "./workers-ai-rest.ts";
 import {
   generateWritingReview,
   generateWritingSuggestion,
@@ -221,7 +223,18 @@ export function createStudioHandler({
           const input = decode(GenerateWritingSuggestionBody, data, () =>
             Error(invalidWritingRequest),
           );
-          if (!input.apiKey) throw Error("選んだ提供元の API キーを入力してください");
+          const cloudflare = writingProvider(input.model) === "workers-ai";
+          if (cloudflare ? !input.apiKey || !input.accountId : !input.apiKey)
+            throw Error(
+              cloudflare
+                ? "Cloudflare のアカウント ID と API トークンを入力してください"
+                : "選んだ提供元の API キーを入力してください",
+            );
+          // Awaited before the busy check, so nothing runs between the check and `writing = true`.
+          const workersAi =
+            cloudflare && input.accountId && input.apiKey
+              ? await restWorkersAi(input.accountId, input.apiKey)
+              : undefined;
           if (writing) {
             send(res, "text/plain; charset=utf-8", "別の提案を生成中です", 409);
             return true;
@@ -229,6 +242,7 @@ export function createStudioHandler({
           const request = {
             ...input,
             apiKey: input.apiKey,
+            workersAi,
             resolveLinks: researchLinks,
             styleRules: input.styleGuide ? readStyleGuide(library.root)?.text : undefined,
           };
