@@ -253,7 +253,7 @@ async function writing<T>(
   }
   throw new WritingGenerationError(
     writingProvider(request.model) === "workers-ai"
-      ? "提案を取得できませんでした。Workers AI のモデルの状態と利用枠を確認してください"
+      ? "提案を取得できませんでした。Cloudflare のアカウント ID、API トークンの権限、Workers AI の利用枠を確認してください"
       : "提案を取得できませんでした。API キー、モデルへのアクセス権、API の利用枠を確認してください",
     502,
   );
