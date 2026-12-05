@@ -9,6 +9,7 @@ import {
   DeleteChapterBody,
   GenerateWritingSuggestionBody,
   ListRepositoriesQueryParams,
+  GetOriginBranchQueryParams,
   ListBranchesQueryParams,
   UpdateBookCoverBody,
   RenameBookBody,
@@ -110,6 +111,19 @@ export function createStudioHandler({
             () => Error("リポジトリとページ番号を確認してください"),
           );
           send(res, "application/json", JSON.stringify(await workspace.branches(repo, page)));
+          return true;
+        }
+        if (workspace && url.pathname === "/api/origin-branch") {
+          const { id: entry } = decode(
+            GetOriginBranchQueryParams,
+            Object.fromEntries(url.searchParams),
+            () => Error("原稿のパスが正しくありません"),
+          );
+          send(
+            res,
+            "application/json",
+            JSON.stringify({ branch: await workspace.originBranch(entry) }),
+          );
           return true;
         }
         const asset = readAsset(decodeURIComponent(url.pathname), library.root);

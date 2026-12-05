@@ -6,6 +6,7 @@ import {
   GenerateWritingSuggestionBody,
   UpdateWritingKeyBody,
   ListRepositoriesQueryParams,
+  GetOriginBranchQueryParams,
   ListBranchesQueryParams,
   UpdateBookCoverBody,
   RenameBookBody,
@@ -26,6 +27,7 @@ import {
   styleGuideStatus,
   styleGuideTooLarge,
 } from "../shared/style-guide.ts";
+import { originBranch, originBranchId } from "../shared/origin-branch.ts";
 import { decode } from "../shared/validate.ts";
 import { writingProvider } from "../shared/writing-assist.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
@@ -390,6 +392,16 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     return text("Method not allowed", 405);
   }
   if (!session.repo || !session.branch) throw new HttpError(409, "原稿リポジトリを開いてください");
+  if (url.pathname === "/api/origin-branch" && request.method === "GET") {
+    const { id } = decode(
+      GetOriginBranchQueryParams,
+      Object.fromEntries(url.searchParams),
+      () => new HttpError(400, "原稿のパスが正しくありません"),
+    );
+    if (!originBranchId.test(id)) throw new HttpError(400, "原稿のパスが正しくありません");
+    const library = new GithubLibrary(session.token, session.repo, session.branch);
+    return json({ branch: await originBranch((path) => library.api(path), session.branch, id) });
+  }
   if (url.pathname === "/api/writing-assist" && request.method === "POST") {
     const input = decode(
       GenerateWritingSuggestionBody,

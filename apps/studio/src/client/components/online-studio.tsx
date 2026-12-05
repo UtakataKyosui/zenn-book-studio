@@ -27,6 +27,7 @@ export function OnlineStudio() {
     try {
       await queryClient.cancelQueries({ queryKey: ["library"] });
       queryClient.removeQueries({ queryKey: ["library"] });
+      queryClient.removeQueries({ queryKey: ["origin-branch"] });
       await session.refetch();
     } finally {
       setResetting(false);

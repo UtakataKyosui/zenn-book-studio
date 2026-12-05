@@ -581,6 +581,52 @@ test("remote branch listing works before a repository is selected and encodes pa
   );
 });
 
+test("the origin branch of a draft comes from the pull request that added it", async () => {
+  const cookie = (
+    await writeSession(
+      {
+        token: "user-token",
+        login: "author",
+        repo: "author/manuscripts",
+        branch: "main",
+        expires: Date.now() + 600_000,
+      },
+      env,
+    )
+  ).split(";")[0];
+  const urls: string[] = [];
+  vi.stubGlobal("fetch", async (input: string) => {
+    urls.push(input);
+    return Response.json(
+      input.includes("/pulls")
+        ? [{ head: { ref: "article/new-post" }, merged_at: "2026-12-01T00:00:00Z" }]
+        : [{ sha: "newer" }, { sha: "added" }],
+    );
+  });
+  const ask = (id: string) =>
+    worker.fetch(
+      new Request(origin + "/api/origin-branch?id=" + encodeURIComponent(id), {
+        headers: { Cookie: cookie },
+      }),
+      env,
+    );
+  const found = await ask("articles/new-post.md");
+  assert.equal(found.status, 200);
+  assert.deepEqual(await found.json(), { branch: "article/new-post" });
+  assert.deepEqual(urls, [
+    "https://api.github.com/repos/author/manuscripts/commits?sha=main&path=articles%2Fnew-post.md&per_page=100&page=1",
+    "https://api.github.com/repos/author/manuscripts/commits/added/pulls",
+  ]);
+  urls.length = 0;
+  assert.equal((await ask("../package.json")).status, 400);
+  assert.equal((await ask("articles/nested/post.md")).status, 400);
+  assert.deepEqual(urls, []);
+  vi.stubGlobal("fetch", async (input: string) =>
+    Response.json(input.includes("/pulls") ? [] : [{ sha: "direct" }]),
+  );
+  assert.deepEqual(await (await ask("articles/new-post.md")).json(), { branch: null });
+});
+
 test("online PDF snapshots include the book cover without a Markdown reference", async () => {
   const { call, current } = await start();
   current()["books/demo/config.yaml"] = "title: 表紙付きの本\nchapters: []\n";

@@ -117,6 +117,43 @@ test("remote branches use separate local copies and preserve edits when switchin
   await assert.rejects(workspace.select("author/zenn", "--force"));
 });
 
+test("ローカルでも記事を追加したプルリクエストのブランチを GitHub から調べる", async () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-origin-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const calls: string[] = [];
+  const workspace = localWorkspace(openLibrary(root), async () => {}, {
+    directory: join(root, "cache"),
+    runGh: async (args) => {
+      if (args[0] === "repo") {
+        execFileSync("git", ["init", "--initial-branch", "main", args[3]]);
+        execFileSync("git", [
+          "-C",
+          args[3],
+          "remote",
+          "add",
+          "origin",
+          "https://github.com/author/zenn.git",
+        ]);
+        return "";
+      }
+      calls.push(args[1]);
+      return JSON.stringify(
+        args[1].includes("/pulls")
+          ? [{ head: { ref: "article/new-post" }, merged_at: "2026-12-01T00:00:00Z" }]
+          : [{ sha: "added" }],
+      );
+    },
+  });
+  assert.equal(await workspace.originBranch("articles/new-post.md"), null);
+  assert.deepEqual(calls, []);
+  await workspace.select("author/zenn");
+  assert.equal(await workspace.originBranch("articles/new-post.md"), "article/new-post");
+  assert.deepEqual(calls, [
+    "repos/author/zenn/commits?sha=main&path=articles%2Fnew-post.md&per_page=100&page=1",
+    "repos/author/zenn/commits/added/pulls",
+  ]);
+});
+
 test("ローカルのセッションは開いている原稿ディレクトリ用のMCPサーバーの起動方法を返す", () => {
   const root = mkdtempSync(join(tmpdir(), "studio-mcp-"));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));

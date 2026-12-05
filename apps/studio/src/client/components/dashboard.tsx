@@ -1,4 +1,5 @@
-import { BookOpen, FileText, ArrowUpRight, Search } from "lucide-react";
+import { BookOpen, FileText, ArrowUpRight, GitBranch, Search } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,24 @@ import type { SearchDocument } from "@/lib/semantic-search";
 import { coverUrl } from "../../shared/book-cover";
 
 const ALL = "__all__";
+
+/** Where a draft came from. Shows nothing while loading, or when GitHub cannot tell. */
+function OriginBranch({ id }: { id: string }) {
+  const origin = useQuery({
+    queryKey: ["origin-branch", id],
+    queryFn: () => api.originBranch(id),
+    staleTime: 5 * 60_000,
+  });
+  if (!origin.data) return null;
+  return (
+    <p className="mt-1 flex w-full items-center gap-1 text-sm text-muted-foreground">
+      <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
+      <span className="truncate" title={origin.data}>
+        {origin.data}
+      </span>
+    </p>
+  );
+}
 
 export function Dashboard({
   library,
@@ -72,7 +91,7 @@ export function Dashboard({
     ...articles.map((id) => ({
       id,
       title: library?.articleTitles?.[id] ?? id.slice(9, -3),
-      label: id,
+      label: id.slice("articles/".length),
       detail: "Markdown",
       kind: "記事",
     })),
@@ -333,6 +352,9 @@ export function Dashboard({
                     <p className="mt-2 w-full truncate text-sm text-muted-foreground">
                       {entry.label}
                     </p>
+                    {library.publicationStatus?.[entry.id] === false && (
+                      <OriginBranch id={entry.id} />
+                    )}
                     <p className="mt-6 text-xs text-muted-foreground">{entry.detail} · 編集する</p>
                   </Button>
                 );
