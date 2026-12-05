@@ -51,23 +51,30 @@ function publicUrl(value: string) {
   return url;
 }
 
-async function readLimited(response: Response) {
+async function readLimited(response: Response, contentType: string) {
   const reader = response.body?.getReader();
   if (!reader) return "";
-  const decoder = new TextDecoder();
+  const charset = /;\s*charset\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i.exec(contentType);
+  let decoder: TextDecoder;
+  try {
+    decoder = new TextDecoder(charset?.[1] ?? charset?.[2] ?? charset?.[3] ?? "utf-8");
+  } catch {
+    decoder = new TextDecoder();
+  }
   let text = "";
   let size = 0;
   try {
     while (size < maxBytes) {
       const { done, value } = await reader.read();
       if (done) break;
-      size += value.byteLength;
-      text += decoder.decode(value, { stream: true });
+      const chunk = value.subarray(0, maxBytes - size);
+      size += chunk.byteLength;
+      text += decoder.decode(chunk, { stream: true });
     }
   } finally {
     await reader.cancel().catch(() => {});
   }
-  return text;
+  return text + decoder.decode();
 }
 
 const entities: Record<string, string> = {
@@ -115,12 +122,18 @@ function summarize(source: string, html: boolean) {
   };
 }
 
-async function fetchPage(link: string, signal: AbortSignal): Promise<LinkedPage> {
+type FetchPage = (url: URL, init: RequestInit) => Promise<Response>;
+
+async function fetchPage(
+  link: string,
+  signal: AbortSignal,
+  fetchResponse: FetchPage,
+): Promise<LinkedPage> {
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(fetchTimeout)]);
   let url = publicUrl(link);
   try {
     for (let redirects = 0; url && redirects <= maxRedirects; redirects++) {
-      const response = await fetch(url, {
+      const response = await fetchResponse(url, {
         redirect: "manual",
         headers: { Accept: "text/html, text/plain;q=0.9, text/markdown;q=0.9" },
         signal: timeout,
@@ -131,13 +144,14 @@ async function fetchPage(link: string, signal: AbortSignal): Promise<LinkedPage>
         url = publicUrl(new URL(location, url).href);
         continue;
       }
-      const type = response.headers.get("Content-Type")?.split(";")[0].trim() ?? "";
+      const contentType = response.headers.get("Content-Type") ?? "";
+      const type = contentType.split(";")[0].trim().toLowerCase();
       if (!response.ok || !/^text\/(?:html|plain|markdown)$|^application\/xhtml\+xml$/.test(type)) {
         await response.body?.cancel();
         break;
       }
       const html = type === "text/html" || type === "application/xhtml+xml";
-      const page = summarize(await readLimited(response), html);
+      const page = summarize(await readLimited(response, contentType), html);
       if (page.excerpt) return { url: link, ...page };
       break;
     }
@@ -147,6 +161,12 @@ async function fetchPage(link: string, signal: AbortSignal): Promise<LinkedPage>
   return { url: link, unavailable: true };
 }
 
-export function researchLinks(markdown: string, signal: AbortSignal) {
-  return Promise.all(manuscriptLinks(markdown).map((link) => fetchPage(link, signal)));
+export function researchLinks(
+  markdown: string,
+  signal: AbortSignal,
+  fetchResponse: FetchPage = fetch,
+) {
+  return Promise.all(
+    manuscriptLinks(markdown).map((link) => fetchPage(link, signal, fetchResponse)),
+  );
 }

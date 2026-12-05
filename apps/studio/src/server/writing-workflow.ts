@@ -6,11 +6,11 @@ import { z } from "zod";
 import { WritingComparison, writingInstructions } from "../shared/writing-assist.ts";
 import type { WritingStage } from "../shared/writing-progress.ts";
 import { independentReviewGuide } from "@utakatakyosui/zenn-manuscript/guides";
-import { researchLinks } from "@utakatakyosui/zenn-manuscript/links";
 import { fromWorkflowError, rejected, ZennNotationError } from "./writing-errors.ts";
 import {
   finishSuggestion,
   notationProblem,
+  sessionLinks,
   type WritingCall,
   type WritingSession,
 } from "./writing-processors.ts";
@@ -130,7 +130,7 @@ const researchStep = createStep({
     const { session } = rewriteRun(requestContext);
     if (session.research) {
       await writer.write(stage("research"));
-      await (session.linkedPages ??= researchLinks(session.body, session.signal));
+      await sessionLinks(session);
     }
     return inputData;
   },

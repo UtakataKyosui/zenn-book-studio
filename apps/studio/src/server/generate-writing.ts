@@ -21,6 +21,7 @@ import {
   zennNotationProcessor,
   type WritingCall,
   type WritingSession,
+  sessionLinks,
 } from "./writing-processors.ts";
 import {
   quotedFindings,
@@ -159,6 +160,7 @@ const variant = ({ text, elapsedMs, tokens, repairs }: Attempt) => ({
 
 type WritingRequest = WritingInput & {
   apiKey: string;
+  resolveLinks?: typeof researchLinks;
   /** The style guide the server read for a request with `styleGuide`, already capped. */
   styleRules?: string;
 };
@@ -183,6 +185,7 @@ async function writing<T>(
     effort,
     compareRewrite,
     researchLinks: research,
+    resolveLinks,
     styleRules,
   }: WritingRequest,
   disconnected: AbortSignal,
@@ -197,7 +200,7 @@ async function writing<T>(
     const agent = writingAgent(
       new ModelRouterLanguageModel({ id: model, apiKey }, [writingGateway]),
     );
-    const session: WritingSession = { task, body, research: !!research, signal };
+    const session: WritingSession = { task, body, research: !!research, resolveLinks, signal };
     return await run({
       session,
       generate: (stage, base, input, schema) =>
@@ -238,7 +241,7 @@ async function generateOnce(
 ) {
   if (session.research) {
     onStage?.("research");
-    await (session.linkedPages = researchLinks(session.body, session.signal));
+    await sessionLinks(session);
   }
   onStage?.("draft");
   return generate(

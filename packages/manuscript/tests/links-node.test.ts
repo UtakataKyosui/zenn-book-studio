@@ -1,4 +1,6 @@
+import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
+
 import { request } from "node:https";
 import { Readable } from "node:stream";
 import { EventEmitter } from "node:events";
@@ -7,6 +9,9 @@ import { researchLinks } from "../src/links-node.ts";
 
 vi.mock("node:dns/promises", () => ({ lookup: vi.fn() }));
 vi.mock("node:https", () => ({ request: vi.fn() }));
+
+const lookupAll =
+  vi.mocked<(hostname: string, options: { all: true }) => Promise<LookupAddress[]>>(lookup);
 
 const signal = new AbortController().signal;
 const url = "https://guide.example.com/intro";
@@ -26,10 +31,7 @@ test.each([
   "fe80::1",
   "fd00::1",
 ])("refuses any non-public DNS answer (%s) before connecting", async (address) => {
-  vi.mocked(lookup).mockResolvedValue([
-    publicAddress,
-    { address, family: address.includes(":") ? 6 : 4 },
-  ]);
+  lookupAll.mockResolvedValue([publicAddress, { address, family: address.includes(":") ? 6 : 4 }]);
   vi.stubGlobal(
     "fetch",
     vi.fn(
@@ -68,7 +70,7 @@ function serve(statusCode: number, headers: Record<string, string>, bytes?: Uint
 }
 
 test("connects using only previously checked addresses and checks DNS again on redirect", async () => {
-  vi.mocked(lookup)
+  lookupAll
     .mockResolvedValueOnce([publicAddress])
     .mockResolvedValueOnce([{ address: "127.0.0.1", family: 4 }]);
   vi.stubGlobal(
@@ -84,7 +86,7 @@ test("connects using only previously checked addresses and checks DNS again on r
 });
 
 test("decodes a Shift_JIS link excerpt using its Content-Type", async () => {
-  vi.mocked(lookup).mockResolvedValue([publicAddress]);
+  lookupAll.mockResolvedValue([publicAddress]);
   const bytes = Uint8Array.from([0x93, 0xfa, 0x96, 0x7b]); // 日本
   const headers = { "content-type": 'text/plain; charset="Shift_JIS"' };
   vi.stubGlobal(
