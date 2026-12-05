@@ -959,6 +959,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                   <BookCover
                     key={book}
                     book={book}
+                    title={library.data?.bookTitles?.[book] ?? book}
                     revision={library.data?.bookCovers?.[book]}
                     jpegRevision={library.data?.bookJpegCovers?.[book]}
                     online={library.data?.online === true}
