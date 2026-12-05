@@ -32,5 +32,8 @@ export function setBookTocDepth(configText: string, depth: TocDepth) {
   const newline = configText.includes("\r\n") ? "\r\n" : "\n";
   const bom = configText.startsWith("\uFEFF") ? "\uFEFF" : "";
   const formatted = document.toString().replaceAll("\n", newline);
-  return bom + (configText && !configText.endsWith("\n") ? formatted.replace(/(?:\r\n|\n)$/, "") : formatted);
+  return (
+    bom +
+    (configText && !configText.endsWith("\n") ? formatted.replace(/(?:\r\n|\n)$/, "") : formatted)
+  );
 }
