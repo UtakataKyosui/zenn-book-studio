@@ -78,6 +78,12 @@ export const GenerateWritingSuggestionBody = zod.object({
     "workers-ai/@cf/openai/gpt-oss-120b",
     "workers-ai/@cf/openai/gpt-oss-20b",
     "workers-ai/@cf/zai-org/glm-4.7-flash",
+    "workers-ai/@cf/moonshotai/kimi-k2.6",
+    "workers-ai/@cf/zai-org/glm-5.3",
+    "workers-ai/@cf/zai-org/glm-5.3-flash",
+    "workers-ai/@cf/qwen/qwen3.8-27b",
+    "workers-ai/@cf/nvidia/nemotron-3-120b-a12b",
+    "workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1017",
   ]),
   apiKey: zod
     .string()

@@ -39,6 +39,12 @@ const models: Record<Model, string> = {
   "workers-ai/@cf/openai/gpt-oss-120b": "gpt-oss-120b",
   "workers-ai/@cf/openai/gpt-oss-20b": "gpt-oss-20b（低遅延）",
   "workers-ai/@cf/zai-org/glm-4.7-flash": "GLM-4.7 Flash",
+  "workers-ai/@cf/moonshotai/kimi-k2.6": "Kimi K2.6",
+  "workers-ai/@cf/zai-org/glm-5.3": "GLM-5.3",
+  "workers-ai/@cf/zai-org/glm-5.3-flash": "GLM-5.3 Flash",
+  "workers-ai/@cf/qwen/qwen3.8-27b": "Qwen3.8 27B",
+  "workers-ai/@cf/nvidia/nemotron-3-120b-a12b": "Nemotron 3 120B",
+  "workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1017": "DeepSeek V4.1 Flash",
 };
 
 const providers = {
