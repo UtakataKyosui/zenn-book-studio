@@ -33,27 +33,15 @@ done
 
 mkdir -p "$work/app" "$work/manuscripts/books/demo"
 printf "title: 本\nchapters: [intro]\n" > "$work/manuscripts/books/demo/config.yaml"
-printf -- "---\ntitle: 章\n---\n\n本文\n" > "$work/manuscripts/books/demo/intro.md"
+printf -- "---\ntitle: 章\n---\n\n本文\n\n:::message\n注意書き\n:::\n" > "$work/manuscripts/books/demo/intro.md"
 cd "$work/app"
 npm init -y >/dev/null
 npm install --no-audit --no-fund "$archives"/*/*.tgz
 ./node_modules/.bin/zenn-book-studio --help
 ./node_modules/.bin/zenn-book-mcp --help
-# The MCP server answers an initialize request over stdio and lists the manuscripts.
-mcp=$(printf '%s\n' \
-  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"verify","version":"1"}}}' \
-  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_manuscripts","arguments":{}}}' |
-  timeout 20 ./node_modules/.bin/zenn-book-mcp "$work/manuscripts")
-[[ "$mcp" == *'books/demo/intro.md'* ]] || { echo "zenn-book-mcp did not list manuscripts" >&2; exit 1; }
-echo "zenn-book-mcp ok"
-mcp=$(printf '%s\n' \
-  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"verify","version":"1"}}}' \
-  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_manuscripts","arguments":{}}}' |
-  timeout 20 ./node_modules/.bin/zenn-book-studio mcp "$work/manuscripts")
-[[ "$mcp" == *'books/demo/intro.md'* ]] || { echo "zenn-book-studio mcp did not list manuscripts" >&2; exit 1; }
-echo "zenn-book-studio mcp ok"
+# Check both published CLI entry points over the MCP stdio protocol.
+node "$root/scripts/verify-mcp.mjs" ./node_modules/.bin/zenn-book-mcp "$work/manuscripts"
+node "$root/scripts/verify-mcp.mjs" ./node_modules/.bin/zenn-book-studio "$work/manuscripts" mcp
 node --input-type=module -e "
 import { openLibrary, renderZenn, renderBookPdf } from '@utakatakyosui/zenn-book-core';
 import { openGithubLibrary } from '@utakatakyosui/zenn-book-core/github';
