@@ -53,7 +53,7 @@ AI 執筆補助で Workers AI を使うとき、アカウント ID と API ト�
 | `CLOUDFLARE_CLIENT_SECRET` | 同じクライアントの Client secret                               |
 | `CLOUDFLARE_OAUTH_SCOPES`  | クライアントに登録したスコープを、スペース区切りで書いた文字列 |
 
-1. Cloudflare ダッシュボードの Manage Account → OAuth clients → Create client で、認可コードフローのクライアントを作ります。Token authentication method は `client_secret_basic`、Redirect URL は `<APP_ORIGIN>/auth/callback` ではなく `<APP_ORIGIN>/auth/cloudflare/callback` です。
+1. Cloudflare ダッシュボードの Manage Account → OAuth clients → Create client で、認可コードフローのクライアントを作ります。Token authentication method は `client_secret_basic`、Redirect URL は `<APP_ORIGIN>/auth/cloudflare/callback` です（GitHub 用の `/auth/callback` とは別です）。
 2. スコープは、Workers AI の実行と AI Gateway の Run に当たるものを選びます。名前は API トークンの権限名に対応します。一覧は `GET https://api.cloudflare.com/client/v4/oauth/scopes` で確認できます。アカウントの一覧（`GET /client/v4/accounts`）を読める権限も必要です。
 3. 登録したスコープを、そのまま `CLOUDFLARE_OAUTH_SCOPES` に設定します。
 
