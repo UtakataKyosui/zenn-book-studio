@@ -149,6 +149,7 @@ export function WritingAssist({
 }) {
   const [model, setModel] = useState<Model>("anthropic/claude-sonnet-5-5");
   const [apiKey, setApiKey] = useState("");
+  const [accountId, setAccountId] = useState("");
   const [task, setTask] = useState<Task>("review");
   const [instruction, setInstruction] = useState("");
   const [draftText, setDraftText] = useState("");
@@ -178,9 +179,10 @@ export function WritingAssist({
   const styleGuide = useQuery({ queryKey: ["style-guide"], queryFn: api.styleGuide, retry: false });
   const applyingStyleGuide = styleGuide.data?.available === true && !skipStyleGuide;
   const provider = writingProvider(model);
-  /** Workers AI runs on the Worker's binding, so it has no key to enter or save. */
+  /** Workers AI takes the user's Cloudflare account ID and API token, which are never saved. */
   const keyProvider: KeyedWritingProvider | null = provider === "workers-ai" ? null : provider;
-  const workersAiAvailable = online && keys.data?.workersAi === true;
+  const cloudflareCredentials = provider === "workers-ai";
+  const accountIdValid = /^[0-9a-f]{32}$/.test(accountId.trim());
   const saved = online && keyProvider !== null && keys.data?.[keyProvider] === true;
   const busy = pending || updatingKey || saving;
   const suggestion = comparison?.[variant].text ?? draftText;
@@ -219,6 +221,7 @@ export function WritingAssist({
       const input = {
         model,
         apiKey: apiKey.trim() || undefined,
+        ...(cloudflareCredentials && { accountId: accountId.trim() }),
         task,
         body,
         instruction,
@@ -312,7 +315,7 @@ export function WritingAssist({
           <DialogDescription>
             {keyProvider
               ? "本文と追加の要望を選んだモデルの提供元へ送信します。API の利用料はサブスクとは別に計算されます。送信データは原則としてモデルの学習に使われません（提供元との契約やデータ共有設定による例外があります）。不正利用の監視などで提供元に保持される場合があります。"
-              : "本文と追加の要望を、この Studio を運用している Cloudflare アカウントの Workers AI へ送信します。API キーは不要で、利用料はそのアカウントに課金されます。選べるモデルは Cloudflare の Zero data retention の対象で、AI Gateway のリクエストログにも記録しません。"}
+              : "本文と追加の要望を、入力した Cloudflare アカウントの Workers AI へ送信します。利用料はそのアカウントに課金されます。選べるモデルは Cloudflare の Zero data retention の対象で、AI Gateway のリクエストログにも記録しません。"}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
@@ -340,7 +343,7 @@ export function WritingAssist({
                 }}
               >
                 {Object.entries(providers)
-                  .filter(([id]) => id !== "workers-ai" || workersAiAvailable || provider === id)
+                  .filter(([id]) => id !== "workers-ai" || online || provider === id)
                   .map(([id, { label }]) => (
                     <optgroup key={id} label={label}>
                       {Object.entries(models)
@@ -439,9 +442,47 @@ export function WritingAssist({
               )}
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              Cloudflare Workers AI の API キーは不要です。
-            </p>
+            <>
+              <Label htmlFor="writing-account-id">Cloudflare のアカウント ID</Label>
+              <Input
+                id="writing-account-id"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={32}
+                value={accountId}
+                disabled={busy}
+                aria-invalid={accountId.trim() !== "" && !accountIdValid}
+                placeholder="32桁の英数字（小文字）"
+                onChange={(event) => setAccountId(event.target.value)}
+              />
+              <Label htmlFor="writing-api-key">Cloudflare の API トークン</Label>
+              <p className="-mt-2 text-xs text-muted-foreground">
+                トークンは
+                <a
+                  className="mx-1 underline underline-offset-2 hover:text-foreground"
+                  href="https://dash.cloudflare.com/profile/api-tokens"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Cloudflare のダッシュボード
+                </a>
+                で発行できます。「Workers AI」の Read と「AI Gateway」の Run の権限が必要です。
+              </p>
+              <Input
+                id="writing-api-key"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={512}
+                value={apiKey}
+                disabled={busy}
+                onChange={(event) => setApiKey(event.target.value)}
+              />
+              <p className="text-sm text-muted-foreground">
+                アカウント ID とトークンは保存せず、この画面を閉じると破棄されます。トークンは
+                Cloudflare 以外には送信しません。
+              </p>
+            </>
           )}
           <Label htmlFor="writing-instruction">追加の要望（任意）</Label>
           <Textarea
@@ -525,7 +566,10 @@ export function WritingAssist({
           <Button
             onClick={generate}
             disabled={
-              busy || (keyProvider !== null && !saved && !apiKey.trim()) || body.length > 60_000
+              busy ||
+              (keyProvider !== null && !saved && !apiKey.trim()) ||
+              (cloudflareCredentials && (!accountIdValid || !apiKey.trim())) ||
+              body.length > 60_000
             }
           >
             {pending ? "生成中…" : saveCheck ? "yomiyasu・tsuzuriでチェック" : "提案を生成"}

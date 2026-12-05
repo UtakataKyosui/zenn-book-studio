@@ -4,8 +4,6 @@ export interface CloudEnv {
   GITHUB_CLIENT_SECRET: string;
   SESSION_SECRET: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
-  /** The Workers AI binding. Without it, the Workers AI models are unavailable. */
-  AI?: object;
 }
 
 export interface Session {

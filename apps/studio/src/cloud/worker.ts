@@ -380,7 +380,7 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
         readWritingKey(request, env, session, "anthropic"),
         readWritingKey(request, env, session, "openai"),
       ]);
-      return json({ anthropic: !!anthropic, openai: !!openai, workersAi: !!env.AI });
+      return json({ anthropic: !!anthropic, openai: !!openai });
     }
     if (request.method === "PUT") {
       const { provider, apiKey } = decode(
@@ -416,9 +416,14 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     let apiKey: string | undefined;
     let workersAi: WorkersAiModel | undefined;
     if (provider === "workers-ai") {
-      if (!env.AI) throw new HttpError(400, "この環境では Workers AI を利用できません");
-      // The manuscript must not be kept in AI Gateway's request log.
-      const ai = createAI({ binding: env.AI, collectLog: false });
+      if (!input.accountId || !input.apiKey)
+        throw new HttpError(400, "Cloudflare のアカウント ID と API トークンを入力してください");
+      // The user's own account pays for the call. The manuscript must not be kept in AI Gateway's request log.
+      const ai = createAI({
+        accountId: input.accountId,
+        apiToken: input.apiKey,
+        collectLog: false,
+      });
       workersAi = (modelId) => ai(modelId as CloudflareLanguageModelId);
     } else {
       apiKey = input.apiKey ?? (await readWritingKey(request, env, session, provider)) ?? undefined;

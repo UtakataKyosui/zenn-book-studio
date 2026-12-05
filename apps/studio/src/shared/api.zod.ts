@@ -12,12 +12,11 @@
 import * as zod from "zod";
 
 /**
- * @summary Report which providers have a key saved in this browser, and whether the Worker offers Workers AI.
+ * @summary Report which providers have a key saved in this browser.
  */
 export const GetWritingKeysResponse = zod.object({
   anthropic: zod.boolean(),
   openai: zod.boolean(),
-  workersAi: zod.boolean().describe("Whether the Worker has an AI binding, which needs no key."),
 });
 
 /**
@@ -40,11 +39,12 @@ export const UpdateWritingKeyBody = zod.object({
 export const UpdateWritingKeyResponse = zod.void();
 
 /**
- * @summary Generate a writing suggestion through Mastra, using a request-scoped API key or, for workers-ai/ models on the Worker, its AI binding.
+ * @summary Generate a writing suggestion through Mastra, using a request-scoped API key or, for workers-ai/ models, a request-scoped Cloudflare account ID and API token.
  */
 export const generateWritingSuggestionBodyApiKeyMax = 512;
 
 export const generateWritingSuggestionBodyApiKeyRegExp = new RegExp("^[!-~]+$");
+export const generateWritingSuggestionBodyAccountIdRegExp = new RegExp("^[0-9a-f]{32}$");
 export const generateWritingSuggestionBodyBodyMax = 60000;
 
 export const generateWritingSuggestionBodyInstructionMax = 2000;
@@ -72,7 +72,14 @@ export const GenerateWritingSuggestionBody = zod.object({
     .regex(generateWritingSuggestionBodyApiKeyRegExp)
     .optional()
     .describe(
-      "Required for anthropic/ and openai/ models on the local server. Not used for workers-ai/ models, which run on the Worker's AI binding.",
+      "The provider API key for anthropic/ and openai/ models. For workers-ai/ models, a Cloudflare API token with Workers AI Read and AI Gateway Run. Always required for workers-ai/ models; it is never saved.",
+    ),
+  accountId: zod
+    .string()
+    .regex(generateWritingSuggestionBodyAccountIdRegExp)
+    .optional()
+    .describe(
+      "The Cloudflare account ID that Workers AI is called for. Required for workers-ai/ models; not used for other models. It is never saved.",
     ),
   task: zod.enum(["review", "rewrite", "continue"]),
   compareRewrite: zod
