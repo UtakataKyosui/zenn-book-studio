@@ -167,7 +167,8 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
     "books/demo/print.yaml": "size: A5\nauthor: テスト著者\ncolophon: テスト発行元\n",
     "books/demo/intro.md":
       "---\ntitle: はじめに\n---\n\n# 執筆テスト\n\n日本語の本文です。\n\n:::message alert\nZennの注意書き\n:::\n\n![画像](/images/sample.png)\n\n## 補足\n",
-    "books/demo/next.md": "---\ntitle: 続きの章\n---\n\n# 次の見出し\n\n二つ目の章です。\n",
+    "books/demo/next.md":
+      "---\ntitle: 続きの章\n---\n\n# 次の見出し\n\n二つ目の章です。\n\nhttps://laravel.com/blog/introducing-laravel-for-go\n",
   };
   const image = await readFile(
     new URL("../node_modules/vditor/dist/images/emoji/b3log.png", import.meta.url),
@@ -214,6 +215,22 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   await page.route("**/images/sample.png", (route) =>
     route.fulfill({ body: image, contentType: "image/png" }),
   );
+  const embedOrigin = "https://embed.zenn.studio";
+  await page.route(embedOrigin + "/card", (route) =>
+    route.fulfill({
+      body: `<p></p><script>
+        const id = location.hash.slice(1);
+        addEventListener("message", (event) => {
+          const { type, data } = JSON.parse(event.data);
+          if (type !== "rendering") return;
+          document.querySelector("p").textContent = decodeURIComponent(data.src);
+          parent.postMessage(JSON.stringify({ type: "resize", data: { id, height: 120 } }), "*");
+        });
+        parent.postMessage(JSON.stringify({ type: "ready", data: { id } }), "*");
+      </script>`,
+      contentType: "text/html",
+    }),
+  );
   const external: string[] = [];
   page.on("request", (request) => {
     if (request.url().startsWith("http") && !request.url().startsWith("http://127.0.0.1:44310/"))
@@ -224,11 +241,16 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
   await page.locator("#web").click();
   await expect(page.locator("#status")).toHaveText("Zenn記法プレビュー（オンライン版）");
-  await expect(page.frameLocator("#preview").locator("body")).toContainText("Zennの注意書き");
-  await expect(page.frameLocator("#preview").locator("img")).toBeVisible();
-  const headings = page
-    .frameLocator("#preview")
-    .getByRole("navigation", { name: "チャプターの目次" });
+  const frame = page.frameLocator("#preview");
+  const alert = frame.locator("aside.msg.alert");
+  await expect(alert).toContainText("Zennの注意書き");
+  await expect(alert).toHaveCSS("display", "flex");
+  await expect(frame.getByRole("heading", { name: "執筆テスト" })).toHaveCSS(
+    "border-bottom-style",
+    "solid",
+  );
+  await expect(frame.locator("img")).toBeVisible();
+  const headings = frame.getByRole("navigation", { name: "チャプターの目次" });
   await expect(headings.getByRole("link")).toHaveText(["執筆テスト"]);
   await headings.getByRole("link", { name: "執筆テスト" }).click();
   await expect(page.frameLocator("#preview").locator("h1:target")).toHaveText("執筆テスト");
@@ -237,6 +259,15 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   await expect(toc.getByRole("button", { name: "前の章", exact: true })).toBeDisabled();
   await toc.getByRole("button", { name: "次の章", exact: true }).click();
   await expect(page.frameLocator("#preview").locator("body")).toContainText("二つ目の章です。");
+  const card = frame.locator('iframe[src^="https://embed.zenn.studio/card#"]');
+  await expect(card).toHaveAttribute(
+    "data-content",
+    encodeURIComponent("https://laravel.com/blog/introducing-laravel-for-go"),
+  );
+  await expect(
+    card.contentFrame().getByText("https://laravel.com/blog/introducing-laravel-for-go"),
+  ).toBeVisible();
+  await expect(card).toHaveAttribute("height", "120");
   await expect(headings.getByRole("link")).toHaveText(["次の見出し"]);
   await expect(toc.getByLabel("目次", { exact: true })).toHaveValue("1");
   await expect(toc.getByRole("button", { name: "次の章", exact: true })).toBeDisabled();
@@ -259,7 +290,7 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   expect(pdf.length).toBeGreaterThan(10_000);
   expect(errors).toEqual([]);
-  expect(external).toEqual([]);
+  expect([...new Set(external)]).toEqual([embedOrigin + "/card"]);
 });
 
 test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存する", async ({ page }) => {

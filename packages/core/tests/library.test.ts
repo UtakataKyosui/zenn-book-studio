@@ -4,6 +4,16 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openLibrary, renderBookPdf, renderZenn } from "../src/index.ts";
+import { parseBookConfig } from "../src/config.ts";
+
+test("書籍設定はZennの章名の形式で読み込み、下書きの公開情報は任意とする", () => {
+  assert.deepEqual(parseBookConfig("title: 本\nchapters: [2.intro, next]").chapters, [
+    "2.intro",
+    "next",
+  ]);
+  assert.throws(() => parseBookConfig("title: 本\nchapters: [intro.md]"), /\.md/);
+  assert.throws(() => parseBookConfig("title: 本\nchapters: [../intro]"), /章名/);
+});
 
 test("原稿を作成・更新し、Zenn HTMLと本のPDFを出力する", async () => {
   const dir = mkdtempSync(join(tmpdir(), "studio-"));

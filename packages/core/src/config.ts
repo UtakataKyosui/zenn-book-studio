@@ -1,4 +1,5 @@
 import { parse, parseDocument, stringify } from "yaml";
+import zennModel from "zenn-model";
 
 export { parseDocument, stringify };
 export const chapterFileStem = /^[a-z0-9_-][a-z0-9._-]*$/;
@@ -23,10 +24,15 @@ export interface BookConfig {
 export function parseBookConfig(source: string): BookConfig {
   const config = parse(source);
   const chapters = config?.chapters ?? [];
+  // A Studio draft only needs the metadata used to read the book and locate its chapters.
+  const errors = zennModel.validateBook({ title: config?.title, specifiedChapterSlugs: chapters });
+  const metadataError = errors.find(({ type }) =>
+    ["missing-title", "book-chapter-slugs", "book-chapters-format"].includes(type),
+  );
+  if (metadataError) throw Error(metadataError.message);
   if (
-    typeof config?.title !== "string" ||
     !Array.isArray(chapters) ||
-    !chapters.every((s: unknown) => typeof s === "string" && chapterFileStem.test(s))
+    !chapters.every((chapter: string) => chapterFileStem.test(chapter))
   ) {
     throw Error("config.yaml に title と章名の配列 chapters を指定してください");
   }

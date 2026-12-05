@@ -1307,7 +1307,11 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
             title="Zennまたは本のPDFプレビュー"
             src={preview && preview.kind !== "error" ? preview.url : "about:blank"}
             srcDoc={preview?.kind === "zenn" ? preview.html : undefined}
-            sandbox={preview?.kind === "zenn" && preview.html ? "allow-same-origin" : undefined}
+            sandbox={
+              preview?.kind === "zenn" && preview.html
+                ? "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+                : undefined
+            }
             className={
               preview?.kind === "error"
                 ? "hidden"
