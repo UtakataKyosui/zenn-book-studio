@@ -276,4 +276,4 @@ export function templateFor(id: string) {
 }
 
 export const newFilePattern =
-  /^(articles\/[a-z0-9][a-z0-9._-]*\.md|books\/[a-z0-9][a-z0-9._-]*\/((config|print)\.yaml|[a-z0-9][a-z0-9._-]*\.md))$/;
+  /^(articles\/[a-z0-9][a-z0-9._-]*\.md|books\/[a-z0-9][a-z0-9._-]*\/((config|print)\.yaml|[a-z0-9_-][a-z0-9._-]*\.md))$/;

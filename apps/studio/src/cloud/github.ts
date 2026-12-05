@@ -1,7 +1,7 @@
 import { githubJson, githubErrorResponse } from "./github-request.ts";
 import { coverPath, coverBase64 } from "../shared/book-cover.ts";
 export const manuscriptPath =
-  /^(articles\/[a-z0-9][a-z0-9._-]*\.md|books\/[a-z0-9][a-z0-9._-]*\/([a-z0-9][a-z0-9._-]*\.md|(?:config|print)\.yaml))$/;
+  /^(articles\/[a-z0-9][a-z0-9._-]*\.md|books\/[a-z0-9][a-z0-9._-]*\/([a-z0-9_-][a-z0-9._-]*\.md|(?:config|print)\.yaml))$/;
 export const slugPattern = /^[a-z0-9][a-z0-9._-]*$/;
 export const imagePath =
   /^(?:images\/|books\/[a-z0-9][a-z0-9._-]*\/|articles\/)[a-zA-Z0-9/_.-]+\.(?:png|jpg|jpeg|gif|webp)$/i;

@@ -508,6 +508,10 @@ paths:
                         type: string
                       summary:
                         type: string
+                      tocDepth:
+                        type: integer
+                        minimum: 0
+                        maximum: 3
                       chapters:
                         type: array
                         items:
@@ -671,6 +675,11 @@ components:
         bookCovers:
           type: object
           description: Cover revision keyed by book slug, only when cover.png exists.
+          additionalProperties:
+            type: string
+        bookJpegCovers:
+          type: object
+          description: Cover revision keyed by book slug, only when cover.jpeg exists.
           additionalProperties:
             type: string
         lint:

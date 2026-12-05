@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import { ManuscriptSession, type MarkdownEditor } from "../../src/client/lib/session.ts";
+import { chapterFree, setChapterFree } from "../../src/client/lib/chapter-access.ts";
 
 /** Mimics a WYSIWYG editor that normalizes Markdown on input. */
 function fakeEditor(): MarkdownEditor & { value: string } {
@@ -49,4 +50,26 @@ test("Markdown以外とエディタが無い場合はソース編集にする", 
   expect(chapter.dirty()).toBe(true);
   chapter.setSource("本文");
   expect(chapter.current()).toBe("本文");
+});
+
+test("無料公開を切り替えてもフロントマターの他の項目と編集中の本文は残る", () => {
+  const old = "\uFEFF---\r\ntitle: 章 # コメント\r\n---\r\n\r\n*強調*";
+  const editor = fakeEditor();
+  const session = new ManuscriptSession("books/demo/intro.md", old);
+  session.show("visual", editor);
+  expect(chapterFree(session.currentMetadata)).toBe(false);
+  editor.value += "編集中の本文\n";
+  session.updateMetadata((metadata) => setChapterFree(metadata, true));
+  expect(chapterFree(session.currentMetadata)).toBe(true);
+  expect(session.current()).toMatch(/^\uFEFF---\r\ntitle: 章 # コメント\r\nfree: true\r\n---\r\n/);
+  expect(session.current()).toContain("編集中の本文");
+  expect(session.dirty()).toBe(true);
+  session.show("source", null);
+  session.updateMetadata((metadata) => setChapterFree(metadata, false));
+  expect(session.current()).toContain("free: false\r\n");
+  expect(session.current()).toContain("編集中の本文");
+  const empty = new ManuscriptSession("books/demo/empty.md", "---\n---\n本文");
+  empty.updateMetadata((metadata) => setChapterFree(metadata, true));
+  expect(empty.current()).toBe("---\nfree: true\n---\n本文");
+  expect(chapterFree("---\nfree: [\n---\n")).toBeNull();
 });

@@ -15,11 +15,13 @@ import { coverUrl, coverBase64, maxCoverBytes, validateCover } from "../../share
 export function BookCover({
   book,
   revision,
+  jpegRevision,
   online,
   disabled,
 }: {
   book: string;
   revision?: string;
+  jpegRevision?: string;
   online: boolean;
   disabled: boolean;
 }) {
@@ -45,7 +47,10 @@ export function BookCover({
     },
     [candidate],
   );
-  const image = candidate?.url ?? (revision ? coverUrl(book, revision) : null);
+  const filename = !revision && jpegRevision ? "cover.jpeg" : "cover.png";
+  const storedRevision = revision || jpegRevision;
+  const image =
+    candidate?.url ?? (storedRevision ? coverUrl(book, storedRevision, filename) : null);
 
   async function choose(file?: File) {
     if (!file) return;
@@ -86,7 +91,7 @@ export function BookCover({
   return (
     <section aria-label="本の表紙" className="grid gap-2 rounded-md border p-3 text-sm">
       <h2 className="font-semibold">表紙</h2>
-      <p>{revision ? "cover.png があります" : "cover.png はありません"}</p>
+      <p>{storedRevision ? `${filename} があります` : "cover.png はありません"}</p>
       <p className="text-xs text-muted-foreground">PNG・4MBまで</p>
       {image && (
         <Button
@@ -109,7 +114,7 @@ export function BookCover({
             "cursor-pointer justify-center has-[+input:disabled]:pointer-events-none has-[+input:disabled]:opacity-50 has-[+input:focus-visible]:ring-[3px] has-[+input:focus-visible]:ring-ring/50",
         })}
       >
-        {revision ? "表紙を差し替える" : "表紙の画像を選ぶ"}
+        {storedRevision ? "表紙を差し替える" : "表紙の画像を選ぶ"}
       </Label>
       <input
         id="book-cover-file"
@@ -147,7 +152,7 @@ export function BookCover({
           <DialogHeader>
             <DialogTitle>表紙プレビュー</DialogTitle>
             <DialogDescription>
-              {candidate ? "保存前の画像です" : `books/${book}/cover.png`}
+              {candidate ? "保存前の画像です" : `books/${book}/${filename}`}
             </DialogDescription>
           </DialogHeader>
           {image && (

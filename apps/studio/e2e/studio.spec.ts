@@ -306,6 +306,30 @@ test("画面から本と章を作成し章順を登録する", async ({ page, re
   expect(await (await request.get("/api/source?id=books/new-book/config.yaml")).text()).toMatch(
     /chapters:\n\s+- intro/,
   );
+  const chapter = page.locator('[data-id="books/new-book/intro.md"]').locator("..");
+  const access = chapter.getByRole("button", { name: "章を無料公開", exact: true });
+  await expect(access).toHaveText("有料");
+  await access.click();
+  await expect(access).toHaveText("無料公開");
+  await page.locator("#save").click();
+  await page
+    .getByRole("dialog", { name: "保存前チェック", exact: true })
+    .getByRole("button", { name: "保存", exact: true })
+    .click();
+  await expect(page.locator("#status")).toHaveText("保存しました");
+  const saved = await (await request.get("/api/source?id=books/new-book/intro.md")).text();
+  expect(saved).toContain("title: 最初の章\nfree: true\n");
+  await access.click();
+  await expect(access).toHaveText("有料");
+  await page.locator("#save").click();
+  await page
+    .getByRole("dialog", { name: "保存前チェック", exact: true })
+    .getByRole("button", { name: "保存", exact: true })
+    .click();
+  await expect(page.locator("#status")).toHaveText("保存しました");
+  expect(await (await request.get("/api/source?id=books/new-book/intro.md")).text()).toContain(
+    "free: false",
+  );
   await page.getByRole("button", { name: "本の設定・表紙" }).click();
   await expect(page.locator("#delete-chapter")).toBeVisible();
   await page.locator("#delete-chapter").click();
