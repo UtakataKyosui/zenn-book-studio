@@ -342,19 +342,17 @@ export function WritingAssist({
                   setMessage("");
                 }}
               >
-                {Object.entries(providers)
-                  .filter(([id]) => id !== "workers-ai" || online || provider === id)
-                  .map(([id, { label }]) => (
-                    <optgroup key={id} label={label}>
-                      {Object.entries(models)
-                        .filter(([modelId]) => modelId.startsWith(id + "/"))
-                        .map(([modelId, name]) => (
-                          <option key={modelId} value={modelId}>
-                            {name}
-                          </option>
-                        ))}
-                    </optgroup>
-                  ))}
+                {Object.entries(providers).map(([id, { label }]) => (
+                  <optgroup key={id} label={label}>
+                    {Object.entries(models)
+                      .filter(([modelId]) => modelId.startsWith(id + "/"))
+                      .map(([modelId, name]) => (
+                        <option key={modelId} value={modelId}>
+                          {name}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
               </select>
             </div>
             <div className="flex items-center gap-2">
@@ -440,6 +438,48 @@ export function WritingAssist({
                   キーはこの画面を閉じると破棄されます。
                 </p>
               )}
+            </>
+          ) : cloudflareCredentials ? (
+            <>
+              <Label htmlFor="writing-account-id">Cloudflare のアカウント ID</Label>
+              <Input
+                id="writing-account-id"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={32}
+                value={accountId}
+                disabled={busy}
+                aria-invalid={accountId.trim() !== "" && !accountIdValid}
+                placeholder="32桁の英数字（小文字）"
+                onChange={(event) => setAccountId(event.target.value)}
+              />
+              <Label htmlFor="writing-api-key">Cloudflare の API トークン</Label>
+              <p className="-mt-2 text-xs text-muted-foreground">
+                トークンは
+                <a
+                  className="mx-1 underline underline-offset-2 hover:text-foreground"
+                  href="https://dash.cloudflare.com/profile/api-tokens"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Cloudflare のダッシュボード
+                </a>
+                で発行できます。「Workers AI」の Read と「AI Gateway」の Run の権限が必要です。
+              </p>
+              <Input
+                id="writing-api-key"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={512}
+                value={apiKey}
+                disabled={busy}
+                onChange={(event) => setApiKey(event.target.value)}
+              />
+              <p className="text-sm text-muted-foreground">
+                アカウント ID とトークンはこの画面を閉じると破棄されます。トークンは Cloudflare
+                以外には送信しません。
+              </p>
             </>
           ) : (
             <>

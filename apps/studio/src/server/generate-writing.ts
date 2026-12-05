@@ -195,8 +195,7 @@ interface WritingRun {
 
 function writingModel({ model, apiKey, workersAi }: WritingRequest): AgentModel {
   if (writingProvider(model) === "workers-ai") {
-    if (!workersAi)
-      throw new WritingGenerationError("Workers AI のモデルはオンライン版でだけ使えます", 400);
+    if (!workersAi) throw new WritingGenerationError("Workers AI を利用できません", 400);
     return workersAi(workersAiModelId(model));
   }
   if (!apiKey) throw new WritingGenerationError("選んだ提供元の API キーを入力してください", 400);

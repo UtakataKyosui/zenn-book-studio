@@ -987,11 +987,14 @@ test("Workers AI that stops for length is reported as too long", async () => {
   ).rejects.toMatchObject({ status: 422, reason: "length" });
 });
 
-test("a Workers AI model is refused where there is no AI binding", async () => {
+test("a Workers AI model is refused where there is neither an AI binding nor credentials", async () => {
   const fetchSpy = vi.fn();
   vi.stubGlobal("fetch", fetchSpy);
   await expect(
     generateWritingSuggestion({ ...draft, model: "workers-ai/@cf/openai/gpt-oss-120b" }, signal),
-  ).rejects.toMatchObject({ status: 400, message: expect.stringContaining("オンライン版") });
+  ).rejects.toMatchObject({
+    status: 400,
+    message: expect.stringContaining("Workers AI を利用できません"),
+  });
   expect(fetchSpy).not.toHaveBeenCalled();
 });
