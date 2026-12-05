@@ -1262,7 +1262,6 @@ test("Cloudflare ログインは OAuth の設定があるときだけ使え、�
     ...env,
     CLOUDFLARE_CLIENT_ID: "cf-client",
     CLOUDFLARE_CLIENT_SECRET: "cf-secret",
-    CLOUDFLARE_OAUTH_SCOPES: "ai:write",
   };
   const get = (e: CloudEnv, path: string, cookie: string) =>
     worker.fetch(new Request(origin + path, { headers: { Cookie: cookie } }), e);
@@ -1280,7 +1279,7 @@ test("Cloudflare ログインは OAuth の設定があるときだけ使え、�
   assert.equal(target.origin + target.pathname, "https://dash.cloudflare.com/oauth2/auth");
   assert.equal(target.searchParams.get("client_id"), "cf-client");
   assert.equal(target.searchParams.get("redirect_uri"), origin + "/auth/cloudflare/callback");
-  assert.equal(target.searchParams.get("scope"), "ai:write");
+  assert.equal(target.searchParams.get("scope"), "ai.read aig.run account-settings.read");
   assert.equal(target.searchParams.get("code_challenge_method"), "S256");
   const state = target.searchParams.get("state")!;
   const stateCookie = login.headers.get("Set-Cookie")!.split(";")[0];

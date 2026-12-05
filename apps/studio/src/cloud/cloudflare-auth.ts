@@ -16,13 +16,12 @@ export interface CloudflareLogin {
   accountId: string;
 }
 
-/** Sign in with Cloudflare is offered only once the OAuth client, its secret and the scopes it was registered with are all set. */
+/** ai.read runs Workers AI, aig.run goes through AI Gateway, and account-settings.read lets the account ID be looked up. */
+const defaultScopes = "ai.read aig.run account-settings.read";
+
+/** Sign in with Cloudflare is offered only once the OAuth client and its secret are set. */
 export function cloudflareLoginConfigured(env: CloudEnv) {
-  return !!(
-    env.CLOUDFLARE_CLIENT_ID &&
-    env.CLOUDFLARE_CLIENT_SECRET &&
-    env.CLOUDFLARE_OAUTH_SCOPES?.trim()
-  );
+  return !!(env.CLOUDFLARE_CLIENT_ID && env.CLOUDFLARE_CLIENT_SECRET);
 }
 
 /** The Workers AI credentials the writer signed in with, or null when they are absent or expired. */
@@ -66,7 +65,7 @@ export async function cloudflareRoute(
       response_type: "code",
       client_id: env.CLOUDFLARE_CLIENT_ID!,
       redirect_uri: redirect,
-      scope: env.CLOUDFLARE_OAUTH_SCOPES!.trim(),
+      scope: env.CLOUDFLARE_OAUTH_SCOPES?.trim() || defaultScopes,
       state,
       code_challenge: challenge,
       code_challenge_method: "S256",

@@ -45,17 +45,18 @@ Client IDとClient secretをWorkerのSecretへ設定します。秘密情報を 
 
 ### Cloudflare にログイン（任意）
 
-AI 執筆補助で Workers AI を使うとき、アカウント ID と API トークンを入力する代わりに、Cloudflare の OAuth でログインできます。次の3つをすべて設定したときだけ、画面に「Cloudflare にログイン」が出ます。未設定ならこれまでどおり手入力です。
+AI 執筆補助で Workers AI を使うとき、アカウント ID と API トークンを入力する代わりに、Cloudflare の OAuth でログインできます。次の2つの Secret を設定したときだけ、画面に「Cloudflare にログイン」が出ます。未設定ならこれまでどおり手入力です。
 
-| 変数                       | 内容                                                           |
-| -------------------------- | -------------------------------------------------------------- |
-| `CLOUDFLARE_CLIENT_ID`     | Cloudflare の OAuth クライアントの Client ID                   |
-| `CLOUDFLARE_CLIENT_SECRET` | 同じクライアントの Client secret                               |
-| `CLOUDFLARE_OAUTH_SCOPES`  | クライアントに登録したスコープを、スペース区切りで書いた文字列 |
+| 変数                       | 内容                                         |
+| -------------------------- | -------------------------------------------- |
+| `CLOUDFLARE_CLIENT_ID`     | Cloudflare の OAuth クライアントの Client ID |
+| `CLOUDFLARE_CLIENT_SECRET` | 同じクライアントの Client secret             |
 
-1. Cloudflare ダッシュボードの Manage Account → OAuth clients → Create client で、認可コードフローのクライアントを作ります。Token authentication method は `client_secret_basic`、Redirect URL は `<APP_ORIGIN>/auth/cloudflare/callback` です（GitHub 用の `/auth/callback` とは別です）。
-2. スコープは `ai.read`、`aig.run`、`account-settings.read` を選びます。`ai.read` が Workers AI の実行、`aig.run` が AI Gateway の Run、`account-settings.read` がログイン後のアカウント ID の取得に必要です。`account-settings.read` がないと、アカウントの一覧が空で返り、ログインに失敗します。スコープの一覧は `GET https://api.cloudflare.com/client/v4/oauth/scopes` で確認できます。
-3. 登録したスコープを、そのまま `CLOUDFLARE_OAUTH_SCOPES` に設定します（`ai.read aig.run account-settings.read`）。
+1. Cloudflare ダッシュボードの Manage Account → OAuth clients → Create client、または `cf iam oauth-clients create` で、認可コードフローのクライアントを作ります。Token authentication method は `client_secret_basic`、Redirect URL は `<APP_ORIGIN>/auth/cloudflare/callback` です（GitHub 用の `/auth/callback` とは別です）。作成には「OAuth Clients: Write」権限のトークンが必要で、`cf auth login` のログインでは 403 になります。
+2. スコープは `ai.read`、`aig.run`、`account-settings.read` を登録します。`ai.read` が Workers AI の実行、`aig.run` が AI Gateway の Run、`account-settings.read` がログイン後のアカウント ID の取得に必要です。`account-settings.read` がないと、アカウントの一覧が空で返り、ログインに失敗します。スコープの一覧は `GET https://api.cloudflare.com/client/v4/oauth/scopes` で確認できます。
+3. Client ID と Client secret を、`cf workers secrets update <名前> --worker zenn-book-studio --text <値>` で Worker の Secret に設定します。
+
+要求するスコープは上の3つが既定です。別のスコープで登録したクライアントを使う場合だけ、スペース区切りの `CLOUDFLARE_OAUTH_SCOPES` で上書きできます。上書きする変数は `cloudflare.config.ts` では宣言していないため、デプロイで消えます。必要なら宣言を追加してください。
 
 - ログインは別タブで開きます。完了すると、元の画面でアカウント ID と API トークンの入力が不要になります。
 - アクセストークンは、ログイン中の GitHub アカウントごとに暗号化した Cookie（`__Host-studio-cloudflare-<ユーザー ID>`）へ入れます。ブラウザの JavaScript には返しません。更新トークンは使わず、有効期間は最長1時間です。切れたら、もう一度ログインします。

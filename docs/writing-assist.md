@@ -22,7 +22,7 @@ Worker では、`workers-ai/@cf/...` のモデルを `agents/models/ai-sdk` の 
 
 - 利用者が入力した Cloudflare のアカウント ID と API トークン（Workers AI Read と AI Gateway Run）で、そのアカウントの REST API（`api.cloudflare.com`）を呼びます。利用料は利用者のアカウントに課金され、Worker を動かすアカウントには課金されません。そのため許可リストや回数制限は設けていません。
 - アカウント ID とトークンは、リクエストごとに受け取るだけで、Cookie にもサーバーにも保存しません。
-- オンライン版で OAuth（`CLOUDFLARE_CLIENT_ID`・`CLOUDFLARE_CLIENT_SECRET`・`CLOUDFLARE_OAUTH_SCOPES`）が設定されていれば、`/auth/cloudflare/login` でログインできます。アクセストークンとアカウント ID は、GitHub のユーザー ID ごとの暗号化 Cookie に最長1時間だけ置き、`/api/writing-keys` は `workersAi`・`cloudflareLogin`・`cloudflareAccountId` で状態を返します。手入力があればそちらを使います。実装は `apps/studio/src/cloud/cloudflare-auth.ts` です。
+- オンライン版で OAuth（`CLOUDFLARE_CLIENT_ID`・`CLOUDFLARE_CLIENT_SECRET`）が設定されていれば、`/auth/cloudflare/login` でログインできます。アクセストークンとアカウント ID は、GitHub のユーザー ID ごとの暗号化 Cookie に最長1時間だけ置き、`/api/writing-keys` は `workersAi`・`cloudflareLogin`・`cloudflareAccountId` で状態を返します。手入力があればそちらを使います。実装は `apps/studio/src/cloud/cloudflare-auth.ts` です。
 - 思考深度は `providerOptions.cloudflare.reasoningEffort` で渡します。
 - `review` の構造化出力は、`response_format: json_schema` として REST API に渡ります。完了理由は `stop` に正規化され、`length` は他の提供元と同じく 422 になります。
 - `collectLog: false` は AI Gateway のリクエストログに原稿を残さない設定です。
