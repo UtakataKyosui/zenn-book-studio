@@ -71,7 +71,7 @@ AI 執筆補助の Workers AI のモデルは、Worker の `AI` バインディ�
 
 - 入力された資格情報は保存せず、リクエストごとに使います。API トークンには「Workers AI」の Read と「AI Gateway」の Run の権限が必要です。料金と無料枠は [Workers AI の料金](https://developers.cloudflare.com/workers-ai/platform/pricing/) を確認してください。
 - 呼び出しは AI Gateway（既定のゲートウェイ `default`）を通ります。原稿をリクエストログに残さないよう `collectLog: false` を付けています。ゲートウェイ側の設定は変更しません。
-- 使えるモデルは `@cf/openai/gpt-oss-120b`、`@cf/openai/gpt-oss-20b`、`@cf/zai-org/glm-4.7-flash`、`@cf/zai-org/glm-5.3`、`@cf/zai-org/glm-5.3-flash`、`@cf/moonshotai/kimi-k2.6`、`@cf/qwen/qwen3.8-27b`、`@cf/nvidia/nemotron-3-120b-a12b`、`@cf/deepseek-ai/deepseek-v4.1-flash-1017` です。いずれも文脈長 128,000 トークン以上で、Zero data retention の対象です。追加するときは `apps/studio/openapi.yaml` の `model` に `workers-ai/<モデル ID>` を足し、`vp run @utakatakyosui/zenn-book-studio#generate:api` で `src/shared/api.zod.ts` を再生成します。
+- 使えるモデルは `@cf/openai/gpt-oss-120b`、`@cf/openai/gpt-oss-20b`、`@cf/zai-org/glm-4.7-flash`、`@cf/zai-org/glm-5.3`、`@cf/qwen/qwen3.8-27b`、`@cf/google/gemma-4-26b-a4b-it`、`@cf/deepseek-ai/deepseek-v4.1-flash-1017` です。いずれも文脈長 128,000 トークン以上で、Zero data retention の対象です。追加するときは `apps/studio/openapi.yaml` の `model` に `workers-ai/<モデル ID>` を足し、`vp run @utakatakyosui/zenn-book-studio#generate:api` で `src/shared/api.zod.ts` を再生成します。
   `SESSION_SECRET` を変更すると既存セッションは無効になります。
   CookieはSecure・HttpOnly・SameSite=Laxで、GitHubトークンはAES-GCMで暗号化します。
   書き込みAPIは同一OriginのJSONリクエストだけを受け付けます。
