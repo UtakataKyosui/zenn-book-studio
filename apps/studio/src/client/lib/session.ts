@@ -66,6 +66,16 @@ export class ManuscriptSession {
     this.source = source;
   }
 
+  get currentMetadata() {
+    return this.mode === "visual" ? this.metadata : splitManuscript(this.source).metadata;
+  }
+
+  updateMetadata(update: (metadata: string) => string) {
+    const metadata = update(this.currentMetadata);
+    if (this.mode === "visual") this.metadata = metadata;
+    else this.source = metadata + splitManuscript(this.source).body;
+  }
+
   /** Switches modes; returns the mode actually used (non-Markdown files stay in source mode). */
   show(mode: EditMode, editor: MarkdownEditor | null): EditMode {
     this.source = this.current();

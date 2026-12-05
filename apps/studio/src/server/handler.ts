@@ -19,6 +19,7 @@ import {
 } from "../shared/api.zod.ts";
 import { articleTitles } from "../shared/article-titles.ts";
 import { bookTitles } from "../shared/book-titles.ts";
+import { orderLibraryFiles } from "../shared/book-chapters.ts";
 import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
 import { readRepositoryLint } from "./repository-lint-file.ts";
@@ -147,12 +148,13 @@ export function createStudioHandler({
             res,
             "application/json",
             JSON.stringify({
-              files,
+              files: await orderLibraryFiles(files, read),
               bookTitles: await bookTitles(files, read),
               articleTitles: await articleTitles(files, read),
               ...(await libraryMetadata(files, read)),
               lint: readRepositoryLint(library.root),
               bookCovers: bookCovers(library.root, files),
+              bookJpegCovers: bookCovers(library.root, files, "cover.jpeg"),
               zenn: zennUrl,
             }),
           );

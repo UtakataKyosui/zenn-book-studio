@@ -21,6 +21,46 @@ test("本と章を作成し、Zennの章順に登録する。重複時には既�
   assert.match(library.read(id), /章: はじめに/);
 });
 
+test("番号付きの本で章を追加・削除しても章順の設定を保持する", async () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-books-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const library = openLibrary(root);
+  const config = "title: 番号付きの本\nchapters: # 番号で章順を管理\n";
+  library.save("books/demo/config.yaml", config, null);
+  library.save("books/demo/02.intro.md", "---\ntitle: はじめに\n---\n\n本文", null);
+  library.save("books/demo/10.next.md", "---\ntitle: 続き\n---\n\n本文", null);
+  library.save("books/demo/draft.md", "# 未登録", null);
+  assert.throws(() => library.createChapter("demo", "intro", "重複"), /同じ章/);
+  const id = library.createChapter("demo", "_end", "最後の章");
+  assert.equal(id, "books/demo/11._end.md");
+  assert.equal(
+    Buffer.from(await renderBookPdf(library, "demo"))
+      .subarray(0, 5)
+      .toString(),
+    "%PDF-",
+  );
+  library.deleteChapter("demo", "02.intro", library.read("books/demo/02.intro.md"));
+  assert.ok(!library.list().includes("books/demo/02.intro.md"));
+  assert.equal(library.read("books/demo/config.yaml"), config);
+});
+
+test("新規チャプターのIDと100章の上限を検証する", () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-books-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const library = openLibrary(root);
+  const chapters = Array.from({ length: 99 }, (_, i) => "chapter-" + i);
+  library.save("books/demo/config.yaml", `title: 本\nchapters: [${chapters.join(", ")}]\n`, null);
+  for (const slug of ["wrong.slug", "A", "a".repeat(51)]) {
+    assert.throws(() => library.createChapter("demo", slug, "章"), /1〜50文字/);
+  }
+  assert.equal(
+    library.createChapter("demo", "-".repeat(50), "最後の章"),
+    `books/demo/${"-".repeat(50)}.md`,
+  );
+  assert.throws(() => library.createChapter("demo", "overflow", "章"), /100個まで/);
+  assert.ok(!library.list().includes("books/demo/overflow.md"));
+});
+
 test("紙の本の設定を検証し、Zenn原稿からA5と奥付を含むPDFを生成する", async () => {
   const root = mkdtempSync(join(tmpdir(), "studio-print-"));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));

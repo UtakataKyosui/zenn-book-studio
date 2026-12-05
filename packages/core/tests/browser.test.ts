@@ -40,6 +40,22 @@ test("ブラウザ組版は不足原稿・不正な本ID・サーバーのフォ
   );
 });
 
+test("番号付きチャプターは数値順に並び、重複slugと章に含まれない原稿は組版から外れる", () => {
+  const book = browserBook(
+    {
+      "books/demo/config.yaml": "title: 番号付きの本\n",
+      "books/demo/10.last.md": "最後の本文",
+      "books/demo/2.first.md": "最初の本文",
+      "books/demo/3.first.md": "重複の本文",
+      "books/demo/draft.md": "下書きの本文",
+      "books/other/1.other.md": "別の本の本文",
+    },
+    "demo",
+  );
+  assert.ok(book.source.indexOf("最初の本文") < book.source.indexOf("最後の本文"));
+  assert.doesNotMatch(book.source, /重複の本文|下書きの本文|別の本の本文/);
+});
+
 test("a cover replaces the generated title page and enters the browser image mapping", () => {
   const files = { "books/demo/config.yaml": "title: 表紙付きの本\nchapters: []\n" };
   const covered = browserBook(files, "demo", { cover: true });
