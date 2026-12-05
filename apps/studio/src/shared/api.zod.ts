@@ -40,7 +40,7 @@ export const UpdateWritingKeyBody = zod.object({
 export const UpdateWritingKeyResponse = zod.void();
 
 /**
- * @summary Generate a writing suggestion through Mastra using a request-scoped API key.
+ * @summary Generate a writing suggestion through Mastra, using a request-scoped API key or, for workers-ai/ models on the Worker, its AI binding.
  */
 export const generateWritingSuggestionBodyApiKeyMax = 512;
 

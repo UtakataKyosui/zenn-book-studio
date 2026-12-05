@@ -2,6 +2,7 @@ import { GetLibraryResponse } from "../../src/shared/api.zod.ts";
 import assert from "node:assert/strict";
 import { test, vi, afterEach } from "vite-plus/test";
 import worker from "../../src/cloud/worker.ts";
+import { writingProgressType } from "../../src/shared/writing-progress.ts";
 import {
   readSession,
   seal,
@@ -1132,4 +1133,62 @@ test("Workers AI の執筆補助は API キーなしで AI バインディング
   assert.equal(missing.status, 400);
   assert.match(await missing.text(), /Workers AI/);
   assert.equal(run.mock.calls.length, 1);
+});
+
+test("Workers AI の推敲は進捗の NDJSON を流し、最後に結果を返す", async () => {
+  const run = vi.fn(async () =>
+    Response.json({
+      id: "chatcmpl-test",
+      object: "chat.completion",
+      created: 1,
+      model: "@cf/zai-org/glm-4.7-flash",
+      choices: [
+        {
+          index: 0,
+          message: { role: "assistant", content: "推敲した本文。" },
+          finish_reason: "stop",
+        },
+      ],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    }),
+  );
+  const cookie = (
+    await writeSession(
+      {
+        token: "user-token",
+        login: "author",
+        userId: 1,
+        repo: "author/manuscripts",
+        branch: "main",
+        expires: Date.now() + 600_000,
+      },
+      env,
+    )
+  ).split(";")[0];
+  const response = await worker.fetch(
+    new Request(origin + "/api/writing-assist", {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        "Content-Type": "application/json",
+        Accept: writingProgressType,
+        Cookie: cookie,
+      },
+      body: JSON.stringify({
+        model: "workers-ai/@cf/zai-org/glm-4.7-flash",
+        task: "rewrite",
+        body: "原稿の本文。",
+        instruction: "",
+      }),
+    }),
+    { ...env, AI: { run, fetch: vi.fn() } },
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Content-Type"), writingProgressType);
+  const events = (await response.text())
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(events.at(-1), { type: "result", result: "推敲した本文。" });
+  assert.ok(events.some((event) => event.type === "progress"));
 });

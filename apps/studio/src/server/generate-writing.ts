@@ -82,13 +82,19 @@ function tokenCount(value: unknown) {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
-function providerOptions(effort: Effort): AgentExecutionOptions["providerOptions"] {
+function providerOptions(
+  effort: Effort,
+  model: WritingInput["model"],
+): AgentExecutionOptions["providerOptions"] {
   if (!effort) return { openai: { store: false } };
   return {
     // Adaptive thinking must be explicit for Claude Sonnet 4.6; newer Claude models always think.
     anthropic: { thinking: { type: "adaptive" }, effort },
     openai: { store: false, reasoningEffort: effort },
-    cloudflare: { reasoningEffort: effort },
+    // Only gpt-oss documents a reasoning effort; another model might reject the field.
+    ...(model.startsWith("workers-ai/@cf/openai/gpt-oss-") && {
+      cloudflare: { reasoningEffort: effort },
+    }),
   };
 }
 
@@ -117,7 +123,7 @@ async function generateText(
   call: WritingCall,
   instructions: string,
   input: object,
-  effort: Effort,
+  modelOptions: AgentExecutionOptions["providerOptions"],
   schema?: typeof ReviewOutput,
 ): Promise<Generated> {
   const options = {
@@ -126,7 +132,7 @@ async function generateText(
     abortSignal: call.session.signal,
     // Thinking and reasoning tokens count toward this limit.
     modelSettings: { maxOutputTokens: 32_000 },
-    providerOptions: providerOptions(effort),
+    providerOptions: modelOptions,
   };
   let result;
   try {
@@ -226,7 +232,7 @@ async function writing<T>(
             ...(styleRules ? [styleGuideInstructions(styleRules)] : []),
           ].join("\n"),
           input,
-          effort,
+          providerOptions(effort, request.model),
           schema,
         ),
     });
@@ -236,7 +242,9 @@ async function writing<T>(
       throw new WritingGenerationError("モデルの応答がタイムアウトしました", 504);
   }
   throw new WritingGenerationError(
-    "提案を取得できませんでした。API キー、モデルへのアクセス権、API の利用枠を確認してください",
+    writingProvider(request.model) === "workers-ai"
+      ? "提案を取得できませんでした。Workers AI のモデルの状態と利用枠を確認してください"
+      : "提案を取得できませんでした。API キー、モデルへのアクセス権、API の利用枠を確認してください",
     502,
   );
 }

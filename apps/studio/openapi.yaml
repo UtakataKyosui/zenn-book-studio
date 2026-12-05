@@ -60,7 +60,7 @@ paths:
   /api/writing-assist:
     post:
       operationId: generateWritingSuggestion
-      summary: Generate a writing suggestion through Mastra using a request-scoped API key.
+      summary: Generate a writing suggestion through Mastra, using a request-scoped API key or, for workers-ai/ models on the Worker, its AI binding.
       requestBody:
         required: true
         content:

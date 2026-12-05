@@ -899,6 +899,52 @@ test("Workers AI runs on the AI binding without a key, and keeps the manuscript 
   expect(options).toMatchObject({ gateway: { collectLog: false }, returnRawResponse: true });
 });
 
+test("a thinking depth reaches gpt-oss but not GLM, which does not document it", async () => {
+  const sent: Record<string, unknown>[] = [];
+  for (const model of [
+    "workers-ai/@cf/openai/gpt-oss-20b",
+    "workers-ai/@cf/zai-org/glm-4.7-flash",
+  ] as const) {
+    const { binding, run } = aiBinding("提案");
+    const workersAi = createAI({ binding, collectLog: false });
+    await generateWritingSuggestion(
+      {
+        ...draft,
+        model,
+        effort: "low",
+        workersAi: (id) => workersAi(id as CloudflareLanguageModelId),
+      },
+      signal,
+    );
+    sent.push(run.mock.calls[0][1]);
+  }
+  expect(sent[0]).toHaveProperty("reasoning_effort", "low");
+  expect(sent[1]).not.toHaveProperty("reasoning_effort");
+});
+
+test("a rewrite with an independent review calls the Workers AI model twice", async () => {
+  const { binding, run } = aiBinding("推敲した本文。");
+  const workersAi = createAI({ binding, collectLog: false });
+  await expect(
+    generateWritingSuggestion(
+      {
+        task: "rewrite",
+        body: "原稿の本文。",
+        instruction: "",
+        compareRewrite: true,
+        model: "workers-ai/@cf/openai/gpt-oss-120b",
+        workersAi: (id) => workersAi(id as CloudflareLanguageModelId),
+      },
+      signal,
+    ),
+  ).resolves.toMatchObject({
+    draft: { text: "推敲した本文。" },
+    reviewed: { text: "推敲した本文。" },
+  });
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(run.mock.calls.every(([model]) => model === "@cf/openai/gpt-oss-120b")).toBe(true);
+});
+
 test("a review through Workers AI asks for the findings as a JSON schema", async () => {
   const finding = {
     quote: "原稿",
