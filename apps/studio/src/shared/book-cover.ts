@@ -1,10 +1,12 @@
+import type { CoverFilename } from "@utakatakyosui/zenn-book-core/config";
+
 export const maxCoverBytes = 4 * 1024 * 1024;
-export const coverPath = (book: string) => {
+export const coverPath = (book: string, filename: CoverFilename = "cover.png") => {
   if (!/^[a-z0-9][a-z0-9._-]*$/.test(book)) throw Error("本のIDを確認してください");
-  return `books/${book}/cover.png`;
+  return `books/${book}/${filename}`;
 };
-export const coverUrl = (book: string, revision: string) =>
-  `/manuscripts/${coverPath(book)}?revision=${encodeURIComponent(revision)}`;
+export const coverUrl = (book: string, revision: string, filename?: CoverFilename) =>
+  `/manuscripts/${coverPath(book, filename)}?revision=${encodeURIComponent(revision)}`;
 
 export function coverBase64(bytes: Uint8Array) {
   let binary = "";

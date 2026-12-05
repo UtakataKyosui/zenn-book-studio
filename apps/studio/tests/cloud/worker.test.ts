@@ -466,7 +466,7 @@ test("本と章を作成し目次と章を同一コミットに保存、古い�
   assert.equal(
     (
       await call("/api/source?id=books/demo/config.yaml", "PUT", {
-        source: "title: broken",
+        source: "title: broken\nchapters: broken",
         original: current()["books/demo/config.yaml"],
       })
     ).status,
@@ -588,6 +588,51 @@ test("book preview follows the configured chapter order and opens the selected c
   assert.equal((await call("/api/preview?id=books/demo/config.yaml")).status, 404);
 });
 
+test("numbered books keep their chapter order and config through online editing and preview", async () => {
+  const { call, current } = await start();
+  const dir = "books/demo/";
+  const config = "title: 本\nchapters: [] # ファイル名で並べる\ntoc_depth: 0\n";
+  current()[dir + "config.yaml"] = config;
+  current()[dir + "2.intro.md"] = "最初の本文";
+  current()[dir + "10.main.md"] = "次の本文";
+  current()[dir + "draft.md"] = "下書きの本文";
+  const library = GetLibraryResponse.parse(await (await call("/api/library")).json());
+  assert.deepEqual(
+    library.files,
+    ["config.yaml", "2.intro.md", "10.main.md", "draft.md"].map((f) => dir + f),
+  );
+  const preview = (await (await call("/api/preview?id=" + dir + "config.yaml")).json()) as {
+    id: string;
+    book: { tocDepth: number; chapters: { id: string }[] };
+  };
+  assert.equal(preview.id, dir + "2.intro.md");
+  assert.equal(preview.book.tocDepth, 0);
+  assert.deepEqual(
+    preview.book.chapters.map(({ id }) => id),
+    [dir + "2.intro.md", dir + "10.main.md"],
+  );
+  const duplicate = await call("/api/chapters", "POST", {
+    slug: "demo",
+    chapter: "intro",
+    title: "重複",
+  });
+  assert.equal(duplicate.status, 409);
+  const created = await call("/api/chapters", "POST", {
+    slug: "demo",
+    chapter: "_end",
+    title: "末尾",
+  });
+  assert.deepEqual(await created.json(), { id: dir + "11._end.md" });
+  const deleted = await call("/api/chapters/delete", "POST", {
+    slug: "demo",
+    chapter: "2.intro",
+    original: current()[dir + "2.intro.md"],
+  });
+  assert.equal(deleted.status, 200);
+  assert.equal(current()[dir + "config.yaml"], config);
+  assert.ok(!(dir + "2.intro.md" in current()));
+});
+
 test("remote branch listing works before a repository is selected and encodes pagination", async () => {
   const cookie = (
     await writeSession({ token: "user-token", login: "author", expires: Date.now() + 600_000 }, env)
@@ -635,7 +680,9 @@ test("the origin branch of a draft comes from the pull request that added it", a
     return Response.json(
       input.includes("/pulls")
         ? [{ head: { ref: "article/new-post" }, merged_at: "2026-12-01T00:00:00Z" }]
-        : [{ sha: "newer" }, { sha: "added" }],
+        : input.includes("/commits/added?")
+          ? { files: [{ filename: "articles/new-post.md", status: "added" }] }
+          : [{ sha: "newer" }, { sha: "added" }],
     );
   });
   const ask = (id: string) =>
@@ -650,6 +697,7 @@ test("the origin branch of a draft comes from the pull request that added it", a
   assert.deepEqual(await found.json(), { branch: "article/new-post" });
   assert.deepEqual(urls, [
     "https://api.github.com/repos/author/manuscripts/commits?sha=main&path=articles%2Fnew-post.md&per_page=100&page=1",
+    "https://api.github.com/repos/author/manuscripts/commits/added?per_page=100&page=1",
     "https://api.github.com/repos/author/manuscripts/commits/added/pulls",
   ]);
   urls.length = 0;
@@ -657,14 +705,32 @@ test("the origin branch of a draft comes from the pull request that added it", a
   assert.equal((await ask("articles/nested/post.md")).status, 400);
   assert.deepEqual(urls, []);
   vi.stubGlobal("fetch", async (input: string) =>
-    Response.json(input.includes("/pulls") ? [] : [{ sha: "direct" }]),
+    Response.json(
+      input.includes("/pulls")
+        ? []
+        : input.includes("/commits/direct?")
+          ? { files: [{ filename: "articles/new-post.md", status: "added" }] }
+          : [{ sha: "direct" }],
+    ),
   );
-  assert.deepEqual(await (await ask("articles/new-post.md")).json(), { branch: null });
+  assert.deepEqual(await (await ask("articles/new-post.md")).json(), { branch: "main" });
 });
 
 test("online PDF snapshots include the book cover without a Markdown reference", async () => {
   const { call, current } = await start();
   current()["books/demo/config.yaml"] = "title: 表紙付きの本\nchapters: []\n";
+  const jpeg =
+    "/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYzLjI0LjEwMAD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABMAAEBAAAAAAAAAAAAAAAAAAAABgEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAQABADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLAE1/f//Z";
+  current()["books/demo/cover.jpeg"] = "$binary$" + jpeg;
+  const library = GetLibraryResponse.parse(await (await call("/api/library")).json());
+  assert.ok(library.bookJpegCovers?.demo);
+  const image = await call("/manuscripts/books/demo/cover.jpeg");
+  assert.equal(image.headers.get("Content-Type"), "image/jpeg");
+  assert.equal(Buffer.from(await image.arrayBuffer()).toString("base64"), jpeg);
+  const jpegSnapshot = (await (await call("/api/book-snapshot?book=demo")).json()) as {
+    images: Record<string, string>;
+  };
+  assert.deepEqual(jpegSnapshot.images, { "/images/0.jpeg": jpeg });
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
     "base64",
@@ -839,7 +905,7 @@ test("内部障害を入力ミスとして返さず、秘密を公開しない",
   assert.match(await response.text(), /サーバー内部/);
 });
 
-for (const source of ["title: broken", "title: ["]) {
+for (const source of ["title: broken\nchapters: broken", "title: ["]) {
   test(`不正なconfig.yamlはプレビュー・章追加・PDF取得で400になる: ${source}`, async () => {
     const { call, current, commits } = await start();
     current()["books/demo/config.yaml"] = source;

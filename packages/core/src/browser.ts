@@ -1,6 +1,11 @@
 import { parse } from "yaml";
 import { printMarkdown, splitManuscript } from "@utakatakyosui/zenn-manuscript";
-import { validateSource } from "./config.ts";
+import {
+  orderedBookChapters,
+  parseBookConfig,
+  validateSource,
+  type CoverFilename,
+} from "./config.ts";
 import { typstSource, type PrintBook } from "./typst.ts";
 
 /** Portable inputs for the browser's isolated Wasm compiler. */
@@ -12,7 +17,7 @@ export interface BrowserBook {
 export function browserBook(
   files: Record<string, string>,
   slug: string,
-  options: { cover?: boolean } = {},
+  options: { cover?: boolean | CoverFilename } = {},
 ): BrowserBook {
   if (!/^[a-z0-9][a-z0-9._-]*$/.test(slug)) throw Error("本のIDが正しくありません");
   const dir = "books/" + slug + "/";
@@ -21,26 +26,25 @@ export function browserBook(
     return files[id];
   };
   const configSource = read(dir + "config.yaml");
-  validateSource(dir + "config.yaml", configSource);
-  const config = parse(configSource) as { title: string; summary?: string; chapters: string[] };
+  const config = parseBookConfig(configSource);
   const printSource = files[dir + "print.yaml"];
   if (printSource !== undefined) validateSource(dir + "print.yaml", printSource);
   const settings = printSource === undefined ? {} : parse(printSource);
   const images: Record<string, string> = {};
   const book: PrintBook = {
-    cover: options.cover ? "cover.png" : undefined,
+    cover: options.cover === true ? "cover.png" : options.cover || undefined,
     size: settings.size || "B5",
     title: settings.title || config.title,
     author: settings.author || "",
     summary: config.summary || "",
     edition: settings.edition || "",
     colophon: settings.colophon || "",
-    chapters: config.chapters.map((chapter) => {
-      const { metadata, body } = splitManuscript(printMarkdown(read(dir + chapter + ".md")));
+    chapters: orderedBookChapters(dir, config.chapters, Object.keys(files)).map(({ id, slug }) => {
+      const { metadata, body } = splitManuscript(printMarkdown(read(id)));
       const title = metadata
         ? parse(metadata.replace(/^\uFEFF?---\r?\n|---\r?\n?$/g, ""))?.title
         : undefined;
-      return { title: typeof title === "string" && title ? title : chapter, markdown: body };
+      return { title: typeof title === "string" && title ? title : slug, markdown: body };
     }),
     image(src) {
       if (/^(?:[a-z]+:|\/\/)/i.test(src)) return null;

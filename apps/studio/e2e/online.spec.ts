@@ -166,8 +166,8 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
     "books/demo/config.yaml": "title: ブラウザで作る本\nchapters: [intro, next]\n",
     "books/demo/print.yaml": "size: A5\nauthor: テスト著者\ncolophon: テスト発行元\n",
     "books/demo/intro.md":
-      "---\ntitle: はじめに\n---\n\n# 執筆テスト\n\n日本語の本文です。\n\n:::message alert\nZennの注意書き\n:::\n\n![画像](/images/sample.png)\n",
-    "books/demo/next.md": "---\ntitle: 続きの章\n---\n\n二つ目の章です。\n",
+      "---\ntitle: はじめに\n---\n\n# 執筆テスト\n\n日本語の本文です。\n\n:::message alert\nZennの注意書き\n:::\n\n![画像](/images/sample.png)\n\n## 補足\n",
+    "books/demo/next.md": "---\ntitle: 続きの章\n---\n\n# 次の見出し\n\n二つ目の章です。\n",
   };
   const image = await readFile(
     new URL("../node_modules/vditor/dist/images/emoji/b3log.png", import.meta.url),
@@ -202,6 +202,7 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
         book: {
           title: "ブラウザで作る本",
           summary: "本の説明",
+          tocDepth: 1,
           chapters: [
             { id: "books/demo/intro.md", title: "はじめに", source: files["books/demo/intro.md"] },
             { id: "books/demo/next.md", title: "続きの章", source: files["books/demo/next.md"] },
@@ -225,11 +226,18 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   await expect(page.locator("#status")).toHaveText("Zenn記法プレビュー（オンライン版）");
   await expect(page.frameLocator("#preview").locator("body")).toContainText("Zennの注意書き");
   await expect(page.frameLocator("#preview").locator("img")).toBeVisible();
+  const headings = page
+    .frameLocator("#preview")
+    .getByRole("navigation", { name: "チャプターの目次" });
+  await expect(headings.getByRole("link")).toHaveText(["執筆テスト"]);
+  await headings.getByRole("link", { name: "執筆テスト" }).click();
+  await expect(page.frameLocator("#preview").locator("h1:target")).toHaveText("執筆テスト");
   const toc = page.getByRole("navigation", { name: "本の目次", exact: true });
   await expect(toc).toContainText("ブラウザで作る本");
   await expect(toc.getByRole("button", { name: "前の章", exact: true })).toBeDisabled();
   await toc.getByRole("button", { name: "次の章", exact: true }).click();
   await expect(page.frameLocator("#preview").locator("body")).toContainText("二つ目の章です。");
+  await expect(headings.getByRole("link")).toHaveText(["次の見出し"]);
   await expect(toc.getByLabel("目次", { exact: true })).toHaveValue("1");
   await expect(toc.getByRole("button", { name: "次の章", exact: true })).toBeDisabled();
   await toc.getByLabel("目次", { exact: true }).selectOption("0");

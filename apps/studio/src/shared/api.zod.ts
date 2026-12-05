@@ -290,6 +290,10 @@ export const GetLibraryResponse = zod.object({
     .record(zod.string(), zod.string())
     .optional()
     .describe("Cover revision keyed by book slug, only when cover.png exists."),
+  bookJpegCovers: zod
+    .record(zod.string(), zod.string())
+    .optional()
+    .describe("Cover revision keyed by book slug, only when cover.jpeg exists."),
   lint: zod
     .object({
       markdownlint: zod.boolean(),
@@ -327,7 +331,7 @@ export const GetLibraryResponse = zod.object({
 });
 
 /**
- * @summary Branch whose pull request first brought an article or book into the open branch. Null when unknown, such as a direct commit or a workspace without a GitHub repository.
+ * @summary Branch of the pull request that introduced the manuscript, or the open branch for direct additions. Null when the origin is unknown.
  */
 export const GetOriginBranchQueryParams = zod.object({
   id: zod.string().describe("Manuscript path such as books/my-book/intro.md"),
@@ -447,6 +451,9 @@ export const GetPreviewQueryParams = zod.object({
   id: zod.string().describe("Manuscript path such as books/my-book/intro.md"),
 });
 
+export const getPreviewResponseBookTocDepthMin = 0;
+export const getPreviewResponseBookTocDepthMax = 3;
+
 export const GetPreviewResponse = zod.object({
   id: zod.string(),
   source: zod.string(),
@@ -454,6 +461,11 @@ export const GetPreviewResponse = zod.object({
     .object({
       title: zod.string(),
       summary: zod.string(),
+      tocDepth: zod
+        .int()
+        .min(getPreviewResponseBookTocDepthMin)
+        .max(getPreviewResponseBookTocDepthMax)
+        .optional(),
       chapters: zod.array(
         zod.object({
           id: zod.string(),

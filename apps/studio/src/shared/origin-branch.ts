@@ -8,24 +8,56 @@ type GithubGet = (path: string) => Promise<unknown>;
 
 const array = (value: unknown) => (Array.isArray(value) ? value : []);
 
+interface CommitDetails {
+  parents?: { sha?: string }[];
+  files?: { filename: string; status: string; previous_filename?: string }[];
+}
+
+async function introducingCommit(get: GithubGet, ref: string, path: string) {
+  // Share the history budget across renames so a long chain cannot create unbounded requests.
+  let remainingPages = maxPages;
+  while (remainingPages > 0) {
+    const history = `/commits?sha=${encodeURIComponent(ref)}&path=${encodeURIComponent(path)}&per_page=${pageSize}`;
+    let oldest: { sha?: string } | undefined;
+    for (let page = 1; ; page++) {
+      if (remainingPages-- === 0) return null;
+      const commits = array(await get(`${history}&page=${page}`));
+      oldest = commits.at(-1) ?? oldest;
+      if (commits.length < pageSize) break;
+    }
+    if (typeof oldest?.sha !== "string") return null;
+
+    const commit = `/commits/${encodeURIComponent(oldest.sha)}`;
+    for (let page = 1; page <= 3000 / pageSize; page++) {
+      const details = (await get(`${commit}?per_page=${pageSize}&page=${page}`)) as CommitDetails;
+      const files = details?.files ?? [];
+      const change = files.find((file) => file.filename === path);
+      if (change?.status === "added") return commit;
+      if (change) {
+        const parent = details.parents?.[0]?.sha;
+        if (change.status !== "renamed" || !change.previous_filename || !parent) return null;
+        ref = parent;
+        path = change.previous_filename;
+        break;
+      }
+      if (files.length < pageSize || page === 3000 / pageSize) return null;
+    }
+  }
+  return null;
+}
+
 /**
- * The branch of the pull request that first brought `id` into `branch`, or null for a direct
- * commit and when GitHub has no pull request for that commit. `get` takes a repository-relative path.
+ * The branch of the PR that first introduced the manuscript, or the open branch for a direct
+ * addition. Returns null when the available history cannot establish where the file was added.
  */
 export async function originBranch(get: GithubGet, branch: string, id: string) {
   if (!originBranchId.test(id)) throw Error("原稿のパスが正しくありません");
-  const base = `/commits?sha=${encodeURIComponent(branch)}&path=${encodeURIComponent(id)}&per_page=${pageSize}`;
-  let oldest: unknown;
-  for (let page = 1; ; page++) {
-    // A file with more history than we read has no known first commit.
-    if (page > maxPages) return null;
-    const commits = array(await get(`${base}&page=${page}`));
-    if (commits.length) oldest = commits.at(-1);
-    if (commits.length < pageSize) break;
-  }
-  const sha = (oldest as { sha?: unknown } | undefined)?.sha;
-  if (typeof sha !== "string") return null;
-  const pulls = array(await get(`/commits/${encodeURIComponent(sha)}/pulls`)) as {
+  const commit = await introducingCommit(get, branch, id);
+  if (!commit) return null;
+  const result = await get(`${commit}/pulls`);
+  if (!Array.isArray(result)) return null;
+  if (!result.length) return branch;
+  const pulls = result as {
     head?: { ref?: unknown };
     merged_at?: unknown;
   }[];

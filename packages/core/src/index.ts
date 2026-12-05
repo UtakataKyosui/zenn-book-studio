@@ -1,7 +1,6 @@
 import {
   existsSync,
   lstatSync,
-  statSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -12,22 +11,29 @@ import {
 } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
-import { parse, parseDocument, stringify } from "yaml";
+import { parse, stringify } from "yaml";
+import {
+  chapterFileStem,
+  configAfterChapterDeletion,
+  coverFilenames,
+  hasJpegSignature,
+  orderedBookChapters,
+  parseBookConfig,
+  planChapterCreation,
+} from "./config.ts";
+export type { BookConfig } from "./config.ts";
 export { renderZenn } from "./render.ts";
 import { printMarkdown, splitManuscript } from "@utakatakyosui/zenn-manuscript";
 import type { PrintBook } from "./pdf.ts";
 
 const name = "[a-z0-9][a-z0-9._-]*";
 const manuscript = new RegExp(
-  "^(articles/" + name + "\\.md|books/" + name + "/(" + name + "\\.md|(?:config|print)\\.yaml))$",
+  "^(articles/" +
+    name +
+    "\\.md|books/" +
+    name +
+    "/([a-z0-9_-][a-z0-9._-]*\\.md|(?:config|print)\\.yaml))$",
 );
-
-export interface BookConfig {
-  title: string;
-  chapters: string[];
-  summary?: string;
-  [key: string]: unknown;
-}
 export interface PrintConfig {
   size?: "B5" | "A5";
   /** Font directory relative to the book directory. */
@@ -86,7 +92,7 @@ export function openLibrary(directory: string): Library {
     save(id: string, source: string, original: string | null) {
       const path = pathFor(id);
       if (typeof source !== "string") throw Error("本文が必要です");
-      if (id.endsWith("/config.yaml")) bookConfig(source);
+      if (id.endsWith("/config.yaml")) parseBookConfig(source);
       if (id.endsWith("/print.yaml")) printConfig(source);
       if (original === null) {
         mkdirSync(dirname(path), { recursive: true });
@@ -133,9 +139,10 @@ export function openLibrary(directory: string): Library {
     },
     deleteChapter(slug: string, chapter: string, original: string) {
       if (
-        [slug, chapter].some(
-          (value) => typeof value !== "string" || !new RegExp("^" + name + "$").test(value),
-        )
+        typeof slug !== "string" ||
+        !new RegExp("^" + name + "$").test(slug) ||
+        typeof chapter !== "string" ||
+        !chapterFileStem.test(chapter)
       )
         throw Error("本または章のIDが正しくありません");
       const id = "books/" + slug + "/" + chapter + ".md";
@@ -143,16 +150,11 @@ export function openLibrary(directory: string): Library {
       if (library.read(id) !== original) throw Error("原稿が更新されています。再読込してください");
       const configId = "books/" + slug + "/config.yaml";
       const configSource = library.read(configId);
-      const config = bookConfig(configSource);
-      const document = parseDocument(configSource);
-      document.set(
-        "chapters",
-        config.chapters.filter((value) => value !== chapter),
-      );
+      const config = configAfterChapterDeletion(configSource, chapter);
       const temporary = path + "." + randomUUID();
       renameSync(path, temporary);
       try {
-        library.save(configId, document.toString(), configSource);
+        if (config !== null) library.save(configId, config, configSource);
       } catch (error) {
         renameSync(temporary, path);
         throw error;
@@ -161,23 +163,20 @@ export function openLibrary(directory: string): Library {
     },
     createChapter(slug: string, chapter: string, title: string) {
       if (
-        [slug, chapter].some(
-          (value) => typeof value !== "string" || !new RegExp("^" + name + "$").test(value),
-        )
+        typeof slug !== "string" ||
+        !new RegExp("^" + name + "$").test(slug) ||
+        typeof chapter !== "string"
       )
         throw Error("本または章のIDが正しくありません");
       if (typeof title !== "string" || !title.trim()) throw Error("章のタイトルが必要です");
-      const configId = "books/" + slug + "/config.yaml";
+      const dir = "books/" + slug + "/";
+      const configId = dir + "config.yaml";
       const original = library.read(configId);
-      const config = bookConfig(original);
-      if (config.chapters.includes(chapter)) throw Error("同じ章が目次に登録されています");
-      const id = "books/" + slug + "/" + chapter + ".md";
+      const { id, config } = planChapterCreation(dir, original, files(dir.slice(0, -1)), chapter);
       const source = "---\n" + stringify({ title }) + "---\n\n";
       library.save(id, source, null);
-      const document = parseDocument(original);
-      document.set("chapters", [...config.chapters, chapter]);
       try {
-        library.save(configId, document.toString(), original);
+        if (config !== null) library.save(configId, config, original);
       } catch (error) {
         // Remove only the new, unchanged file if the config could not be saved.
         if (library.read(id) === source) rmSync(pathFor(id));
@@ -187,21 +186,6 @@ export function openLibrary(directory: string): Library {
     },
   };
   return library;
-}
-
-function bookConfig(source: string): BookConfig {
-  const config = parse(source);
-  if (
-    !config ||
-    typeof config.title !== "string" ||
-    !Array.isArray(config.chapters) ||
-    !config.chapters.every(
-      (s: unknown) => typeof s === "string" && new RegExp("^" + name + "$").test(s),
-    )
-  ) {
-    throw Error("config.yaml に title と章名の配列 chapters を指定してください");
-  }
-  return config;
 }
 
 function printConfig(source: string): PrintConfig {
@@ -230,13 +214,14 @@ export interface RenderBookPdfOptions {
 const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const maxCoverBytes = 4 * 1024 * 1024;
 
-/** A cover is used only when it is a regular PNG file within the size limit; otherwise the title page is generated. */
-function usableCover(path: string) {
+function usableCover(path: string, jpeg: boolean) {
   try {
-    const stat = statSync(path);
+    const stat = lstatSync(path);
     if (!stat.isFile() || stat.size > maxCoverBytes) return false;
     const head = readFileSync(path).subarray(0, 8);
-    return pngSignature.every((byte, index) => head[index] === byte);
+    return jpeg
+      ? hasJpegSignature(head)
+      : pngSignature.every((byte, index) => head[index] === byte);
   } catch {
     return false;
   }
@@ -249,12 +234,19 @@ export async function renderBookPdf(
   options: RenderBookPdfOptions = {},
 ): Promise<Uint8Array> {
   const dir = "books/" + slug;
-  const config = bookConfig(library.read(dir + "/config.yaml"));
-  const settings = library.list().includes(dir + "/print.yaml")
+  const config = parseBookConfig(library.read(dir + "/config.yaml"));
+  const files = library.list();
+  const settings = files.includes(dir + "/print.yaml")
     ? printConfig(library.read(dir + "/print.yaml"))
     : {};
+  const bookDir = join(library.root, dir);
+  const cover = coverFilenames.find(
+    (name) =>
+      existsSync(join(bookDir, name)) &&
+      usableCover(inside(library.root, bookDir, name, "画像"), name === "cover.jpeg"),
+  );
   const book: PrintBook = {
-    cover: usableCover(join(library.root, dir, "cover.png")) ? "cover.png" : undefined,
+    cover,
     size: settings.size || "B5",
     title: settings.title || config.title,
     author: settings.author || "",
@@ -264,14 +256,12 @@ export async function renderBookPdf(
     fontDir: settings.fontDir
       ? inside(library.root, join(library.root, dir), settings.fontDir, "フォントのディレクトリ")
       : undefined,
-    chapters: config.chapters.map((chapter) => {
-      const { metadata, body } = splitManuscript(
-        printMarkdown(library.read(dir + "/" + chapter + ".md")),
-      );
+    chapters: orderedBookChapters(dir + "/", config.chapters, files).map(({ id, slug }) => {
+      const { metadata, body } = splitManuscript(printMarkdown(library.read(id)));
       const title = metadata
         ? parse(metadata.replace(/^\uFEFF?---\r?\n|---\r?\n?$/g, ""))?.title
         : undefined;
-      return { title: typeof title === "string" && title ? title : chapter, markdown: body };
+      return { title: typeof title === "string" && title ? title : slug, markdown: body };
     }),
     image(src) {
       if (/^(?:[a-z]+:|\/\/)/i.test(src)) return null;

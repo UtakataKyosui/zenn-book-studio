@@ -27,6 +27,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
+import { chapterFree, setChapterFree } from "@/lib/chapter-access";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type Vditor from "vditor";
 import { useDialogs } from "@/components/dialogs";
@@ -353,7 +354,11 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
         setStatus("プレビュー生成中…");
         const input = await api.preview(s.id);
         const { browserPreview } = await loadPreviewModule();
-        const html = await browserPreview(input.id, input.source);
+        const html = await browserPreview(
+          input.id,
+          input.source,
+          input.book ? (input.book.tocDepth ?? 2) : 0,
+        );
         clearPreview();
         setPreview({
           kind: "zenn",
@@ -380,7 +385,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
     const chapter = current.book.chapters[index];
     if (!chapter) return;
     const { browserPreview } = await loadPreviewModule();
-    const html = await browserPreview(chapter.id, chapter.source);
+    const html = await browserPreview(chapter.id, chapter.source, current.book.tocDepth ?? 2);
     setPreview((previous) =>
       previous === current ? { ...current, html, chapter: index } : previous,
     );
@@ -474,7 +479,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
       if (!(await switchable())) return;
       const values = await dialogs.ask({
         title: "章を追加",
-        description: "章は本の config.yaml の chapters に登録されます。",
+        description: "章は現在の並び順の末尾に追加されます。",
         submit: "追加",
         fields: [
           { name: "chapter", label: "章のID", placeholder: "例: intro" },
@@ -624,6 +629,22 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
   const isNew = doc?.original === null;
   const changed = !!doc && unsaved();
   const article = active.startsWith("articles/");
+  const chapterAccess =
+    book && markdown && doc
+      ? {
+          free: chapterFree(doc.currentMetadata),
+          onToggle: () => {
+            void run(async () => {
+              const free = chapterFree(doc.currentMetadata);
+              if (free === null) return;
+              doc.updateMetadata((metadata) => setChapterFree(metadata, !free));
+              if (doc.mode === "source") setSource(doc.current());
+              else setMetadata(doc.currentMetadata);
+              edited();
+            });
+          },
+        }
+      : undefined;
   const sidebarFiles = (library.data?.files ?? []).filter((id) =>
     book ? bookOf(id) === book : article && id.startsWith("articles/"),
   );
@@ -817,7 +838,13 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
             active={active}
             disabled={busy}
             onSelect={onSelect}
+            chapterAccess={chapterAccess}
           />
+          {chapterAccess && (
+            <p className="text-xs text-muted-foreground">
+              本の価格が0円の場合は、すべての章が無料です。
+            </p>
+          )}
           {book && (
             <>
               <Button
@@ -870,6 +897,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
                     key={book}
                     book={book}
                     revision={library.data?.bookCovers?.[book]}
+                    jpegRevision={library.data?.bookJpegCovers?.[book]}
                     online={library.data?.online === true}
                     disabled={busy}
                   />
@@ -1208,7 +1236,7 @@ export function Studio({ onOpenSettings }: { onOpenSettings?: () => void } = {})
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-3xl text-sm text-muted-foreground">
               {preview?.kind === "pdf"
-                ? "PDFはcover.pngがあれば表紙に使い、なければ扉を生成します。目次・本文・奥付を含みます。背幅・塗り足しなど、印刷所の入稿仕様は別途調整してください。"
+                ? "PDFはcover.pngまたはcover.jpegを表紙に使います。表紙画像がなければ扉を生成します。目次・本文・奥付を含みます。背幅・塗り足しなど、印刷所の入稿仕様は別途調整してください。"
                 : preview?.kind === "error"
                   ? "原稿は保存済みです。設定を直してから、もう一度「技術書典向けPDF」を押してください。"
                   : "表示を確認したら、閉じて執筆に戻れます。"}

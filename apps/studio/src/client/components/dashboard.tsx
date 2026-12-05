@@ -314,6 +314,8 @@ export function Dashboard({
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {visible.map((entry) => {
                 const Icon = entry.kind === "本" ? BookOpen : FileText;
+                const png = library.bookCovers?.[entry.label];
+                const cover = png || library.bookJpegCovers?.[entry.label];
                 return (
                   <Button
                     key={entry.id}
@@ -340,10 +342,10 @@ export function Dashboard({
                       </Badge>
                       <ArrowUpRight className="ml-auto size-4" />
                     </div>
-                    {entry.kind === "本" && library.bookCovers?.[entry.label] && (
+                    {entry.kind === "本" && cover && (
                       <img
                         loading="lazy"
-                        src={coverUrl(entry.label, library.bookCovers[entry.label])}
+                        src={coverUrl(entry.label, cover, png ? "cover.png" : "cover.jpeg")}
                         alt={`${entry.title}の表紙`}
                         className="mb-3 h-44 w-full rounded-md bg-muted object-contain"
                       />

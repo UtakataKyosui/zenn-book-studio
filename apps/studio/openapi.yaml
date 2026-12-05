@@ -274,7 +274,7 @@ paths:
   /api/origin-branch:
     get:
       operationId: getOriginBranch
-      summary: Branch whose pull request first brought an article or book into the open branch. Null when unknown, such as a direct commit or a workspace without a GitHub repository.
+      summary: Branch of the pull request that introduced the manuscript, or the open branch for direct additions. Null when the origin is unknown.
       parameters:
         - $ref: "#/components/parameters/FileId"
       responses:
@@ -516,6 +516,10 @@ paths:
                         type: string
                       summary:
                         type: string
+                      tocDepth:
+                        type: integer
+                        minimum: 0
+                        maximum: 3
                       chapters:
                         type: array
                         items:
@@ -679,6 +683,11 @@ components:
         bookCovers:
           type: object
           description: Cover revision keyed by book slug, only when cover.png exists.
+          additionalProperties:
+            type: string
+        bookJpegCovers:
+          type: object
+          description: Cover revision keyed by book slug, only when cover.jpeg exists.
           additionalProperties:
             type: string
         lint:
