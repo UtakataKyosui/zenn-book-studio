@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { ManuscriptSession, type MarkdownEditor } from "../../src/client/lib/session.ts";
 import { chapterFree, setChapterFree } from "../../src/client/lib/chapter-access.ts";
+import { bookTocDepth, setBookTocDepth } from "../../src/client/lib/toc-depth.ts";
 
 /** Mimics a WYSIWYG editor that normalizes Markdown on input. */
 function fakeEditor(): MarkdownEditor & { value: string } {
@@ -72,4 +73,14 @@ test("無料公開を切り替えてもフロントマターの他の項目と�
   empty.updateMetadata((metadata) => setChapterFree(metadata, true));
   expect(empty.current()).toBe("---\nfree: true\n---\n本文");
   expect(chapterFree("---\nfree: [\n---\n")).toBeNull();
+});
+
+test("toc_depthを切り替えてもconfig.yamlの他の項目とコメントは残る", () => {
+  const original = "\uFEFFtitle: 本 # コメント\r\nchapters: []\r\n";
+  expect(bookTocDepth(original)).toBe(2);
+  const updated = setBookTocDepth(original, 1);
+  expect(updated).toBe("\uFEFFtitle: 本 # コメント\r\nchapters: []\r\ntoc_depth: 1\r\n");
+  expect(bookTocDepth(updated)).toBe(1);
+  expect(setBookTocDepth(updated, 0)).toContain("toc_depth: 0\r\n");
+  expect(bookTocDepth("toc_depth: [\n")).toBeNull();
 });
