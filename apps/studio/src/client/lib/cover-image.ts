@@ -6,7 +6,7 @@ const height = 1400;
 const margin = 120;
 const fontUrl = "/vendor/typst/v0.7.0-noto2.003/NotoSerifJP-Bold.otf";
 const fontFamily = "StudioCoverSerif";
-const maxLines = 6;
+const minSize = 16;
 
 async function loadCoverFont() {
   try {
@@ -64,20 +64,22 @@ export async function generateCoverPng(title: string): Promise<Uint8Array> {
 
   const text = title.trim() || "無題の本";
   const maxWidth = width - margin * 2;
+  const available = height - margin * 2;
   let size = 120;
   let lines: string[] = [];
-  for (; size >= 40; size -= 4) {
+  for (; size >= minSize; size -= 4) {
     context.font = `700 ${size}px ${family}`;
     lines = wrap(context, text, maxWidth);
     const orphan = lines.length > 1 && lines.at(-1)!.length === 1;
-    if (lines.length <= maxLines && !orphan) break;
+    if (lines.length * size * 1.4 <= available && (!orphan || size - 4 < minSize)) break;
   }
+  if (size < minSize) throw Error("タイトルが長すぎて表紙に収まりません");
   const lineHeight = size * 1.4;
   context.fillStyle = "#ffffff";
   context.textAlign = "center";
   context.textBaseline = "middle";
   const top = (height - lineHeight * lines.length) / 2 + lineHeight / 2;
-  lines.slice(0, maxLines).forEach((line, index) => {
+  lines.forEach((line, index) => {
     context.fillText(line, width / 2, top + index * lineHeight, maxWidth);
   });
 
