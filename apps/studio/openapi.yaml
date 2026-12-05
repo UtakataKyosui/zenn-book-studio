@@ -27,6 +27,8 @@ paths:
                     type: boolean
                   openai:
                     type: boolean
+                  workersAi:
+                    type: boolean
         default:
           $ref: "#/components/responses/Error"
     put:

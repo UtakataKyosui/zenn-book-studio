@@ -17,6 +17,7 @@ import * as zod from "zod";
 export const GetWritingKeysResponse = zod.object({
   anthropic: zod.boolean(),
   openai: zod.boolean(),
+  workersAi: zod.boolean().optional(),
 });
 
 /**
