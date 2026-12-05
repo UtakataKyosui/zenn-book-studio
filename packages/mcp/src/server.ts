@@ -1,3 +1,4 @@
+import { researchLinks } from "@utakatakyosui/zenn-manuscript/links-node";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
 import type { Library } from "@utakatakyosui/zenn-book-core";
 import {
@@ -8,11 +9,7 @@ import {
   technicalEditingGuide,
   zennNotationGuide,
 } from "@utakatakyosui/zenn-manuscript";
-import {
-  linkedPagesNotice,
-  researchLinks,
-  type LinkedPage,
-} from "@utakatakyosui/zenn-manuscript/links";
+import { linkedPagesNotice, type LinkedPage } from "@utakatakyosui/zenn-manuscript/links";
 import { z } from "zod";
 import {
   guideUri,
