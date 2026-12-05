@@ -1,3 +1,4 @@
+import { researchLinks } from "@utakatakyosui/zenn-manuscript/links-node";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
 import { renderBookPdf, type Library } from "@utakatakyosui/zenn-book-core";
@@ -228,6 +229,7 @@ export function createStudioHandler({
           const request = {
             ...input,
             apiKey: input.apiKey,
+            resolveLinks: researchLinks,
             styleRules: input.styleGuide ? readStyleGuide(library.root)?.text : undefined,
           };
           const controller = new AbortController();

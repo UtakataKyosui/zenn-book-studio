@@ -140,7 +140,9 @@ test("ローカルでも記事を追加したプルリクエストのブラン�
       return JSON.stringify(
         args[1].includes("/pulls")
           ? [{ head: { ref: "article/new-post" }, merged_at: "2026-12-01T00:00:00Z" }]
-          : [{ sha: "added" }],
+          : args[1].includes("/commits/added?")
+            ? { files: [{ filename: "articles/new-post.md", status: "added" }] }
+            : [{ sha: "added" }],
       );
     },
   });
@@ -150,6 +152,7 @@ test("ローカルでも記事を追加したプルリクエストのブラン�
   assert.equal(await workspace.originBranch("articles/new-post.md"), "article/new-post");
   assert.deepEqual(calls, [
     "repos/author/zenn/commits?sha=main&path=articles%2Fnew-post.md&per_page=100&page=1",
+    "repos/author/zenn/commits/added?per_page=100&page=1",
     "repos/author/zenn/commits/added/pulls",
   ]);
 });

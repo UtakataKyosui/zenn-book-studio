@@ -18,9 +18,17 @@ export interface WritingSession {
   task: "review" | "rewrite" | "continue";
   body: string;
   research: boolean;
+  resolveLinks?: typeof researchLinks;
   signal: AbortSignal;
   linkedPages?: Promise<LinkedPage[]>;
   protected?: { markdown: string; blocks: ProtectedBlock[] };
+}
+
+export function sessionLinks(session: WritingSession) {
+  return (session.linkedPages ??= (session.resolveLinks ?? researchLinks)(
+    session.body,
+    session.signal,
+  ));
 }
 
 /** One model call within a session. */
@@ -100,8 +108,7 @@ export const linkResearchProcessor = {
   async processInput({ messages, systemMessages, requestContext }) {
     const { session } = writingCall(requestContext);
     if (!session.research) return messages;
-    session.linkedPages ??= researchLinks(session.body, session.signal);
-    const linkedPages = await session.linkedPages;
+    const linkedPages = await sessionLinks(session);
     if (!linkedPages.length) return messages;
     return {
       messages: editPayload(messages, (payload) => {

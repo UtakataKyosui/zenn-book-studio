@@ -676,7 +676,9 @@ test("the origin branch of a draft comes from the pull request that added it", a
     return Response.json(
       input.includes("/pulls")
         ? [{ head: { ref: "article/new-post" }, merged_at: "2026-12-01T00:00:00Z" }]
-        : [{ sha: "newer" }, { sha: "added" }],
+        : input.includes("/commits/added?")
+          ? { files: [{ filename: "articles/new-post.md", status: "added" }] }
+          : [{ sha: "newer" }, { sha: "added" }],
     );
   });
   const ask = (id: string) =>
@@ -691,6 +693,7 @@ test("the origin branch of a draft comes from the pull request that added it", a
   assert.deepEqual(await found.json(), { branch: "article/new-post" });
   assert.deepEqual(urls, [
     "https://api.github.com/repos/author/manuscripts/commits?sha=main&path=articles%2Fnew-post.md&per_page=100&page=1",
+    "https://api.github.com/repos/author/manuscripts/commits/added?per_page=100&page=1",
     "https://api.github.com/repos/author/manuscripts/commits/added/pulls",
   ]);
   urls.length = 0;
@@ -698,9 +701,15 @@ test("the origin branch of a draft comes from the pull request that added it", a
   assert.equal((await ask("articles/nested/post.md")).status, 400);
   assert.deepEqual(urls, []);
   vi.stubGlobal("fetch", async (input: string) =>
-    Response.json(input.includes("/pulls") ? [] : [{ sha: "direct" }]),
+    Response.json(
+      input.includes("/pulls")
+        ? []
+        : input.includes("/commits/direct?")
+          ? { files: [{ filename: "articles/new-post.md", status: "added" }] }
+          : [{ sha: "direct" }],
+    ),
   );
-  assert.deepEqual(await (await ask("articles/new-post.md")).json(), { branch: null });
+  assert.deepEqual(await (await ask("articles/new-post.md")).json(), { branch: "main" });
 });
 
 test("online PDF snapshots include the book cover without a Markdown reference", async () => {
