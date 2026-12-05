@@ -1,3 +1,4 @@
+import { researchLinks } from "@utakatakyosui/zenn-manuscript/links-node";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
 import { renderBookPdf, type Library } from "@utakatakyosui/zenn-book-core";
@@ -18,6 +19,7 @@ import {
 } from "../shared/api.zod.ts";
 import { articleTitles } from "../shared/article-titles.ts";
 import { bookTitles } from "../shared/book-titles.ts";
+import { orderLibraryFiles } from "../shared/book-chapters.ts";
 import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
 import { readRepositoryLint } from "./repository-lint-file.ts";
@@ -148,12 +150,13 @@ export function createStudioHandler({
             res,
             "application/json",
             JSON.stringify({
-              files,
+              files: await orderLibraryFiles(files, read),
               bookTitles: await bookTitles(files, read),
               articleTitles: await articleTitles(files, read),
               ...(await libraryMetadata(files, read)),
               lint: readRepositoryLint(library.root),
               bookCovers: bookCovers(library.root, files),
+              bookJpegCovers: bookCovers(library.root, files, "cover.jpeg"),
               zenn: zennUrl,
             }),
           );
@@ -227,6 +230,11 @@ export function createStudioHandler({
                 ? "Cloudflare のアカウント ID と API トークンを入力してください"
                 : "選んだ提供元の API キーを入力してください",
             );
+          // Awaited before the busy check, so nothing runs between the check and `writing = true`.
+          const workersAi =
+            cloudflare && input.accountId && input.apiKey
+              ? await restWorkersAi(input.accountId, input.apiKey)
+              : undefined;
           if (writing) {
             send(res, "text/plain; charset=utf-8", "別の提案を生成中です", 409);
             return true;
@@ -234,10 +242,8 @@ export function createStudioHandler({
           const request = {
             ...input,
             apiKey: input.apiKey,
-            workersAi:
-              cloudflare && input.accountId && input.apiKey
-                ? await restWorkersAi(input.accountId, input.apiKey)
-                : undefined,
+            workersAi,
+            resolveLinks: researchLinks,
             styleRules: input.styleGuide ? readStyleGuide(library.root)?.text : undefined,
           };
           const controller = new AbortController();

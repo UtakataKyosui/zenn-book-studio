@@ -2,6 +2,7 @@ import { lstatSync, writeFileSync, renameSync, rmSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { coverPath } from "../shared/book-cover.ts";
+import type { CoverFilename } from "@utakatakyosui/zenn-book-core/config";
 
 function directory(root: string, book: string) {
   coverPath(book);
@@ -29,12 +30,12 @@ function revision(path: string) {
     .digest("hex");
 }
 
-export function bookCovers(root: string, files: string[]) {
+export function bookCovers(root: string, files: string[], filename: CoverFilename = "cover.png") {
   const covers: Record<string, string> = {};
   for (const id of files.filter((id) => /^books\/[^/]+\/config\.yaml$/.test(id))) {
     const book = id.split("/")[1];
     try {
-      const value = revision(join(directory(root, book), "cover.png"));
+      const value = revision(join(directory(root, book), filename));
       if (value) covers[book] = value;
     } catch {
       /* An unusable cover must not prevent editing the manuscripts. */

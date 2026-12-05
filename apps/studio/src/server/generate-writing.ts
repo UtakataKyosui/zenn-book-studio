@@ -25,6 +25,7 @@ import {
   zennNotationProcessor,
   type WritingCall,
   type WritingSession,
+  sessionLinks,
 } from "./writing-processors.ts";
 import {
   quotedFindings,
@@ -173,10 +174,11 @@ const variant = ({ text, elapsedMs, tokens, repairs }: Attempt) => ({
 });
 
 type WritingRequest = WritingInput & {
-  /** The user's key for an `anthropic/` or `openai/` model. Workers AI models take none. */
+  /** The user's key for an `anthropic/` or `openai/` model, or the Cloudflare API token for a Workers AI model. */
   apiKey?: string;
   /** Built from the request's Cloudflare account ID and API token. */
   workersAi?: WorkersAiModel;
+  resolveLinks?: typeof researchLinks;
   /** The style guide the server read for a request with `styleGuide`, already capped. */
   styleRules?: string;
 };
@@ -206,7 +208,15 @@ async function writing<T>(
   disconnected: AbortSignal,
   run: (run: WritingRun) => Promise<T>,
 ) {
-  const { task, body, effort, compareRewrite, researchLinks: research, styleRules } = request;
+  const {
+    task,
+    body,
+    effort,
+    compareRewrite,
+    researchLinks: research,
+    resolveLinks,
+    styleRules,
+  } = request;
   if (!body.trim()) throw new WritingGenerationError("原稿の本文を入力してください", 400);
   if (compareRewrite && task !== "rewrite")
     throw new WritingGenerationError("独立レビューは本文の推敲で利用できます", 400);
@@ -214,7 +224,7 @@ async function writing<T>(
   const signal = AbortSignal.any([timeout, disconnected]);
   try {
     const agent = writingAgent(writingModel(request));
-    const session: WritingSession = { task, body, research: !!research, signal };
+    const session: WritingSession = { task, body, research: !!research, resolveLinks, signal };
     return await run({
       session,
       generate: (stage, base, input, schema) =>
@@ -242,7 +252,7 @@ async function writing<T>(
   }
   throw new WritingGenerationError(
     writingProvider(request.model) === "workers-ai"
-      ? "提案を取得できませんでした。Workers AI のモデルの状態と利用枠を確認してください"
+      ? "提案を取得できませんでした。Cloudflare のアカウント ID、API トークンの権限、Workers AI の利用枠を確認してください"
       : "提案を取得できませんでした。API キー、モデルへのアクセス権、API の利用枠を確認してください",
     502,
   );
@@ -257,7 +267,7 @@ async function generateOnce(
 ) {
   if (session.research) {
     onStage?.("research");
-    await (session.linkedPages = researchLinks(session.body, session.signal));
+    await sessionLinks(session);
   }
   onStage?.("draft");
   return generate(

@@ -15,6 +15,7 @@ import {
 } from "../shared/api.zod.ts";
 import { articleTitles } from "../shared/article-titles.ts";
 import { bookTitles } from "../shared/book-titles.ts";
+import { orderLibraryFiles } from "../shared/book-chapters.ts";
 import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
 import { maxLintManifestBytes, repositoryLint } from "../shared/repository-lint.ts";
@@ -50,9 +51,18 @@ import {
   validRepository,
 } from "../shared/repository-branches.ts";
 import {
+  ChapterConflictError,
+  chapterFileStem,
+  configAfterChapterDeletion,
+  coverFilenames,
+  hasJpegSignature,
+  orderedBookChapters,
+  parseBookConfig,
   parseDocument,
+  planChapterCreation,
   stringify,
   validateSource as validateManuscriptSource,
+  type CoverFilename,
 } from "@utakatakyosui/zenn-book-core/config";
 import { browserBook } from "@utakatakyosui/zenn-book-core/browser";
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
@@ -142,23 +152,27 @@ async function bookSnapshot(request: Request, library: GithubLibrary, snapshot: 
   const printId = `books/${book}/print.yaml`;
   if (files[printId] !== undefined) validateSource(printId, files[printId]);
   // An unusable cover falls back to the generated title page, as in the local PDF.
-  let cover = false;
-  const coverEntry = snapshot.entries.find(
-    (entry) =>
-      entry.path === `books/${book}/cover.png` && entry.type === "blob" && entry.mode === "100644",
-  );
-  if (coverEntry && (coverEntry.size ?? 0) <= maxCoverBytes) {
+  let cover: { filename: CoverFilename; path: string; bytes: Uint8Array } | undefined;
+  for (const filename of coverFilenames) {
+    const path = `books/${book}/${filename}`;
+    const entry = snapshot.entries.find(
+      (entry) => entry.path === path && entry.type === "blob" && entry.mode === "100644",
+    );
+    if (!entry || (entry.size ?? 0) > maxCoverBytes) continue;
     try {
-      validateCover(await library.blob(snapshot, coverEntry.path));
-      cover = true;
+      const bytes = await library.blob(snapshot, path);
+      if (filename === "cover.png") validateCover(bytes);
+      else if (bytes.length > maxCoverBytes || !hasJpegSignature(bytes)) continue;
+      cover = { filename, path, bytes };
+      break;
     } catch {}
   }
-  const document = browserBook(files, book, { cover });
+  const document = browserBook(files, book, { cover: cover?.filename });
   const images: Record<string, string> = {};
   for (const [path, shadow] of Object.entries(document.images)) {
-    const bytes = await library.blob(snapshot, path);
+    const bytes = path === cover?.path ? cover.bytes : await library.blob(snapshot, path);
     // The cover is already capped at upload time, so it does not use the shared image budget.
-    if (path !== `books/${book}/cover.png`) {
+    if (path !== cover?.path) {
       size += bytes.length * 1.4;
       if (size > maxBody / 2) throw new HttpError(413, "画像を含む本が大きすぎます");
     }
@@ -168,20 +182,20 @@ async function bookSnapshot(request: Request, library: GithubLibrary, snapshot: 
 }
 
 async function previewBook(id: string, library: GithubLibrary, snapshot: Snapshot) {
-  const configId = "books/" + id.split("/")[1] + "/config.yaml";
+  const dir = "books/" + id.split("/")[1] + "/";
+  const configId = dir + "config.yaml";
   const source = await library.read(snapshot, configId);
   validateSource(configId, source);
-  const config = parseDocument(source).toJS() as {
-    title: string;
-    summary?: string;
-    chapters: string[];
-  };
+  const config = parseBookConfig(source);
   // A chapter preview must not fail because of an unrelated chapter, so it skips unreadable ones.
   const tolerant = id.endsWith(".md");
   const chapters: { id: string; title: string; source: string }[] = [];
   let size = new TextEncoder().encode(source).length;
-  for (const chapter of config.chapters) {
-    const chapterId = "books/" + id.split("/")[1] + "/" + chapter + ".md";
+  for (const { id: chapterId, slug } of orderedBookChapters(
+    dir,
+    config.chapters,
+    library.files(snapshot),
+  )) {
     let markdown: string;
     try {
       markdown = await library.read(snapshot, chapterId);
@@ -197,7 +211,7 @@ async function previewBook(id: string, library: GithubLibrary, snapshot: Snapsho
       : undefined;
     chapters.push({
       id: chapterId,
-      title: typeof title === "string" && title.trim() ? title : chapter,
+      title: typeof title === "string" && title.trim() ? title : slug,
       source: markdown,
     });
   }
@@ -212,6 +226,7 @@ async function previewBook(id: string, library: GithubLibrary, snapshot: Snapsho
     book: {
       title: config.title,
       summary: typeof config.summary === "string" ? config.summary : "",
+      ...([0, 1, 2, 3].includes(config.toc_depth as number) ? { tocDepth: config.toc_depth } : {}),
       chapters,
     },
   });
@@ -463,22 +478,26 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
           : repositoryLint(null);
       const files = library.files(snapshot);
       const read = memoRead((id) => library.read(snapshot, id));
-      return json({
-        files,
-        bookTitles: await bookTitles(files, read),
-        articleTitles: await articleTitles(files, read),
-        ...(await libraryMetadata(files, read)),
-        lint,
-        bookCovers: Object.fromEntries(
+      const bookCovers = (extension: "png" | "jpeg") =>
+        Object.fromEntries(
           snapshot.entries
             .filter(
               (entry) =>
-                /^books\/[a-z0-9][a-z0-9._-]*\/cover\.png$/.test(entry.path) &&
+                /^books\/[a-z0-9][a-z0-9._-]*\/cover\.(png|jpeg)$/.test(entry.path) &&
+                entry.path.endsWith("." + extension) &&
                 entry.type === "blob" &&
                 entry.mode === "100644",
             )
             .map((entry) => [entry.path.split("/")[1], entry.sha]),
-        ),
+        );
+      return json({
+        files: await orderLibraryFiles(files, read),
+        bookTitles: await bookTitles(files, read),
+        articleTitles: await articleTitles(files, read),
+        ...(await libraryMetadata(files, read)),
+        lint,
+        bookCovers: bookCovers("png"),
+        bookJpegCovers: bookCovers("jpeg"),
         zenn: "",
         online: true,
         pdf: true,
@@ -553,21 +572,17 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
       () => new HttpError(400, "本・章のIDと削除前の原稿が必要です"),
     );
     const book = slug(data.slug);
-    const chapter = slug(data.chapter);
+    const chapter = data.chapter;
+    if (!chapterFileStem.test(chapter)) throw new HttpError(400, "章のIDが正しくありません");
     const configId = "books/" + book + "/config.yaml";
     const original = await library.read(snapshot, configId);
     validateSource(configId, original);
-    const config = parseDocument(original);
-    const chapters = (config.toJS() as { chapters: string[] }).chapters;
-    config.set(
-      "chapters",
-      chapters.filter((value) => value !== chapter),
-    );
+    const config = configAfterChapterDeletion(original, chapter);
     await library.commit(
       snapshot,
       [
         { path: "books/" + book + "/" + chapter + ".md", source: null, original: data.original },
-        { path: configId, source: config.toString(), original },
+        ...(config === null ? [] : [{ path: configId, source: config, original }]),
       ],
       "studio: delete chapter " + chapter,
     );
@@ -596,7 +611,8 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
           );
     const book = slug(data.slug);
     const title = required(data.title, "タイトル");
-    const configId = "books/" + book + "/config.yaml";
+    const dir = "books/" + book + "/";
+    const configId = dir + "config.yaml";
     if (!("chapter" in data)) {
       await library.commit(
         snapshot,
@@ -618,19 +634,23 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
       );
       return text("本を作成しました");
     }
-    const chapter = slug(data.chapter);
+    const chapter = required(data.chapter, "章のID");
     const original = await library.read(snapshot, configId);
     validateSource(configId, original);
-    const config = parseDocument(original);
-    const chapters = (config.toJS() as { chapters: string[] }).chapters;
-    if (chapters.includes(chapter)) throw new HttpError(409, "同じ章が目次に登録されています");
-    config.set("chapters", [...chapters, chapter]);
-    const id = "books/" + book + "/" + chapter + ".md";
+    const files = library.files(snapshot);
+    const { id, config } = (() => {
+      try {
+        return planChapterCreation(dir, original, files, chapter);
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        throw new HttpError(error instanceof ChapterConflictError ? 409 : 400, error.message);
+      }
+    })();
     await library.commit(
       snapshot,
       [
         { path: id, source: "---\n" + stringify({ title }) + "---\n\n", original: null },
-        { path: configId, source: config.toString(), original },
+        ...(config === null ? [] : [{ path: configId, source: config, original }]),
       ],
       "studio: add chapter " + chapter,
     );

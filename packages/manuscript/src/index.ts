@@ -5,7 +5,7 @@ export interface ProtectedBlock {
 
 // Shared by the browser editor and PDF conversion. Front matter stays byte-for-byte intact.
 export function splitManuscript(source: string): { metadata: string; body: string } {
-  const match = /^(?:\uFEFF)?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(source);
+  const match = /^(?:\uFEFF)?---\r?\n(?:[\s\S]*?\r?\n)?---(?:\r?\n|$)/.exec(source);
   return { metadata: match?.[0] || "", body: source.slice(match?.[0].length || 0) };
 }
 
