@@ -31,7 +31,8 @@ Client IDとClient secretをWorkerのSecretへ設定します。秘密情報を 
 
 ## Workerの設定
 
-次をWorkerのSecretに設定します。`apps/studio/cloudflare.config.ts` で `bindings.secret()` として宣言しているため、デプロイしても設定済みの値は消えません。ダッシュボード（Settings → Variables and Secrets）か、`cf workers secrets update`（一括は `cf workers secrets bulk-edit`）で設定します。
+次をWorkerのSecretに設定します。`apps/studio/cloudflare.config.ts` で `bindings.secret()` として宣言しているため、デプロイしても設定済みの値は消えません。
+ダッシュボード（Settings → Variables and Secrets）か、`cf workers secrets update`（一括は `cf workers secrets bulk-edit`）で設定します。
 
 | 変数                   | 内容                                         |
 | ---------------------- | -------------------------------------------- |
@@ -45,7 +46,9 @@ Client IDとClient secretをWorkerのSecretへ設定します。秘密情報を 
 CookieはSecure・HttpOnly・SameSite=Laxで、GitHubトークンはAES-GCMで暗号化します。
 書き込みAPIは同一OriginのJSONリクエストだけを受け付けます。
 
-`APP_ORIGIN` と異なるホスト（`*.workers.dev` のプレビューURLなど）へのリクエストは拒否します。プレビューも動かす場合は別のOAuth Appと環境変数を用意し、`APP_ORIGIN` をその固定ホストに合わせます。
+`APP_ORIGIN` と異なるオリジンへのリクエストは403になります。
+たとえば `<version-prefix>-<worker-name>.<subdomain>.workers.dev` 形式の[バージョンURL](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/)も対象です。
+別の環境で動作確認する場合は、その環境専用のOAuth AppとSecretを用意し、`APP_ORIGIN` を確認先の固定オリジンに合わせます。
 互換日付は `apps/studio/cloudflare.config.ts` で `2026-11-29` を指定しています。この日付では、Mastra の実行に必要な Node.js 互換機能が既定で有効になります。
 原稿・画像を配信するすべてのルートをWorkerが認証します。`cloudflare.config.ts` の `assets.runWorkerFirst: true` を外さないでください。外すと、静的ファイルとして一致したパスが認証なしで返ります。
 
@@ -58,14 +61,16 @@ vp install
 vp run @utakatakyosui/zenn-book-studio#build:worker
 ```
 
-このタスクは `apps/studio` で `cf build` を実行します。`cf build` はVite+の `vp build` を呼び、Cloudflare Vite pluginがBuild Outputを `apps/studio/.cloudflare/output/v1` に書きます。`workers/default/bundle/index.js` がWorker本体、`workers/default/assets/` が静的ファイルです。Worker本体を公開しないよう、`assets/` の外に置いています。`dist/client` や `dist/server` はデプロイしないでください。
+このタスクは `apps/studio` で `cf build` を実行します。`cf build` はVite+の `vp build` を呼び、Cloudflare Vite pluginがBuild Outputを `apps/studio/.cloudflare/output/v1` に書きます。
+`workers/default/bundle/index.js` がWorker本体、`workers/default/assets/` が静的ファイルです。
+Worker本体を公開しないよう、`assets/` の外に置いています。`dist/client` や `dist/server` はデプロイしないでください。
 ビルド後、`apps/studio` で `vp exec cf deploy --prebuilt --mode production` を実行します。Viteのビルドは `production` モードを記録するため、`--mode production` が必要です。`--dry-run` を付けると、アップロードせずに検証だけ実行します。
 設定は `apps/studio/cloudflare.config.ts`、ビルドの設定は `apps/studio/vite.config.ts` と `apps/studio/scripts/cloudflare-worker.ts` です。
 [Static Assets](https://developers.cloudflare.com/workers/static-assets/)の `notFoundHandling` は `single-page-application` にしています。
 
 npmパッケージ用の画面は `vp build --mode package` で `dist/client` に出力します。それ以外の `vp build`（`cf build` を含む）はCloudflare用のビルドです。開発サーバーとテストでは、Cloudflare Vite pluginを使いません。
 
-執筆補助のMastra Agentを含め、Workerは1つの `index.js`（約6.4MB、gzipで約1.7MB）にまとめます。Workers Freeの上限はgzipで3MiBです。
+執筆補助のMastra Agentを含め、Workerは1つの `index.js`（約6.4MB、gzipで約1.7MB）にまとめます。移行時の基準はgzipで3MiB以内です。`--dry-run` の `Total Upload` にあるgzipサイズで確認できます。
 Mastraが任意で読み込む `xxhash-wasm`（Memoryのsemantic recall用）とChat SDK（`chat` など）はWorkerで使わないため、ビルド時に呼ぶと失敗するスタブへ差し替えます。
 デプロイ時に解決できないimportがあると止まるため、ビルド後に `index.js` にパッケージ名のimportが残っていればビルドを失敗させます。DOMのない環境で `index.js` を読み込めることも確認します。
 
@@ -86,7 +91,9 @@ Typst・typst.tsはApache-2.0、NotoフォントはSIL Open Font License 1.1で�
 
 ## GitHub Actionsからのデプロイ
 
-`worker` ジョブがBuild Output（`apps/studio/.cloudflare/output`）を作り、`cf deploy --prebuilt --mode production --dry-run` で検証します。`main` へのpushでCIが全て成功すると、`deploy` ジョブがそのBuild Outputを `cf deploy --prebuilt --mode production` でProductionへデプロイします。プルリクエストやマージキューではデプロイしません。
+`worker` ジョブがBuild Output（`apps/studio/.cloudflare/output`）を作り、`cf deploy --prebuilt --mode production --dry-run` で検証します。
+`main` へのpushでCIが全て成功すると、`deploy` ジョブがそのBuild Outputを `cf deploy --prebuilt --mode production` でProductionへデプロイします。
+プルリクエストやマージキューではデプロイしません。
 `deploy` ジョブはリポジトリをチェックアウトせず、`cf` のバージョンは `1.0.0-rc.6` に固定しています。
 
 GitHubのリポジトリに次を設定します。`deploy` ジョブは `production` Environmentで実行されるため、シークレットはそのEnvironmentに登録します。
@@ -96,16 +103,23 @@ GitHubのリポジトリに次を設定します。`deploy` ジョブは `produc
 | `CLOUDFLARE_API_TOKEN`  | Secret | 権限が「Account / Workers Scripts / Edit」だけのAPIトークン |
 | `CLOUDFLARE_ACCOUNT_ID` | Secret | CloudflareのアカウントID                                    |
 
+デプロイで `403 Forbidden` が出た場合は、[Cloudflare APIトークン](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)の対象アカウントを確認します。
+`CLOUDFLARE_ACCOUNT_ID` のアカウントを対象に含め、そのアカウントに対してWorkers ScriptsのEdit権限を付与します。
+GitHubの `production` Environmentに設定した値を修正したら、最新の `main` を対象にデプロイを実行します。
+CI成果物の保持期間は1日です。期限切れの場合は最新の `main` のコードをビルドし、上記の手順でデプロイします。
+
 Worker名は `cloudflare.config.ts` の `name`（`zenn-book-studio`）です。初回のデプロイで作成されます。上の「Workerの設定」の変数・Secretは、初回デプロイ後に設定してください。
 
 ## 動作確認
 
-1. 未ログインで `/api/library` と `/api/book-snapshot` が401を返すことを確認します。
+1. 未ログインで `/api/library`、`/api/book-snapshot`、`/images`、`/manuscripts` が401を返すことを確認します。3で原稿を作成した後は実際の画像URLでも確認します。
 2. GitHubでログインし、テスト用の原稿リポジトリとブランチを開きます。READMEなどがコミット済みのブランチが必要です。
 3. 本と章を作り、GitHubで章と目次が同じコミットにあることを確認します。
 4. Markdownを保存し、別の画面で同じ原稿を書き換えた場合は古い内容で上書きできないことを確認します。
 5. Zenn記法プレビューと、日本語・画像・複数章を含むPDFの生成・ダウンロードを確認します。
-6. ログアウト後、原稿APIと原稿画像を閲覧できないことを確認します。
+6. ログアウト後、1と同じURLに加え、実際の `/images/…` と `/manuscripts/…` のURLへキャッシュを無効にしてアクセスし、401を確認します。
+
+公開URLが変わる場合は、同じWorkerのHTTPSオリジンをGitHub OAuth AppのHomepage URLと `APP_ORIGIN` に設定し、Authorization callback URLをそのオリジンの `/auth/callback` に更新します。切り替え先ですべての動作確認が通った後に、旧Pagesプロジェクトを削除します。
 
 保存すると指定ブランチへ直接コミットします。Zenn連携ブランチの場合、公開設定に応じてZennの公開にも反映されます。
 保護ブランチに直接コミットできない場合は編集用ブランチを指定し、GitHubでPull Requestを作成してください。

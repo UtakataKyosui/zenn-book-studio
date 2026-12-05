@@ -397,6 +397,37 @@ test("未ログイン・別ホスト・別Originから原稿APIを呼べない",
   assert.match(info, /author/);
 });
 
+test("原稿APIと画像ルートは未ログイン時とログアウト後に401を返す", async () => {
+  const { call, calls } = await start();
+  const assets = vi.fn(env.ASSETS.fetch);
+  const request = (path: string, headers?: HeadersInit) =>
+    worker.fetch(new Request(origin + path, { headers }), {
+      ...env,
+      ASSETS: { fetch: assets },
+    });
+  const paths = [
+    "/api/library",
+    "/api/book-snapshot",
+    "/images",
+    "/images/sample.png",
+    "/manuscripts",
+    "/manuscripts/books/demo/cover.png",
+  ];
+  for (const path of paths) assert.equal((await request(path)).status, 401, path);
+
+  assert.equal((await (await call("/api/session")).json()).login, "author");
+  const logout = await call("/auth/logout", "POST", undefined, { Origin: origin });
+  assert.equal(logout.status, 303);
+  const expiredCookie = logout.headers.get("Set-Cookie")!;
+  const [clearedCookie] = expiredCookie.split(";");
+  assert.equal(clearedCookie, sessionCookie + "=");
+  assert.match(expiredCookie, /Max-Age=0/);
+  for (const path of paths)
+    assert.equal((await request(path, { Cookie: clearedCookie })).status, 401, path);
+  assert.equal(assets.mock.calls.length, 0);
+  assert.equal(calls.length, 0);
+});
+
 test("本と章を作成し目次と章を同一コミットに保存、古い原稿を拒否する", async () => {
   const { call, commits, current } = await start();
   assert.equal(
