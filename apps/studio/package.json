@@ -33,7 +33,7 @@
     "@utakatakyosui/zenn-book-core": "workspace:*",
     "effect": "catalog:",
     "vditor": "4.0.1",
-    "zenn-cli": "0.5.15",
+    "zenn-cli": "0.5.17",
     "zod": "catalog:"
   },
   "devDependencies": {
