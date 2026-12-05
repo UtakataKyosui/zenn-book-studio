@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import {
   generateWritingReview,
@@ -19,11 +21,11 @@ const article = [
 ].join("\n\n");
 
 const efforts = ["default", "low", "medium", "high"] as const;
-const live = process.env.WRITING_EVAL_LIVE === "1";
+const live = import.meta.env.WRITING_EVAL_LIVE === "1";
 
 function input(effort: (typeof efforts)[number]) {
-  const model = GenerateWritingSuggestionBody.shape.model.parse(process.env.WRITING_EVAL_MODEL);
-  const apiKey = process.env.WRITING_EVAL_API_KEY;
+  const model = GenerateWritingSuggestionBody.shape.model.parse(import.meta.env.WRITING_EVAL_MODEL);
+  const apiKey = import.meta.env.WRITING_EVAL_API_KEY;
   if (!apiKey) throw Error("Set WRITING_EVAL_API_KEY for the selected model.");
   return { apiKey, model, effort: effort === "default" ? undefined : effort };
 }
@@ -187,7 +189,7 @@ describe.skipIf(!live)("writing assist with a real provider", () => {
     });
   }
 
-  test.skipIf(process.env.WRITING_EVAL_LONG !== "1")(
+  test.skipIf(import.meta.env.WRITING_EVAL_LONG !== "1")(
     "long rewrite / default",
     { timeout: 200_000 },
     async () => {

@@ -64,6 +64,17 @@ export default defineConfig({
   },
   test: {
     include: ["tests/**/*.test.ts"],
+    // Studio polyfills process in its modules. Pass opt-in settings through Vitest’s test environment.
+    ...(process.env.WRITING_EVAL_LIVE === "1"
+      ? {
+          env: {
+            WRITING_EVAL_LIVE: "1",
+            WRITING_EVAL_MODEL: process.env.WRITING_EVAL_MODEL ?? "",
+            WRITING_EVAL_LONG: process.env.WRITING_EVAL_LONG ?? "",
+            WRITING_EVAL_API_KEY: process.env.WRITING_EVAL_API_KEY ?? "",
+          },
+        }
+      : {}),
   },
   lint: {
     plugins: ["react", "typescript", "oxc"],
@@ -89,6 +100,10 @@ export default defineConfig({
       test: {
         command: "vp test",
         dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
+      },
+      "test:writing-eval": {
+        command: "vp test run --reporter=verbose --silent=false tests/server/writing-live.test.ts",
+        cache: false,
       },
       dev: {
         command: "vp dev",

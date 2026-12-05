@@ -51,7 +51,7 @@ GitHub Actions の「Writing evaluation matrix」を手動で実行し、Studio 
 
 ```sh
 pnpm exec vp run -r build
-WRITING_EVAL_LIVE=1 pnpm --dir apps/studio exec vp test run tests/server/writing-live.test.ts
+WRITING_EVAL_LIVE=1 pnpm exec vp run @utakatakyosui/zenn-book-studio#test:writing-eval
 ```
 
 通常のユニットテストでは採点処理だけを実行します。手動評価では、既定・low・medium・high のそれぞれで、比較付きの推敲と構造化した校正を行います。ログにはケースごとの所要時間、成否と失敗理由、推敲案ごとのトークン数・自己修正回数・記法の保持、校正の食い違い検出を JSON で出力します。各モデルで複数回実行し、422 の割合と修正なしで記法を保持できた割合を集計します。この評価の質の指標は、テストで用意した既定ポート番号の主張と Zenn ブロックに限られます。
