@@ -11,6 +11,8 @@ interface Browser {
   };
 }
 
+type BrowserFontFace = { family: string; status: string };
+
 test("Service Workerがアプリの画面だけを保存し、オフラインでも画面を開ける", async ({
   page,
   context,
@@ -78,7 +80,7 @@ test("Service Workerがアプリの画面だけを保存し、オフラインで
   await expect(math).toBeVisible();
   expect(
     await math.evaluate(async ({ ownerDocument }) => {
-      const fonts = await ownerDocument.fonts.ready;
+      const fonts = (await ownerDocument.fonts.ready) as Iterable<BrowserFontFace>;
       return Array.from(fonts).some(
         (font) => font.family.startsWith("KaTeX_") && font.status === "loaded",
       );
