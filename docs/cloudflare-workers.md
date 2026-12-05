@@ -113,6 +113,8 @@ GitHubのリポジトリに次を設定します。`deploy` ジョブは `produc
 
 デプロイで `403 Forbidden` が出た場合は、[Cloudflare APIトークン](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)の対象アカウントを確認します。
 `CLOUDFLARE_ACCOUNT_ID` のアカウントを対象に含め、そのアカウントに対してWorkers ScriptsのEdit権限を付与します。
+`401 Unauthorized`（`[10000] Authentication error`）は、トークン自体が拒否された状態です。トークンの期限切れ・失効・再生成、または別のトークンの貼り付けが原因です。Cloudflareの「My Profile → API Tokens」でトークンの状態と有効期限（End date）を確認し、必要なら新しく発行して `production` Environmentの `CLOUDFLARE_API_TOKEN` を更新します。
+`production` Environmentのシークレットは、リポジトリのシークレットより優先されます。両方に同じ名前がある場合は、`production` 側を更新してください。
 GitHubの `production` Environmentに設定した値を修正したら、最新の `main` を対象にデプロイを実行します。
 CI成果物の保持期間は1日です。期限切れの場合は最新の `main` のコードをビルドし、上記の手順でデプロイします。
 

@@ -163,7 +163,7 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const files: Record<string, string> = {
-    "books/demo/config.yaml": "title: ブラウザで作る本\nchapters: [intro, next]\n",
+    "books/demo/config.yaml": "title: ブラウザで作る本\nchapters: [intro, next]\ntoc_depth: 1\n",
     "books/demo/print.yaml": "size: A5\nauthor: テスト著者\ncolophon: テスト発行元\n",
     "books/demo/intro.md":
       "---\ntitle: はじめに\n---\n\n# 執筆テスト\n\n日本語の本文です。\n\n:::message alert\nZennの注意書き\n:::\n\n![画像](/images/sample.png)\n\n## 補足\n",
@@ -246,7 +246,7 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   await toc.getByLabel("章内目次", { exact: true }).selectOption("0");
   await expect(headings).toHaveCount(0);
   await toc.getByLabel("章内目次", { exact: true }).selectOption("2");
-  await expect(headings.getByRole("link")).toHaveText(["執筆テスト"]);
+  await expect(headings.getByRole("link")).toHaveText(["執筆テスト", "補足"]);
   await page.getByRole("button", { name: "閉じて執筆に戻る" }).click();
   await page.locator("#print").click();
   await expect(page.locator("#status")).toHaveText("技術書典向け 本文PDF", { timeout: 60_000 });
