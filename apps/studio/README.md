@@ -45,9 +45,9 @@ Markdown の編集画面で「AI 執筆補助」を開くと、校正・改善�
 
 ローカル版とオンライン版で、Claude と OpenAI のモデルを提供元ごとに選択できます。Claude は [Claude Console](https://platform.claude.com/)、GPT は [OpenAI Platform](https://platform.openai.com/api-keys) で発行した API キーを入力し、「提案を生成」を押します。Studio のサーバーが Mastra のモデルルーターを使って選択した提供元に直接リクエストします。API 利用料は各提供元でサブスクと別に計算されます。
 
-オンライン版では、API キーなしで [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/) のモデルも選べます。Worker に `AI` バインディングがあるときだけ、モデル選択に「Cloudflare Workers AI」が現れます。キー欄は表示されず、本文と追加の要望は Studio を運用している Cloudflare アカウントの Workers AI へ送信されます。利用料は利用者ではなく、そのアカウントに課金されます。選べるモデルは Cloudflare の Zero data retention の対象で、Studio は AI Gateway のリクエストログに記録しない設定（`collectLog: false`）で呼び出します。
+オンライン版では、[Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/) のモデルも選べます。Cloudflare のアカウント ID と、「Workers AI」の Read と「AI Gateway」の Run の権限を持つ API トークンを入力すると、本文と追加の要望は入力したアカウントの Workers AI へ送信されます。利用料は Studio の運用者ではなく、そのアカウントに課金されます。アカウント ID とトークンは保存せず、画面を閉じると破棄されます。選べるモデルは Cloudflare の Zero data retention の対象で、Studio は AI Gateway のリクエストログに記録しない設定（`collectLog: false`）で呼び出します。
 
-ローカル版には `AI` バインディングがないため、Cloudflare の REST API を使います。Workers AI のモデルを選ぶと、API キー欄の代わりに「Cloudflare のアカウント ID」と「Cloudflare の API トークン」を入力します。トークンには「Workers AI」の Read と「AI Gateway」の Run の権限が必要です（[ダッシュボード](https://dash.cloudflare.com/profile/api-tokens)で発行）。アカウント ID とトークンは Claude や OpenAI のキーと同じく、リクエストごとに送るだけで保存せず、画面を閉じると破棄されます。トークンは `api.cloudflare.com` と `gateway.ai.cloudflare.com` にだけ送ります。利用料は入力したアカウントに課金されます。
+ローカル版でも同じ入力で使えます。Studio のサーバーが入力された資格情報で Cloudflare の REST API（`api.cloudflare.com`）を呼び、トークンは `api.cloudflare.com` と `gateway.ai.cloudflare.com` にだけ送ります。
 
 Claude のサブスクリプション（Pro / Max）だけで使いたい場合、サブスク用のトークンを Studio に入力することはできません（第三者アプリによるモデル呼び出しは規約で認められていません）。代わりに `zenn-book-studio mcp [原稿ディレクトリ]` で起動する MCP サーバーを Claude Code や Claude Desktop に登録すると、この AI 執筆補助（校正・推敲・続きを書く・独立レビュー）と保存前チェックの AI 校正を、公式クライアントのモデルが同じ依頼文で行います。Studio は原稿の取得、依頼の準備、Zenn 記法の保護と提案の検証だけを担当し、原稿は保存しません。登録コマンドは「AI 執筆補助」の「Claude のサブスクで使う（MCP 連携）」に表示され、コピーできます。詳しくは [packages/mcp/README.md](../../packages/mcp/README.md) を参照してください。
 
@@ -81,7 +81,7 @@ AI 校正の API 料金は利用者のキーに課金されます。オンライ
 
 - Claude — Sonnet 5.5（初期選択）、Opus 5.5、Haiku 5.5、Fable 5.2、Sonnet 4.6
 - OpenAI — GPT-6.2 Sol、GPT-6.2 Astra、GPT-6.1 Terra、GPT-6 Luna、GPT-5.4 mini
-- Cloudflare Workers AI（オンライン版はキー不要、ローカル版はアカウント ID と API トークンを入力）— gpt-oss-120b、gpt-oss-20b、GLM-4.7 Flash
+- Cloudflare Workers AI（Cloudflare のアカウント ID と API トークンを入力）— gpt-oss-120b、gpt-oss-20b、GLM-4.7 Flash
 
 ## Dashboardの検索
 

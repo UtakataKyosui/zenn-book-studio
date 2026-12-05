@@ -175,7 +175,7 @@ const variant = ({ text, elapsedMs, tokens, repairs }: Attempt) => ({
 type WritingRequest = WritingInput & {
   /** The user's key for an `anthropic/` or `openai/` model. Workers AI models take none. */
   apiKey?: string;
-  /** Built from the AI binding on the Worker, or from the request's Cloudflare credentials locally. */
+  /** Built from the request's Cloudflare account ID and API token. */
   workersAi?: WorkersAiModel;
   /** The style guide the server read for a request with `styleGuide`, already capped. */
   styleRules?: string;

@@ -11,7 +11,6 @@ export default defineConfig({
       runWorkerFirst: true,
     },
     env: {
-      AI: bindings.ai(),
       ASSETS: bindings.assets(),
       APP_ORIGIN: bindings.secret(),
       GITHUB_CLIENT_ID: bindings.secret(),

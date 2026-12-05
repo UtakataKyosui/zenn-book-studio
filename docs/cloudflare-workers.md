@@ -45,9 +45,9 @@ Client IDとClient secretをWorkerのSecretへ設定します。秘密情報を 
 
 ### Workers AI
 
-AI 執筆補助で Workers AI のモデルを使うため、`apps/studio/cloudflare.config.ts` で `AI` バインディングを `bindings.ai()` として宣言しています。Secret と違い、設定する値はありません。デプロイすると、Worker は `env.AI` から Workers AI を呼びます。バインディングがない環境では、画面にモデルが現れず、API は 400 を返します。
+AI 執筆補助の Workers AI のモデルは、Worker の `AI` バインディングを使いません。利用者が画面で入力した Cloudflare のアカウント ID と API トークンで、そのアカウントの REST API を呼びます。Worker に設定する Secret や binding はなく、利用料は利用者自身のアカウントに課金されます。
 
-- 利用料は、この Worker を動かす Cloudflare アカウントに課金されます。GitHub にログインできる利用者は、誰でも執筆補助から Workers AI を呼べます。料金と無料枠は [Workers AI の料金](https://developers.cloudflare.com/workers-ai/platform/pricing/) を確認してください。利用者の絞り込みや回数制限は未実装です。
+- 入力された資格情報は保存せず、リクエストごとに使います。API トークンには「Workers AI」の Read と「AI Gateway」の Run の権限が必要です。料金と無料枠は [Workers AI の料金](https://developers.cloudflare.com/workers-ai/platform/pricing/) を確認してください。
 - 呼び出しは AI Gateway（既定のゲートウェイ `default`）を通ります。原稿をリクエストログに残さないよう `collectLog: false` を付けています。ゲートウェイ側の設定は変更しません。
 - 使えるモデルは `@cf/openai/gpt-oss-120b`、`@cf/openai/gpt-oss-20b`、`@cf/zai-org/glm-4.7-flash` です。いずれも文脈長 128,000 トークン以上で、Zero data retention の対象です。追加するときは `apps/studio/openapi.yaml` の `model` に `workers-ai/<モデル ID>` を足し、`vp run @utakatakyosui/zenn-book-studio#generate:api` で `src/shared/api.zod.ts` を再生成します。
   `SESSION_SECRET` を変更すると既存セッションは無効になります。
