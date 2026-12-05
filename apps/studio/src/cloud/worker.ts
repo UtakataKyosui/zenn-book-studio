@@ -34,6 +34,7 @@ import { writingProgressType } from "../shared/writing-progress.ts";
 import { streamWritingSuggestion } from "../server/writing-progress.ts";
 import { createAI, type CloudflareLanguageModelId } from "agents/models/ai-sdk";
 import { readWritingKey, writeWritingKey } from "./writing-keys.ts";
+import { workersAiAllowed, workersAiWithinLimit } from "./workers-ai-access.ts";
 import {
   generateWritingReview,
   generateWritingSuggestion,
@@ -380,7 +381,11 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
         readWritingKey(request, env, session, "anthropic"),
         readWritingKey(request, env, session, "openai"),
       ]);
-      return json({ anthropic: !!anthropic, openai: !!openai, workersAi: !!env.AI });
+      return json({
+        anthropic: !!anthropic,
+        openai: !!openai,
+        workersAi: workersAiAllowed(env, session),
+      });
     }
     if (request.method === "PUT") {
       const { provider, apiKey } = decode(
@@ -417,6 +422,13 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     let workersAi: WorkersAiModel | undefined;
     if (provider === "workers-ai") {
       if (!env.AI) throw new HttpError(400, "この環境では Workers AI を利用できません");
+      if (!workersAiAllowed(env, session))
+        throw new HttpError(403, "このアカウントでは Workers AI を利用できません");
+      if (!(await workersAiWithinLimit(env, session)))
+        throw new HttpError(
+          429,
+          "Workers AI の利用回数が上限に達しました。しばらく待ってから再試行してください",
+        );
       // The manuscript must not be kept in AI Gateway's request log.
       const ai = createAI({ binding: env.AI, collectLog: false });
       workersAi = (modelId) => ai(modelId as CloudflareLanguageModelId);

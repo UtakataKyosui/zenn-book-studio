@@ -17,6 +17,12 @@ export default defineConfig({
       GITHUB_CLIENT_ID: bindings.secret(),
       GITHUB_CLIENT_SECRET: bindings.secret(),
       SESSION_SECRET: bindings.secret(),
+      WORKERS_AI_ALLOWED_USER_IDS: bindings.secret(),
+      // Per user and per Cloudflare location; the allowance is approximate.
+      WORKERS_AI_LIMITER: bindings.rateLimit({
+        namespace: "97",
+        simple: { limit: 10, period: 60 },
+      }),
     },
   },
 });

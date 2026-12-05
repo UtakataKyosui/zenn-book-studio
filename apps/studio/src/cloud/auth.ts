@@ -6,6 +6,10 @@ export interface CloudEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
   /** The Workers AI binding. Without it, the Workers AI models are unavailable. */
   AI?: object;
+  /** Comma-separated GitHub user ids allowed to use Workers AI, whose cost the deployer pays. Unset allows no one. */
+  WORKERS_AI_ALLOWED_USER_IDS?: string;
+  /** A per-user limit on Workers AI requests, approximate and counted per Cloudflare location. */
+  WORKERS_AI_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
 
 export interface Session {

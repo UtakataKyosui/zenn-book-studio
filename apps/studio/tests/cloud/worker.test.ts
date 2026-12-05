@@ -1091,7 +1091,7 @@ test("Workers AI の執筆補助は API キーなしで AI バインディング
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
     }),
   );
-  const withAi = { ...env, AI: { run, fetch: vi.fn() } };
+  const withAi = { ...env, AI: { run, fetch: vi.fn() }, WORKERS_AI_ALLOWED_USER_IDS: "1" };
   const cookie = (
     await writeSession(
       {
@@ -1181,7 +1181,7 @@ test("Workers AI の推敲は進捗の NDJSON を流し、最後に結果を返�
         instruction: "",
       }),
     }),
-    { ...env, AI: { run, fetch: vi.fn() } },
+    { ...env, AI: { run, fetch: vi.fn() }, WORKERS_AI_ALLOWED_USER_IDS: "1" },
   );
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Content-Type"), writingProgressType);
@@ -1191,4 +1191,96 @@ test("Workers AI の推敲は進捗の NDJSON を流し、最後に結果を返�
     .map((line) => JSON.parse(line));
   assert.deepEqual(events.at(-1), { type: "result", result: "推敲した本文。" });
   assert.ok(events.some((event) => event.type === "progress"));
+});
+
+test("Workers AI は許可リストにあるユーザーだけが使え、利用回数を1回の依頼ごとに数える", async () => {
+  const run = vi.fn(async () =>
+    Response.json({
+      id: "chatcmpl-test",
+      object: "chat.completion",
+      created: 1,
+      model: "@cf/openai/gpt-oss-120b",
+      choices: [
+        { index: 0, message: { role: "assistant", content: "続き" }, finish_reason: "stop" },
+      ],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    }),
+  );
+  const limit = vi.fn(async () => ({ success: true }));
+  const withAi = {
+    ...env,
+    AI: { run, fetch: vi.fn() },
+    WORKERS_AI_LIMITER: { limit },
+    WORKERS_AI_ALLOWED_USER_IDS: "7, 1",
+  };
+  const cookieFor = async (userId?: number) =>
+    (
+      await writeSession(
+        {
+          token: "user-token",
+          login: "author",
+          ...(userId === undefined ? {} : { userId }),
+          repo: "author/manuscripts",
+          branch: "main",
+          expires: Date.now() + 600_000,
+        },
+        env,
+      )
+    ).split(";")[0];
+  const send = async (workerEnv: CloudEnv, userId: number | undefined, task = "continue") =>
+    worker.fetch(
+      new Request(origin + "/api/writing-assist", {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          Cookie: await cookieFor(userId),
+        },
+        body: JSON.stringify({
+          model: "workers-ai/@cf/openai/gpt-oss-120b",
+          task,
+          body: "原稿",
+          instruction: "",
+          ...(task === "rewrite" && { compareRewrite: true }),
+        }),
+      }),
+      workerEnv,
+    );
+  const keys = async (workerEnv: CloudEnv, userId: number) =>
+    (
+      (await (
+        await worker.fetch(
+          new Request(origin + "/api/writing-keys", {
+            headers: { Origin: origin, Cookie: await cookieFor(userId) },
+          }),
+          workerEnv,
+        )
+      ).json()) as { workersAi: boolean }
+    ).workersAi;
+
+  assert.equal(await keys(withAi, 1), true);
+  assert.equal(await keys(withAi, 2), false);
+  assert.equal(await keys({ ...withAi, WORKERS_AI_ALLOWED_USER_IDS: undefined }, 1), false);
+
+  const denied = await send(withAi, 2);
+  assert.equal(denied.status, 403);
+  assert.equal((await send({ ...withAi, WORKERS_AI_ALLOWED_USER_IDS: "" }, 1)).status, 403);
+  assert.equal((await send(withAi, undefined)).status, 403);
+  assert.equal(limit.mock.calls.length, 0);
+  assert.equal(run.mock.calls.length, 0);
+
+  assert.equal((await send(withAi, 1)).status, 200);
+  assert.deepEqual(limit.mock.calls.at(-1), [{ key: "1" }]);
+  // A compared rewrite calls the model twice, but counts as one request.
+  const before = limit.mock.calls.length;
+  assert.equal((await send(withAi, 1, "rewrite")).status, 200);
+  assert.equal(limit.mock.calls.length, before + 1);
+  assert.ok(run.mock.calls.length > 2);
+
+  limit.mockResolvedValueOnce({ success: false });
+  const calls = run.mock.calls.length;
+  const limited = await send(withAi, 1);
+  assert.equal(limited.status, 429);
+  assert.match(await limited.text(), /利用回数/);
+  assert.equal(run.mock.calls.length, calls);
 });

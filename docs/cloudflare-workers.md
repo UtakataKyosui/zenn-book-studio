@@ -34,12 +34,13 @@ Client IDとClient secretをWorkerのSecretへ設定します。秘密情報を 
 次をWorkerのSecretに設定します。`apps/studio/cloudflare.config.ts` で `bindings.secret()` として宣言しているため、デプロイしても設定済みの値は消えません。
 ダッシュボード（Settings → Variables and Secrets）か、`cf workers secrets update`（一括は `cf workers secrets bulk-edit`）で設定します。
 
-| 変数                   | 内容                                         |
-| ---------------------- | -------------------------------------------- |
-| `APP_ORIGIN`           | 公開先のHTTPSオリジン。末尾の `/` は付けない |
-| `GITHUB_CLIENT_ID`     | OAuth AppのClient ID                         |
-| `GITHUB_CLIENT_SECRET` | OAuth AppのClient secret                     |
-| `SESSION_SECRET`       | 32文字以上のランダムな暗号化鍵               |
+| 変数                          | 内容                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------- |
+| `APP_ORIGIN`                  | 公開先のHTTPSオリジン。末尾の `/` は付けない                              |
+| `GITHUB_CLIENT_ID`            | OAuth AppのClient ID                                                      |
+| `GITHUB_CLIENT_SECRET`        | OAuth AppのClient secret                                                  |
+| `SESSION_SECRET`              | 32文字以上のランダムな暗号化鍵                                            |
+| `WORKERS_AI_ALLOWED_USER_IDS` | Workers AI を使えるGitHubユーザーIDのカンマ区切り。未設定なら誰も使えない |
 
 `RENDER_URL` や `RENDER_TOKEN` は不要です。
 
@@ -47,7 +48,9 @@ Client IDとClient secretをWorkerのSecretへ設定します。秘密情報を 
 
 AI 執筆補助で Workers AI のモデルを使うため、`apps/studio/cloudflare.config.ts` で `AI` バインディングを `bindings.ai()` として宣言しています。Secret と違い、設定する値はありません。デプロイすると、Worker は `env.AI` から Workers AI を呼びます。バインディングがない環境では、画面にモデルが現れず、API は 400 を返します。
 
-- 利用料は、この Worker を動かす Cloudflare アカウントに課金されます。GitHub にログインできる利用者は、誰でも執筆補助から Workers AI を呼べます。料金と無料枠は [Workers AI の料金](https://developers.cloudflare.com/workers-ai/platform/pricing/) を確認してください。利用者の絞り込みや回数制限は未実装です。
+- 利用料は、この Worker を動かす Cloudflare アカウントに課金されます。料金と無料枠は [Workers AI の料金](https://developers.cloudflare.com/workers-ai/platform/pricing/) を確認してください。
+- 使えるのは、Secret の `WORKERS_AI_ALLOWED_USER_IDS` に載せたユーザーだけです。GitHub の数値のユーザーIDをカンマで区切って設定します（例: `12345, 67890`）。ログイン名は変更でき、別の人に再利用されうるため、IDで照合します。IDは `gh api users/<ログイン名> --jq .id` で調べます。未設定・空なら、誰も使えません。許可されていないユーザーには、画面にモデルが現れず、API は 403 を返します。
+- 利用回数は、`cloudflare.config.ts` の `WORKERS_AI_LIMITER`（Rate Limiting binding）で、1ユーザーあたり1分に10回までに制限します。超えると 429 を返します。推敲の「独立レビュー付きで比較する」は、モデルを最大4回呼びますが、1回と数えます。Rate Limiting binding は期間を10秒か60秒にしか設定できず、Cloudflare の拠点ごとに概算で数えます。1日あたりや全体の上限としては使えません。厳密な上限が必要になったら、Durable Object で実装します。
 - 呼び出しは AI Gateway（既定のゲートウェイ `default`）を通ります。原稿をリクエストログに残さないよう `collectLog: false` を付けています。ゲートウェイ側の設定は変更しません。
 - 使えるモデルは `@cf/openai/gpt-oss-120b`、`@cf/openai/gpt-oss-20b`、`@cf/zai-org/glm-4.7-flash` です。いずれも文脈長 128,000 トークン以上で、Zero data retention の対象です。追加するときは `apps/studio/openapi.yaml` の `model` に `workers-ai/<モデル ID>` を足し、`vp run @utakatakyosui/zenn-book-studio#generate:api` で `src/shared/api.zod.ts` を再生成します。
   `SESSION_SECRET` を変更すると既存セッションは無効になります。
