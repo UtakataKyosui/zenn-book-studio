@@ -29,6 +29,13 @@ paths:
                     type: boolean
                   workersAi:
                     type: boolean
+                    description: Whether Workers AI can be used without entering credentials, because the writer is signed in to Cloudflare.
+                  cloudflareLogin:
+                    type: boolean
+                    description: Whether this server offers Sign in with Cloudflare (/auth/cloudflare/login).
+                  cloudflareAccountId:
+                    type: string
+                    description: The Cloudflare account the writer signed in with, when signed in.
         default:
           $ref: "#/components/responses/Error"
     put:

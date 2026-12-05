@@ -43,6 +43,28 @@ Client IDとClient secretをWorkerのSecretへ設定します。秘密情報を 
 
 `RENDER_URL` や `RENDER_TOKEN` は不要です。
 
+### Cloudflare にログイン（任意）
+
+AI 執筆補助で Workers AI を使うとき、アカウント ID と API トークンを入力する代わりに、Cloudflare の OAuth でログインできます。次の2つの Secret を設定したときだけ、画面に「Cloudflare にログイン」が出ます。未設定ならこれまでどおり手入力です。
+
+| 変数                       | 内容                                         |
+| -------------------------- | -------------------------------------------- |
+| `CLOUDFLARE_CLIENT_ID`     | Cloudflare の OAuth クライアントの Client ID |
+| `CLOUDFLARE_CLIENT_SECRET` | 同じクライアントの Client secret             |
+
+1. Cloudflare ダッシュボードの Manage Account → OAuth clients → Create client、または `cf iam oauth-clients create` で、認可コードフローのクライアントを作ります。Token authentication method は `client_secret_basic`、Redirect URL は `<APP_ORIGIN>/auth/cloudflare/callback` です（GitHub 用の `/auth/callback` とは別です）。作成には「OAuth Clients: Write」権限のトークンが必要で、`cf auth login` のログインでは 403 になります。
+2. スコープは `ai.read`、`aig.run`、`account-settings.read` を登録します。`ai.read` が Workers AI の実行、`aig.run` が AI Gateway の Run、`account-settings.read` がログイン後のアカウント ID の取得に必要です。`account-settings.read` がないと、アカウントの一覧が空で返り、ログインに失敗します。スコープの一覧は `GET https://api.cloudflare.com/client/v4/oauth/scopes` で確認できます。
+3. Client ID と Client secret を、`cf workers secrets update <名前> --worker zenn-book-studio --text <値>` で Worker の Secret に設定します。
+
+要求するスコープは上の3つが既定です。別のスコープで登録したクライアントを使う場合だけ、スペース区切りの `CLOUDFLARE_OAUTH_SCOPES` で上書きできます。上書きする変数は `cloudflare.config.ts` では宣言していないため、デプロイで消えます。必要なら宣言を追加してください。
+
+- ログインは別タブで開きます。完了すると、元の画面でアカウント ID と API トークンの入力が不要になります。
+- アクセストークンは、ログイン中の GitHub アカウントごとに暗号化した Cookie（`__Host-studio-cloudflare-<ユーザー ID>`）へ入れます。ブラウザの JavaScript には返しません。更新トークンは使わず、有効期間は最長1時間です。切れたら、もう一度ログインします。
+- 同意画面で選んだアカウントのうち、最初の1件を使います。利用料はそのアカウントに課金されます。
+- 手入力した資格情報があれば、そちらを優先します。
+- ローカル版は OAuth のコールバックを持たないため、ログインは使えません。
+- 新しいクライアントは非公開で、作成したアカウントのメンバーだけが認可できます。他の人にも使わせるには、クライアントを公開にします。公開には、クライアント URL のドメイン所有確認（DNS の TXT レコード）が必要です。`*.workers.dev` では TXT レコードを設定できないため、独自ドメインで公開します。
+
 ### Workers AI
 
 AI 執筆補助の Workers AI のモデルは、Worker の `AI` バインディングを使いません。利用者が画面で入力した Cloudflare のアカウント ID と API トークンで、そのアカウントの REST API を呼びます。Worker に設定する Secret や binding はなく、利用料は利用者自身のアカウントに課金されます。

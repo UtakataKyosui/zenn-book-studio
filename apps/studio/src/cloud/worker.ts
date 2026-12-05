@@ -36,6 +36,11 @@ import { streamWritingSuggestion } from "../server/writing-progress.ts";
 import { createAI, type CloudflareLanguageModelId } from "agents/models/ai-sdk";
 import { readWritingKey, writeWritingKey } from "./writing-keys.ts";
 import {
+  cloudflareLoginConfigured,
+  cloudflareRoute,
+  readCloudflareLogin,
+} from "./cloudflare-auth.ts";
+import {
   generateWritingReview,
   generateWritingSuggestion,
   invalidWritingRequest,
@@ -284,6 +289,8 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
   const auth = await authRoute(request, env);
   if (auth) return auth;
   const session = await readSession(request, env);
+  const cloudflare = await cloudflareRoute(request, env, session);
+  if (cloudflare) return cloudflare;
   if (url.pathname === "/api/session")
     return json({
       online: true,
@@ -395,7 +402,18 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
         readWritingKey(request, env, session, "anthropic"),
         readWritingKey(request, env, session, "openai"),
       ]);
-      return json({ anthropic: !!anthropic, openai: !!openai });
+      const login = cloudflareLoginConfigured(env)
+        ? await readCloudflareLogin(request, env, session)
+        : undefined;
+      return json({
+        anthropic: !!anthropic,
+        openai: !!openai,
+        ...(login !== undefined && {
+          cloudflareLogin: true,
+          workersAi: !!login,
+          ...(login && { cloudflareAccountId: login.accountId }),
+        }),
+      });
     }
     if (request.method === "PUT") {
       const { provider, apiKey } = decode(
@@ -431,12 +449,18 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     let apiKey: string | undefined;
     let workersAi: WorkersAiModel | undefined;
     if (provider === "workers-ai") {
-      if (!input.accountId || !input.apiKey)
-        throw new HttpError(400, "Cloudflare のアカウント ID と API トークンを入力してください");
+      // Typed credentials win over the Cloudflare sign-in.
+      const typed = input.accountId && input.apiKey ? input : null;
+      const login = typed ? null : await readCloudflareLogin(request, env, session);
+      if (!typed && !login)
+        throw new HttpError(
+          400,
+          "Cloudflare にログインするか、アカウント ID と API トークンを入力してください",
+        );
       // The user's own account pays for the call. The manuscript must not be kept in AI Gateway's request log.
       const ai = createAI({
-        accountId: input.accountId,
-        apiToken: input.apiKey,
+        accountId: typed?.accountId ?? login!.accountId,
+        apiToken: typed?.apiKey ?? login!.accessToken,
         collectLog: false,
       });
       workersAi = (modelId) => ai(modelId as CloudflareLanguageModelId);

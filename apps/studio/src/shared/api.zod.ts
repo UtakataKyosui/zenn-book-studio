@@ -17,7 +17,20 @@ import * as zod from "zod";
 export const GetWritingKeysResponse = zod.object({
   anthropic: zod.boolean(),
   openai: zod.boolean(),
-  workersAi: zod.boolean().optional(),
+  workersAi: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Whether Workers AI can be used without entering credentials, because the writer is signed in to Cloudflare.",
+    ),
+  cloudflareLogin: zod
+    .boolean()
+    .optional()
+    .describe("Whether this server offers Sign in with Cloudflare (/auth/cloudflare/login)."),
+  cloudflareAccountId: zod
+    .string()
+    .optional()
+    .describe("The Cloudflare account the writer signed in with, when signed in."),
 });
 
 /**

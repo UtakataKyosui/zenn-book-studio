@@ -3,6 +3,11 @@ export interface CloudEnv {
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
   SESSION_SECRET: string;
+  /** Sign in with Cloudflare is offered only when both are set. */
+  CLOUDFLARE_CLIENT_ID?: string;
+  CLOUDFLARE_CLIENT_SECRET?: string;
+  /** Space-separated OAuth scopes to request, when the client was registered with others. */
+  CLOUDFLARE_OAUTH_SCOPES?: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
 
