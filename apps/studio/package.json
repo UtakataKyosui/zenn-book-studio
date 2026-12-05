@@ -33,7 +33,7 @@
     "@utakatakyosui/zenn-book-core": "workspace:*",
     "effect": "catalog:",
     "vditor": "4.0.1",
-    "zenn-cli": "0.5.15",
+    "zenn-cli": "0.5.17",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -56,7 +56,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "catalog:",
     "kuromojin": "catalog:",
-    "lucide-react": "^1.81.0",
+    "lucide-react": "^1.83.0",
     "markdownlint": "catalog:",
     "orval": "catalog:",
     "radix-ui": "^1.8.1",
