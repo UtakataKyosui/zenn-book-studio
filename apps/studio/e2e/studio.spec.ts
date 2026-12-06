@@ -601,6 +601,35 @@ test("開いている原稿をURLに反映し、再読み込みと戻る・進�
   await expect(page).toHaveURL("/");
 });
 
+test("原稿の読み込み中に進む操作をすると、古い読み込みを中止する", async ({ page }) => {
+  await page.goto("/books/demo/intro");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  await page.locator('[data-id="books/demo/config.yaml"]').click();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  const isIntroRead = (url: string) => {
+    const { pathname, searchParams } = new URL(url);
+    return pathname === "/api/source" && searchParams.get("id") === "books/demo/intro.md";
+  };
+  const intercepted = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route((url) => isIntroRead(url.href), async (route) => {
+    intercepted.resolve();
+    await release.promise;
+    await route.abort().catch(() => {});
+  });
+  try {
+    await page.goBack();
+    await intercepted.promise;
+    const cancelled = page.waitForEvent("requestfailed", (request) => isIntroRead(request.url()));
+    await page.goForward();
+    await expect(page).toHaveURL("/books/demo/config.yaml");
+    await cancelled;
+    await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  } finally {
+    release.resolve();
+  }
+});
+
 test("存在しない原稿のURLを開くとダッシュボードに戻す", async ({ page }) => {
   await page.goto("/books/demo/missing");
   await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
