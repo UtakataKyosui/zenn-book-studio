@@ -1,4 +1,3 @@
-import { githubJson, githubErrorResponse } from "./github-request.ts";
 import {
   CreateBookBody,
   CreateChapterBody,
@@ -47,7 +46,7 @@ import {
   WritingGenerationError,
   type WorkersAiModel,
 } from "../server/generate-writing.ts";
-import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
+import { repositoryChoices } from "../shared/repositories.ts";
 import {
   branchPage,
   newBranchRule,
@@ -71,7 +70,15 @@ import {
 } from "@utakatakyosui/zenn-book-core/config";
 import { browserBook } from "@utakatakyosui/zenn-book-core/browser";
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
-import { authRoute, readSession, writeSession, type CloudEnv, type Session } from "./auth.ts";
+import {
+  authRoute,
+  readSession,
+  refreshSession,
+  writeSession,
+  type CloudEnv,
+  type Session,
+} from "./auth.ts";
+import { installationRepositories, installUrl } from "./github-app.ts";
 import {
   GithubLibrary,
   HttpError,
@@ -318,40 +325,31 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     return asset;
   }
   if (!session) return text("GitHubにログインしてください", 401);
+  const fresh = await refreshSession(session, env);
+  if (!fresh) return text("GitHubの認証が切れています。再ログインしてください", 401);
+  const response = await privateApi(request, env, fresh.session);
+  if (!fresh.cookie) return response;
+  const renewed = new Response(response.body, response);
+  renewed.headers.append("Set-Cookie", fresh.cookie);
+  return renewed;
+}
+
+const repositoryPageSize = 100;
+
+async function privateApi(request: Request, env: CloudEnv, session: Session) {
+  const url = new URL(request.url);
   if (url.pathname === "/api/repositories" && request.method === "GET") {
     const { page } = decode(
       ListRepositoriesQueryParams,
       Object.fromEntries(url.searchParams),
       () => new HttpError(400, "ページ番号が正しくありません"),
     );
-    const result = await githubJson(
-      `https://api.github.com/user/repos?per_page=100&sort=pushed&page=${page}`,
-      {
-        headers: {
-          Authorization: "Bearer " + session.token,
-          Accept: "application/vnd.github+json",
-          "User-Agent": "zenn-book-studio",
-          "X-GitHub-Api-Version": "2022-11-28",
-        },
-        redirect: "manual",
-      },
-    );
-    if (result._tag === "Failure") {
-      const error = githubErrorResponse(result.failure);
-      throw new HttpError(error.status, error.message);
-    }
-    if (
-      !Array.isArray(result.success) ||
-      result.success.some((repo) => !repo || typeof repo !== "object")
-    )
-      throw new HttpError(
-        502,
-        "GitHubのリポジトリ一覧の形式が正しくありません。再読み込みしてください",
-      );
-    const repos = result.success as GithubRepositoryInfo[];
+    const choices = repositoryChoices(await installationRepositories(session.token));
+    const start = (page - 1) * repositoryPageSize;
     return json({
-      repositories: repositoryChoices(repos),
-      nextPage: repos.length === 100 ? page + 1 : null,
+      repositories: choices.slice(start, start + repositoryPageSize),
+      nextPage: choices.length > start + repositoryPageSize ? page + 1 : null,
+      installUrl: installUrl(env),
     });
   }
   if (url.pathname === "/api/branches" && request.method === "GET") {
@@ -379,6 +377,12 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     const repo = required(data.repo, "リポジトリ");
     if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repo))
       throw new HttpError(400, "owner/repo形式で指定してください");
+    const installed = await installationRepositories(session.token);
+    if (!installed.some((item) => item.full_name.toLowerCase() === repo.toLowerCase()))
+      throw new HttpError(
+        403,
+        "GitHub Appをインストールしたリポジトリを指定してください。インストール先のリポジトリはGitHubのInstalled GitHub Appsで変更できます",
+      );
     const info = await new GithubLibrary(session.token, repo, "").api<{
       default_branch: string;
       permissions?: { push?: boolean };

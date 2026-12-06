@@ -15,6 +15,7 @@ export default defineConfig({
       APP_ORIGIN: bindings.secret(),
       GITHUB_CLIENT_ID: bindings.secret(),
       GITHUB_CLIENT_SECRET: bindings.secret(),
+      GITHUB_APP_SLUG: bindings.secret(),
       SESSION_SECRET: bindings.secret(),
       CLOUDFLARE_CLIENT_ID: bindings.secret(),
       CLOUDFLARE_CLIENT_SECRET: bindings.secret(),

@@ -1,7 +1,10 @@
 export interface CloudEnv {
   APP_ORIGIN: string;
+  /** Client ID and secret of the GitHub App (not the App ID). */
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
+  /** Slug of the GitHub App; the install link is shown only when it is set. */
+  GITHUB_APP_SLUG?: string;
   SESSION_SECRET: string;
   /** Sign in with Cloudflare is offered only when both are set. */
   CLOUDFLARE_CLIENT_ID?: string;
@@ -13,6 +16,10 @@ export interface CloudEnv {
 
 export interface Session {
   token: string;
+  /** Rotated on every refresh; present only when the App expires user tokens. */
+  refreshToken?: string;
+  /** When the access token stops working. `expires` is when the whole session ends. */
+  tokenExpires?: number;
   login: string;
   userId?: number;
   repo?: string;
@@ -21,6 +28,10 @@ export interface Session {
 }
 
 const encoder = new TextEncoder();
+const tokenUrl = "https://github.com/login/oauth/access_token";
+const maxSessionSeconds = 7 * 24 * 3600;
+/** The access token is renewed this early, so one lost refresh race does not end the session. */
+const refreshMarginMs = 5 * 60_000;
 export const sessionCookie = "__Host-studio";
 const stateCookie = "__Host-studio-oauth";
 
@@ -102,6 +113,79 @@ export async function writeSession(session: Session, env: CloudEnv) {
   );
 }
 
+interface TokenGrant {
+  token: string;
+  refreshToken?: string;
+  tokenExpires?: number;
+  /** End of the session this grant supports. */
+  expires: number;
+}
+
+/** Posts to the token endpoint, which answers 200 with an `error` field on failure. */
+async function requestToken(env: CloudEnv, params: Record<string, string>): Promise<TokenGrant> {
+  const now = Date.now();
+  const response = await fetch(tokenUrl, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_id: env.GITHUB_CLIENT_ID,
+      client_secret: env.GITHUB_CLIENT_SECRET,
+      ...params,
+    }),
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    access_token?: string;
+    expires_in?: number;
+    refresh_token?: string;
+    refresh_token_expires_in?: number;
+  };
+  if (!response.ok || !data.access_token) throw Error("GitHubの認証に失敗しました");
+  const tokenExpires = data.expires_in ? now + data.expires_in * 1000 : undefined;
+  if (!data.refresh_token)
+    return {
+      token: data.access_token,
+      tokenExpires,
+      expires: now + Math.min(data.expires_in ?? 28800, 28800) * 1000,
+    };
+  return {
+    token: data.access_token,
+    refreshToken: data.refresh_token,
+    tokenExpires,
+    expires:
+      now + Math.min(data.refresh_token_expires_in ?? maxSessionSeconds, maxSessionSeconds) * 1000,
+  };
+}
+
+/**
+ * Renews the user access token shortly before it expires.
+ * Returns null when no usable token is left, and `cookie` when the session changed.
+ * Refresh tokens are single use, so a request that loses a race keeps the old token until it expires.
+ */
+export async function refreshSession(
+  session: Session,
+  env: CloudEnv,
+): Promise<{ session: Session; cookie?: string } | null> {
+  if (!session.refreshToken || !session.tokenExpires) return { session };
+  if (session.tokenExpires - Date.now() > refreshMarginMs) return { session };
+  try {
+    const grant = await requestToken(env, {
+      grant_type: "refresh_token",
+      refresh_token: session.refreshToken,
+    });
+    const renewed = {
+      ...session,
+      token: grant.token,
+      refreshToken: grant.refreshToken,
+      tokenExpires: grant.tokenExpires,
+      // The session keeps its original end; a refresh never extends it.
+      expires: session.expires,
+    };
+    return { session: renewed, cookie: await writeSession(renewed, env) };
+  } catch {
+    return session.tokenExpires > Date.now() ? { session } : null;
+  }
+}
+
 export async function authRoute(request: Request, env: CloudEnv): Promise<Response | null> {
   const url = new URL(request.url);
   const redirect = env.APP_ORIGIN + "/auth/callback";
@@ -117,7 +201,6 @@ export async function authRoute(request: Request, env: CloudEnv): Promise<Respon
     target.search = new URLSearchParams({
       client_id: env.GITHUB_CLIENT_ID,
       redirect_uri: redirect,
-      scope: "repo offline_access",
       state,
       code_challenge: challenge,
       code_challenge_method: "S256",
@@ -140,22 +223,14 @@ export async function authRoute(request: Request, env: CloudEnv): Promise<Respon
     );
     if (!state || url.searchParams.get("state") !== state.state || !url.searchParams.get("code"))
       return new Response("ログインをやり直してください", { status: 400 });
-    const response = await fetch("https://github.com/login/oauth/access_token", {
-      method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify({
-        client_id: env.GITHUB_CLIENT_ID,
-        client_secret: env.GITHUB_CLIENT_SECRET,
-        code: url.searchParams.get("code"),
-        redirect_uri: redirect,
-        code_verifier: state.verifier,
-      }),
+    const grant = await requestToken(env, {
+      code: url.searchParams.get("code")!,
+      redirect_uri: redirect,
+      code_verifier: state.verifier,
     });
-    const data = (await response.json()) as { access_token?: string; expires_in?: number };
-    if (!response.ok || !data.access_token) throw Error("GitHubの認証に失敗しました");
     const userResponse = await fetch("https://api.github.com/user", {
       headers: {
-        Authorization: "Bearer " + data.access_token,
+        Authorization: "Bearer " + grant.token,
         Accept: "application/vnd.github+json",
         "User-Agent": "zenn-book-studio",
       },
@@ -167,10 +242,12 @@ export async function authRoute(request: Request, env: CloudEnv): Promise<Respon
       "Set-Cookie",
       await writeSession(
         {
-          token: data.access_token,
+          token: grant.token,
+          refreshToken: grant.refreshToken,
+          tokenExpires: grant.tokenExpires,
           login: user.login,
           userId: user.id,
-          expires: Date.now() + Math.min(data.expires_in ?? 28800, 28800) * 1000,
+          expires: grant.expires,
         },
         env,
       ),

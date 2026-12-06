@@ -18,6 +18,7 @@ const env: CloudEnv = {
   APP_ORIGIN: origin,
   GITHUB_CLIENT_ID: "client",
   GITHUB_CLIENT_SECRET: "test-secret",
+  GITHUB_APP_SLUG: "zenn-book-studio-test",
   SESSION_SECRET: "test-session-secret-at-least-32-characters",
   ASSETS: { fetch: async () => new Response("app") },
 };
@@ -806,6 +807,8 @@ test("OAuthはstateとPKCEを使い、ユーザーを確認してHttpOnlyセッ�
   assert.equal(login.status, 302);
   const target = new URL(login.headers.get("Location")!);
   assert.equal(target.searchParams.get("code_challenge_method"), "S256");
+  assert.equal(target.searchParams.get("client_id"), "client");
+  assert.equal(target.searchParams.has("scope"), false);
   const cookie = login.headers.get("Set-Cookie")!.split(";")[0];
   assert.match(login.headers.get("Set-Cookie")!, /Secure; HttpOnly; SameSite=Lax/);
   const bad = await worker.fetch(
@@ -819,7 +822,12 @@ test("OAuthはstateとPKCEを使い、ユーザーを確認してHttpOnlyセッ�
       const data = JSON.parse(init.body as string);
       assert.ok(data.code_verifier);
       assert.equal(data.redirect_uri, origin + "/auth/callback");
-      return Response.json({ access_token: "oauth-token", expires_in: 3600 });
+      return Response.json({
+        access_token: "oauth-token",
+        expires_in: 28800,
+        refresh_token: "refresh-1",
+        refresh_token_expires_in: 15897600,
+      });
     }
     assert.equal(input, "https://api.github.com/user");
     return Response.json({ login: "signed-in-user" });
@@ -838,44 +846,163 @@ test("OAuthはstateとPKCEを使い、ユーザーを確認してHttpOnlyセッ�
   );
   assert.equal(session?.login, "signed-in-user");
   assert.equal(session?.token, "oauth-token");
-  assert.ok(session!.expires <= Date.now() + 3600_000);
+  assert.equal(session?.refreshToken, "refresh-1");
+  assert.ok(session!.tokenExpires! <= Date.now() + 28800_000);
+  // The session outlives the access token so that it can be refreshed.
+  assert.ok(session!.expires > session!.tokenExpires!);
+  assert.ok(session!.expires <= Date.now() + 7 * 24 * 3600_000);
 });
 
-test("ログイン後は原稿選択前にもリポジトリ一覧を取得でき、秘密を返さない", async () => {
+test("有効期限のないトークンは従来どおり8時間以内のセッションにする", async () => {
+  const login = await worker.fetch(new Request(origin + "/auth/login"), env);
+  const state = new URL(login.headers.get("Location")!).searchParams.get("state");
+  vi.stubGlobal("fetch", async (input: string) =>
+    input.endsWith("/access_token")
+      ? Response.json({ access_token: "ghu_forever" })
+      : Response.json({ login: "signed-in-user", id: 1 }),
+  );
+  const callback = await worker.fetch(
+    new Request(origin + "/auth/callback?code=test&state=" + state, {
+      headers: { Cookie: login.headers.get("Set-Cookie")!.split(";")[0] },
+    }),
+    env,
+  );
+  const saved = callback.headers.getSetCookie().find((s) => s.startsWith(sessionCookie + "="))!;
+  const session = await readSession(
+    new Request(origin, { headers: { Cookie: saved.split(";")[0] } }),
+    env,
+  );
+  assert.equal(session?.refreshToken, undefined);
+  assert.equal(session?.tokenExpires, undefined);
+  assert.ok(session!.expires <= Date.now() + 28800_000);
+});
+
+test("トークン交換がエラー本文（HTTP 200）で失敗したらセッションを発行しない", async () => {
+  const login = await worker.fetch(new Request(origin + "/auth/login"), env);
+  const state = new URL(login.headers.get("Location")!).searchParams.get("state");
+  vi.stubGlobal("fetch", async () => Response.json({ error: "bad_verification_code" }));
+  const callback = await worker.fetch(
+    new Request(origin + "/auth/callback?code=test&state=" + state, {
+      headers: { Cookie: login.headers.get("Set-Cookie")!.split(";")[0] },
+    }),
+    env,
+  );
+  assert.equal(callback.status, 500);
+  assert.equal(callback.headers.getSetCookie().length, 0);
+});
+
+const installed = (full_name: string, extra: object = {}) => ({
+  full_name,
+  description: null,
+  private: true,
+  default_branch: "main",
+  permissions: { push: true },
+  ...extra,
+});
+
+/** Stubs the GitHub App endpoints: installation id -> repositories. */
+function stubInstallations(byInstallation: Record<number, object[]>, token = "user-token") {
+  const requested: string[] = [];
+  vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+    requested.push(input);
+    assert.equal(new Headers(init.headers).get("Authorization"), "Bearer " + token);
+    const url = new URL(input);
+    const page = Number(url.searchParams.get("page"));
+    const slice = (items: object[]) => items.slice((page - 1) * 100, page * 100);
+    if (url.pathname === "/user/installations")
+      return Response.json({
+        total_count: Object.keys(byInstallation).length,
+        installations: slice(Object.keys(byInstallation).map((id) => ({ id: Number(id) }))),
+      });
+    const match = url.pathname.match(/^\/user\/installations\/(\d+)\/repositories$/);
+    if (match) {
+      const repos = byInstallation[Number(match[1])];
+      return Response.json({ total_count: repos.length, repositories: slice(repos) });
+    }
+    throw Error("Unexpected GitHub request " + input);
+  });
+  return requested;
+}
+
+test("リポジトリ一覧はGitHub Appをインストールしたリポジトリだけを、書き込み可能なものに絞って返す", async () => {
   const cookie = await writeSession(
     { token: "user-token", login: "author", expires: Date.now() + 60_000 },
     env,
   );
-  vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
-    assert.equal(input, "https://api.github.com/user/repos?per_page=100&sort=pushed&page=2");
-    assert.equal(new Headers(init.headers).get("Authorization"), "Bearer user-token");
-    return Response.json([
-      {
-        full_name: "author/zenn",
-        description: "原稿",
-        private: true,
-        default_branch: "main",
-        permissions: { push: true },
-      },
-      { full_name: "author/archived", archived: true, permissions: { push: true } },
-      { full_name: "other/readonly", permissions: { push: false } },
-    ]);
+  const requested = stubInstallations({
+    1: [
+      installed("author/old", { pushed_at: "2026-01-01T00:00:00Z" }),
+      installed("author/archived", { archived: true }),
+      installed("org/readonly", { permissions: { push: false } }),
+    ],
+    2: [installed("org/new", { description: "原稿", pushed_at: "2026-06-01T00:00:00Z" })],
   });
-  const request = new Request(origin + "/api/repositories?page=2", {
-    headers: { Cookie: cookie.split(";")[0] },
-  });
-  const response = await worker.fetch(request, env);
+  const response = await worker.fetch(
+    new Request(origin + "/api/repositories", { headers: { Cookie: cookie.split(";")[0] } }),
+    env,
+  );
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     repositories: [
-      { fullName: "author/zenn", description: "原稿", private: true, defaultBranch: "main" },
+      { fullName: "org/new", description: "原稿", private: true, defaultBranch: "main" },
+      { fullName: "author/old", description: null, private: true, defaultBranch: "main" },
     ],
     nextPage: null,
+    installUrl: "https://github.com/apps/zenn-book-studio-test/installations/new",
   });
+  // Only installation endpoints are used; /user/repos would list every repository the user can see.
+  assert.ok(requested.every((url) => new URL(url).pathname.startsWith("/user/installations")));
   assert.equal((await worker.fetch(new Request(origin + "/api/repositories"), env)).status, 401);
 });
 
-test("一覧取得の通信失敗と応答形式の不正を502で返し、内部例外を公開しない", async () => {
+test("インストール先がなければ空の一覧とインストール用のリンクを返す", async () => {
+  const cookie = (
+    await writeSession({ token: "user-token", login: "author", expires: Date.now() + 60_000 }, env)
+  ).split(";")[0];
+  stubInstallations({});
+  const response = await worker.fetch(
+    new Request(origin + "/api/repositories", { headers: { Cookie: cookie } }),
+    env,
+  );
+  assert.deepEqual(await response.json(), {
+    repositories: [],
+    nextPage: null,
+    installUrl: "https://github.com/apps/zenn-book-studio-test/installations/new",
+  });
+  const unconfigured = await worker.fetch(
+    new Request(origin + "/api/repositories", { headers: { Cookie: cookie } }),
+    { ...env, GITHUB_APP_SLUG: undefined },
+  );
+  assert.equal(((await unconfigured.json()) as { installUrl: unknown }).installUrl, null);
+});
+
+test("リポジトリ一覧は100件ずつに分けて返し、インストール内のページも辿る", async () => {
+  const cookie = (
+    await writeSession({ token: "user-token", login: "author", expires: Date.now() + 60_000 }, env)
+  ).split(";")[0];
+  const many = Array.from({ length: 150 }, (_, index) =>
+    installed(`author/repo-${String(index).padStart(3, "0")}`, {
+      pushed_at: new Date(Date.UTC(2026, 0, 1, 0, 0, 150 - index)).toISOString(),
+    }),
+  );
+  stubInstallations({ 7: many });
+  const call = async (page: number) =>
+    (
+      await worker.fetch(
+        new Request(origin + "/api/repositories?page=" + page, { headers: { Cookie: cookie } }),
+        env,
+      )
+    ).json() as Promise<{ repositories: { fullName: string }[]; nextPage: number | null }>;
+  const first = await call(1);
+  assert.equal(first.repositories.length, 100);
+  assert.equal(first.repositories[0].fullName, "author/repo-000");
+  assert.equal(first.nextPage, 2);
+  const second = await call(2);
+  assert.equal(second.repositories.length, 50);
+  assert.equal(second.nextPage, null);
+});
+
+test("リポジトリ一覧の通信失敗と応答形式の不正を502で返し、内部例外を公開しない", async () => {
   const cookie = (
     await writeSession({ token: "user-token", login: "author", expires: Date.now() + 60_000 }, env)
   ).split(";")[0];
@@ -890,6 +1017,104 @@ test("一覧取得の通信失敗と応答形式の不正を502で返し、内�
   const payload = await worker.fetch(request(), env);
   assert.equal(payload.status, 502);
   assert.match(await payload.text(), /一覧の形式/);
+});
+
+test("期限が近いアクセストークンは更新トークンで入れ替え、新しいCookieを返す", async () => {
+  const session = {
+    token: "ghu_old",
+    refreshToken: "ghr_old",
+    tokenExpires: Date.now() + 60_000,
+    login: "author",
+    repo: "author/zenn",
+    branch: "main",
+    expires: Date.now() + 3 * 24 * 3600_000,
+  };
+  const cookie = (await writeSession(session, env)).split(";")[0];
+  const requested: string[] = [];
+  vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+    requested.push(input);
+    if (input === "https://github.com/login/oauth/access_token") {
+      assert.deepEqual(JSON.parse(init.body as string), {
+        client_id: "client",
+        client_secret: "test-secret",
+        grant_type: "refresh_token",
+        refresh_token: "ghr_old",
+      });
+      return Response.json({
+        access_token: "ghu_new",
+        expires_in: 28800,
+        refresh_token: "ghr_new",
+        refresh_token_expires_in: 15897600,
+      });
+    }
+    assert.equal(new Headers(init.headers).get("Authorization"), "Bearer ghu_new");
+    return Response.json({ total_count: 0, installations: [] });
+  });
+  const response = await worker.fetch(
+    new Request(origin + "/api/repositories", { headers: { Cookie: cookie } }),
+    env,
+  );
+  assert.equal(response.status, 200);
+  const saved = response.headers.getSetCookie().find((s) => s.startsWith(sessionCookie + "="))!;
+  const renewed = await readSession(
+    new Request(origin, { headers: { Cookie: saved.split(";")[0] } }),
+    env,
+  );
+  assert.equal(renewed?.token, "ghu_new");
+  assert.equal(renewed?.refreshToken, "ghr_new");
+  assert.ok(renewed!.tokenExpires! > Date.now() + 28000_000);
+  // The session keeps its own end and the repository the writer opened.
+  assert.equal(renewed?.expires, session.expires);
+  assert.equal(renewed?.repo, "author/zenn");
+  assert.equal(requested.length, 2);
+});
+
+test("更新トークンの失効は、アクセストークンが切れていれば再ログインを求める", async () => {
+  const base = {
+    token: "ghu_old",
+    refreshToken: "ghr_used",
+    login: "author",
+    expires: Date.now() + 3 * 24 * 3600_000,
+  };
+  const headers = async (tokenExpires: number) => ({
+    Cookie: (await writeSession({ ...base, tokenExpires }, env)).split(";")[0],
+  });
+  vi.stubGlobal("fetch", async (input: string) =>
+    input === "https://github.com/login/oauth/access_token"
+      ? Response.json({ error: "bad_refresh_token" })
+      : Response.json({ total_count: 0, installations: [] }),
+  );
+  const gone = await worker.fetch(
+    new Request(origin + "/api/repositories", { headers: await headers(Date.now() - 1000) }),
+    env,
+  );
+  assert.equal(gone.status, 401);
+  assert.equal(gone.headers.getSetCookie().length, 0);
+  // A request that lost the refresh race keeps working until the token really expires.
+  const racing = await worker.fetch(
+    new Request(origin + "/api/repositories", { headers: await headers(Date.now() + 60_000) }),
+    env,
+  );
+  assert.equal(racing.status, 200);
+  assert.equal(racing.headers.getSetCookie().length, 0);
+});
+
+test("インストールしていないリポジトリは、公開リポジトリでも開けない", async () => {
+  const requested = stubInstallations({ 1: [installed("author/manuscripts")] });
+  const cookie = (
+    await writeSession({ token: "user-token", login: "author", expires: Date.now() + 60_000 }, env)
+  ).split(";")[0];
+  const response = await worker.fetch(
+    new Request(origin + "/api/repository", {
+      method: "PUT",
+      headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ repo: "someone/public-repo" }),
+    }),
+    env,
+  );
+  assert.equal(response.status, 403);
+  assert.match(await response.text(), /GitHub Appをインストールしたリポジトリ/);
+  assert.ok(requested.every((url) => new URL(url).pathname.startsWith("/user/installations")));
 });
 
 test("内部障害を入力ミスとして返さず、秘密を公開しない", async () => {
@@ -1093,6 +1318,10 @@ test("オンライン版で作成元のブランチから article/・book/ の�
   vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
     const url = new URL(input);
     const method = init.method ?? "GET";
+    if (url.pathname === "/user/installations")
+      return Response.json({ installations: [{ id: 1 }] });
+    if (url.pathname === "/user/installations/1/repositories")
+      return Response.json({ repositories: [installed("author/manuscripts")] });
     const path = url.pathname.slice("/repos/author/manuscripts".length);
     if (!path) return Response.json({ permissions: { push: true }, default_branch: "main" });
     if (path.startsWith("/git/ref/heads/")) {
