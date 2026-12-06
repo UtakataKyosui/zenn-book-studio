@@ -2,6 +2,7 @@
   "name": "@utakatakyosui/zenn-book-core",
   "version": "0.1.0",
   "description": "Read, write, and typeset Zenn articles and books from a local manuscript directory",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/UtakataKyosui/zenn-book-studio.git",
