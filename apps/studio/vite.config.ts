@@ -45,17 +45,23 @@ function typstFunction(...parts) {
 `;
 
 function typstWithoutEval() {
+  // A typst.ts upgrade that moves these calls must fail the build, not the production PDF.
+  const replace = (code: string, from: string, to: string) => {
+    if (!code.includes(from)) throw Error("typst-without-eval: pattern not found: " + from);
+    return code.replaceAll(from, to);
+  };
   return {
     name: "typst-without-eval",
     transform(code: string, id: string) {
       if (id.endsWith("/@myriaddreamin/typst.ts/dist/esm/init.mjs"))
-        return code.replace(
+        return replace(
+          code,
           "new Function('m', 'return import(m)')",
           "(() => Promise.reject(Error('node-fetch-cache is only available in Node.js')))",
         );
       if (id.endsWith("/@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler.mjs"))
         return (
-          code.replaceAll("new Function(getStringFromWasm0(", "typstFunction(getStringFromWasm0(") +
+          replace(code, "new Function(getStringFromWasm0(", "typstFunction(getStringFromWasm0(") +
           typstCallbacksSource
         );
     },
