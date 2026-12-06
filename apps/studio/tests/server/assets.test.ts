@@ -33,15 +33,38 @@ test("ビルド済み画面のファイルだけを配信する", () => {
   writeFileSync(join(root, "client", "assets", "app.js"), "");
   writeFileSync(join(root, "client", "assets", "kuromojin.dict"), "dictionary");
   writeFileSync(join(root, "client", "manifest.webmanifest"), "{}");
+  writeFileSync(join(root, "client", "terms.html"), "<!doctype html>");
   writeFileSync(join(root, "secret.js"), "");
   const client = join(root, "client");
   assert.equal(readClientFile("/", client)?.type, "text/html; charset=utf-8");
   assert.equal(readClientFile("/assets/app.js", client)?.type, "text/javascript");
   assert.equal(readClientFile("/assets/kuromojin.dict", client)?.type, "application/octet-stream");
   assert.equal(readClientFile("/manifest.webmanifest", client)?.type, "application/manifest+json");
+  // 拡張子のないパスは、Cloudflare の静的アセットと同じく .html のファイルを返す。
+  assert.equal(readClientFile("/terms", client)?.type, "text/html; charset=utf-8");
+  assert.equal(readClientFile("/terms.html", client)?.type, "text/html; charset=utf-8");
+  assert.equal(readClientFile("/privacy", client), null);
+  assert.equal(readClientFile("/../secret", client), null);
   assert.equal(readClientFile("/../secret.js", client), null);
   assert.equal(readClientFile("/assets", client), null);
   assert.equal(readClientFile("/missing.js", client), null);
+});
+
+test("画面のパスにはindex.htmlを返し、画面ではないパスは配信しない", () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-routes-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "client"), { recursive: true });
+  writeFileSync(join(root, "client", "index.html"), "<!doctype html>");
+  const client = join(root, "client");
+  for (const path of [
+    "/articles/hello",
+    "/books/demo/intro",
+    "/books/demo/config.yaml",
+    "/settings",
+  ])
+    assert.equal(readClientFile(path, client)?.type, "text/html; charset=utf-8", path);
+  for (const path of ["/articles", "/articles/a/b", "/books/demo", "/books/../x/y", "/unknown"])
+    assert.equal(readClientFile(path, client), null, path);
 });
 
 test("ビルド済み画面が無くても、静的配信のエラーでサーバーを止めない", async () => {

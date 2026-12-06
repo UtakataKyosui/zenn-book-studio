@@ -18,6 +18,12 @@ import type { z } from "zod";
 import type { GenerateWritingSuggestionBody } from "../../shared/api.zod";
 import { writingProvider, type KeyedWritingProvider } from "../../shared/writing-assist";
 import { lineDiff } from "@/lib/line-diff";
+import {
+  defaultWritingModel,
+  modelReady,
+  resolveWritingModel,
+  workersAiUsable,
+} from "@/lib/writing-model";
 import type { WritingStage } from "../../shared/writing-progress";
 
 type WritingRequest = z.input<typeof GenerateWritingSuggestionBody>;
@@ -175,7 +181,7 @@ export function WritingAssist({
     const remembered = rememberedModel();
     return remembered && writingProvider(remembered) !== "workers-ai"
       ? remembered
-      : "anthropic/claude-sonnet-5-5";
+      : defaultWritingModel;
   });
   const [apiKey, setApiKey] = useState("");
   const [accountId, setAccountId] = useState("");
@@ -213,12 +219,13 @@ export function WritingAssist({
   const keyProvider: KeyedWritingProvider | null = provider === "workers-ai" ? null : provider;
   const cloudflareCredentials = provider === "workers-ai";
   const accountIdValid = /^[0-9a-f]{32}$/.test(accountId.trim());
-  const saved = online && keyProvider !== null && keys.data?.[keyProvider] === true;
-  const workersAiAvailable = online && keys.data?.workersAi === true;
+  const available = online ? keys.data : undefined;
+  const saved = keyProvider !== null && available?.[keyProvider] === true;
+  const workersAiAvailable = workersAiUsable(available);
   const cloudflareLogin = online && keys.data?.cloudflareLogin === true;
   const cloudflareConnected = cloudflareLogin && workersAiAvailable;
   /** Whether a request could be sent without the writer entering anything. */
-  const ready = keyProvider ? saved : workersAiAvailable;
+  const ready = modelReady(model, available);
   const busy = pending || updatingKey || saving;
   const suggestion = comparison?.[variant].text ?? draftText;
   const activeStep = steps.findLastIndex((step) => step.stage === stage);
@@ -332,16 +339,14 @@ export function WritingAssist({
     }
   }
 
-  // The remembered model is only valid once the server has said whether Workers AI is offered.
+  // The starting model depends on which keys are saved and whether Workers AI is usable, so it waits for the server.
   useEffect(() => {
     if (restored || (online && keys.isPending)) return;
-    const remembered = rememberedModel();
-    if (remembered && (writingProvider(remembered) !== "workers-ai" || workersAiAvailable)) {
-      if (writingProvider(remembered) !== provider) setApiKey("");
-      setModel(remembered);
-    }
+    const start = resolveWritingModel(rememberedModel(), available);
+    if (writingProvider(start) !== provider) setApiKey("");
+    setModel(start);
     setRestored(true);
-  }, [restored, online, keys.isPending, workersAiAvailable, provider]);
+  }, [restored, online, keys.isPending, available, provider]);
 
   useEffect(() => {
     if (

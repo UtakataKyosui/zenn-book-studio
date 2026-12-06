@@ -101,10 +101,9 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
   await expect(page.locator("#status")).toHaveText("保存しました");
   expect(await (await request.get(sourceUrl)).text()).toContain("/images/sample.png");
 
-  await page.getByRole("button", { name: "設定", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "ワークスペース設定" });
-  await settings.getByLabel("PCでのプレビュー").selectOption("side");
-  await settings.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("link", { name: "設定", exact: true }).click();
+  await page.getByLabel("PCでのプレビュー").selectOption("side");
+  await page.getByRole("link", { name: "編集に戻る" }).click();
   const zennSide = page.getByRole("region", { name: "Zennプレビュー" });
   const rendered = zennSide.frameLocator("#side-preview");
   await expect(rendered.getByText("追記しました。")).toBeVisible();
@@ -519,6 +518,104 @@ test("Dashboardのタブで本と記事の一覧を切り替える", async ({ pa
   await expect(page.locator('[data-dashboard-id="books/demo/config.yaml"]')).toBeVisible();
 });
 
+test("Dashboardの記事カードに topics を Badge で出し、多いときは +N にまとめる", async ({
+  page,
+}) => {
+  await page.route("**/api/library", (route) =>
+    route.fulfill({
+      json: {
+        files: ["articles/few.md", "articles/many.md", "articles/none.md"],
+        articleTitles: {
+          "articles/few.md": "少ない",
+          "articles/many.md": "多い",
+          "articles/none.md": "なし",
+        },
+        manuscriptMetadata: {
+          "articles/few.md": { type: "tech", topics: ["react"] },
+          "articles/many.md": {
+            type: "tech",
+            topics: ["react", "typescript", "vite", "playwright", "zenn"],
+          },
+          "articles/none.md": { type: "tech", topics: [] },
+        },
+        zenn: "/preview",
+        online: false,
+        pdf: true,
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("tab", { name: /^記事/ }).click();
+  const few = page.locator('[data-dashboard-id="articles/few.md"]');
+  const many = page.locator('[data-dashboard-id="articles/many.md"]');
+  const none = page.locator('[data-dashboard-id="articles/none.md"]');
+  await expect(few.locator('[data-slot="badge"]', { hasText: "react" })).toBeVisible();
+  await expect(many.locator('[data-slot="badge"]', { hasText: "vite" })).toBeVisible();
+  await expect(many.locator('[data-slot="badge"]', { hasText: "playwright" })).toHaveCount(0);
+  await expect(many.locator('[data-slot="badge"]', { hasText: "+2" })).toHaveAttribute(
+    "title",
+    "playwright, zenn",
+  );
+  await expect(few).not.toContainText("+");
+  await expect(none.locator('[data-slot="badge"]')).toHaveCount(1);
+  const heights = await Promise.all([few, many, none].map((card) => card.boundingBox()));
+  expect(new Set(heights.map((box) => Math.round(box!.height))).size).toBe(1);
+});
+
+test("トピックの絞り込みは入力で候補を絞り、複数選択をキーボードだけで切り替える", async ({
+  page,
+}) => {
+  await page.route("**/api/library", (route) =>
+    route.fulfill({
+      json: {
+        files: ["articles/a.md", "articles/b.md", "articles/c.md"],
+        articleTitles: { "articles/a.md": "A", "articles/b.md": "B", "articles/c.md": "C" },
+        manuscriptMetadata: {
+          "articles/a.md": { type: "tech", topics: ["react", "typescript"] },
+          "articles/b.md": { type: "tech", topics: ["react", "vite"] },
+          "articles/c.md": { type: "tech", topics: ["zenn"] },
+        },
+        zenn: "/preview",
+        online: false,
+        pdf: true,
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("tab", { name: /^記事/ }).click();
+  const cards = page.locator("[data-dashboard-id] h2");
+  await expect(cards).toHaveText(["A", "B", "C"]);
+  const input = page.getByRole("combobox", { name: "トピック" });
+  const options = page.getByRole("listbox").getByRole("option");
+
+  await input.focus();
+  await page.keyboard.type("t");
+  await expect(options).toHaveText(["react", "typescript", "vite"]);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(cards).toHaveText(["A"]);
+  await expect(page.getByRole("button", { name: "トピック typescript を外す" })).toBeVisible();
+
+  await page.keyboard.type("vi");
+  await expect(options).toHaveText(["vite"]);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "トピック vite を外す" })).toBeVisible();
+  await expect(cards).toHaveCount(0);
+  await expect(page.getByText("一致する記事・本がありません。")).toBeVisible();
+
+  await page.keyboard.type("zzz");
+  await expect(page.getByText("該当するトピックがありません。")).toBeVisible();
+  await input.fill("");
+  await input.press("Backspace");
+  await expect(page.getByRole("button", { name: "トピック vite を外す" })).toHaveCount(0);
+  await expect(cards).toHaveText(["A"]);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toBeHidden();
+  await page.getByRole("button", { name: "トピック typescript を外す" }).click();
+  await expect(cards).toHaveText(["A", "B", "C"]);
+});
+
 test("公開状態のフィルターをキーボードで選択・閉じる", async ({ page }) => {
   await page.goto("/");
   const trigger = page.getByRole("combobox", { name: "公開状態" });
@@ -543,30 +640,282 @@ test("公開状態のフィルターをキーボードで選択・閉じる", as
   await expect(trigger).toBeFocused();
 });
 
-test("スマホ幅では章の一覧を畳み、保存ボタンを画面上部に固定する", async ({ page }) => {
+test("スマホ幅では章をドロワーで選び、保存ボタンを画面上部に固定する", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/");
   await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
-  // A settings file opens with the chapter list shown, so a chapter can be picked.
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  // The chapter list never takes space above the text; the header shows where the writer is.
   const sidebar = page.locator(".manuscript-sidebar");
-  await expect(sidebar).toBeVisible();
-  await page.locator('[data-id="books/demo/intro.md"]').click();
-  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
-  // A chapter opens straight to the text; the list stays one tap away.
   await expect(sidebar).toBeHidden();
   const toggle = page.getByRole("button", { name: /目次・本の設定/ });
+  await expect(toggle).toContainText("books/demo/config.yaml");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.click();
-  await expect(sidebar).toBeVisible();
+  const drawer = page.getByRole("dialog", { name: "共通の本" });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.locator(".manuscript-sidebar")).toBeVisible();
+  await expect(drawer.locator("#add-chapter")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(toggle).toBeFocused();
+
   await toggle.click();
-  await expect(sidebar).toBeHidden();
+  await drawer.locator('[data-id="books/demo/intro.md"]').click();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  await expect(drawer).toBeHidden();
   await expect(page.locator('.vditor-wysiwyg [contenteditable="true"]')).toBeVisible();
-  // Saving stays in reach after scrolling down through the manuscript.
+
+  // Saving and the chapter list stay in reach after scrolling down through the manuscript.
   await page.mouse.wheel(0, 600);
   await expect(page.locator("#save")).toBeInViewport();
+  await expect(toggle).toBeInViewport();
   await expect(page.getByRole("button", { name: "原稿一覧に戻る" })).toBeVisible();
   const width = await page
     .locator("html")
     .evaluate((node) => (node as unknown as { scrollWidth: number }).scrollWidth);
   expect(width).toBeLessThanOrEqual(390);
+});
+
+test("スマホ幅のドロワーで章を切り替える前に、未保存の変更を確認する", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await page.locator("#source").fill("未保存の編集");
+  const toggle = page.getByRole("button", { name: /目次・本の設定/ });
+  await toggle.click();
+  const drawer = page.getByRole("dialog", { name: "共通の本" });
+  await drawer.locator('[data-id="books/demo/intro.md"]').click();
+  const confirmation = page.getByRole("alertdialog");
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("button", { name: "キャンセル" }).click();
+  await expect(confirmation).toBeHidden();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  await expect(page.locator("#source")).toHaveValue("未保存の編集");
+
+  await toggle.click();
+  await drawer.locator('[data-id="books/demo/intro.md"]').click();
+  await confirmation.getByRole("button", { name: "破棄する", exact: true }).click();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  await expect(drawer).toBeHidden();
+});
+
+test("記事の編集画面には記事の一覧を出さず、本の編集画面では目次を使える", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "記事を作成", exact: true }).click();
+  await fill(page, { id: "no-sidebar-post" }, "作成");
+  await expect(page.getByTestId("active-file")).toHaveText("articles/no-sidebar-post.md");
+  await expect(page.locator(".manuscript-sidebar")).toHaveCount(0);
+  await expect(page.locator(".outline-toggle")).toHaveCount(0);
+  const editor = page.locator(".editor-column");
+  const wide = (await editor.boundingBox())!.width;
+  expect(wide).toBeGreaterThan(900);
+
+  await page.setViewportSize({ width: 390, height: 664 });
+  await expect(page.locator(".manuscript-sidebar")).toHaveCount(0);
+  await expect(page.locator(".outline-toggle")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "原稿一覧に戻る" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "破棄する", exact: true })
+    .click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await expect(page.locator(".manuscript-sidebar")).toBeVisible();
+  await expect(page.locator('[data-id="books/demo/intro.md"]')).toBeVisible();
+});
+
+test("スマホ幅のドロワーから章の追加と無料・有料の切り替えができる", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/");
+  await page.locator("#add-book").click();
+  await fill(page, { slug: "drawer-book", title: "ドロワーの本" }, "作成");
+  await page.getByRole("button", { name: /目次・本の設定/ }).click();
+  const drawer = page.getByRole("dialog", { name: "ドロワーの本" });
+  await drawer.locator("#add-chapter").click();
+  await fill(page, { chapter: "first", title: "最初の章" }, "追加");
+  await expect(page.getByTestId("active-file")).toHaveText("books/drawer-book/first.md");
+  await expect(drawer).toBeHidden();
+  await page.getByRole("button", { name: /目次・本の設定/ }).click();
+  const access = drawer.getByRole("button", { name: "章を無料公開", exact: true });
+  await expect(access).toHaveText("有料");
+  await access.click();
+  await expect(access).toHaveText("無料公開");
+});
+
+test("開いている原稿をURLに反映し、再読み込みと戻る・進むで同じ画面に戻る", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await expect(page).toHaveURL("/books/demo/config.yaml");
+  await page.locator('[data-id="books/demo/intro.md"]').click();
+  await expect(page).toHaveURL("/books/demo/intro");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+
+  await page.reload();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  await expect(page.locator('.vditor-wysiwyg [contenteditable="true"]')).toContainText(
+    "本文です。",
+  );
+
+  await page.goBack();
+  await expect(page).toHaveURL("/books/demo/config.yaml");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  await page.goForward();
+  await expect(page).toHaveURL("/books/demo/intro");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+
+  await page.getByRole("button", { name: "原稿一覧に戻る" }).click();
+  await expect(page).toHaveURL("/");
+});
+
+test("原稿の読み込み中に進む操作をすると、古い読み込みを中止する", async ({ page }) => {
+  await page.goto("/books/demo/intro");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  await page.locator('[data-id="books/demo/config.yaml"]').click();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  const isIntroRead = (url: string) => {
+    const { pathname, searchParams } = new URL(url);
+    return pathname === "/api/source" && searchParams.get("id") === "books/demo/intro.md";
+  };
+  const deferred = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  };
+  const intercepted = deferred();
+  const release = deferred();
+  await page.route(
+    (url) => isIntroRead(url.href),
+    async (route) => {
+      intercepted.resolve();
+      await release.promise;
+      await route.abort().catch(() => {});
+    },
+  );
+  try {
+    await page.goBack();
+    await intercepted.promise;
+    const cancelled = page.waitForEvent("requestfailed", (request) => isIntroRead(request.url()));
+    await page.goForward();
+    await expect(page).toHaveURL("/books/demo/config.yaml");
+    await cancelled;
+    await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  } finally {
+    release.resolve();
+  }
+});
+
+test("存在しない原稿のURLを開くとダッシュボードに戻す", async ({ page }) => {
+  await page.goto("/books/demo/missing");
+  await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
+  await expect(page.getByText("原稿が見つかりません: books/demo/missing.md")).toBeVisible();
+  await expect(page).toHaveURL("/");
+});
+
+test("未保存の変更があるとき、戻る操作でも確認を出し、キャンセルすると画面とURLを保つ", async ({
+  page,
+}) => {
+  await page.goto("/books/demo/intro");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  await page.locator('[data-id="books/demo/config.yaml"]').click();
+  await expect(page).toHaveURL("/books/demo/config.yaml");
+  await page.locator("#source").fill("未保存の編集");
+
+  await page.goBack();
+  const confirmation = page.getByRole("alertdialog");
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("button", { name: "キャンセル" }).click();
+  await expect(confirmation).toBeHidden();
+  await expect(page).toHaveURL("/books/demo/config.yaml");
+  await expect(page.locator("#source")).toHaveValue("未保存の編集");
+
+  await page.goBack();
+  await confirmation.getByRole("button", { name: "破棄する", exact: true }).click();
+  await expect(page).toHaveURL("/books/demo/intro");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+});
+
+test("設定ボタンは設定ページへのリンクで、編集に戻ると未保存の編集が残っている", async ({
+  page,
+}) => {
+  let unloads = 0;
+  page.on("dialog", async (dialog) => {
+    if (dialog.type() === "beforeunload") unloads++;
+    await dialog.dismiss();
+  });
+  await page.goto("/books/demo/config.yaml");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  await page.locator("#source").fill("未保存の編集");
+
+  const link = page.getByRole("link", { name: "設定", exact: true });
+  await expect(link).toHaveAttribute("href", "/settings");
+  await link.click();
+  await expect(page).toHaveURL("/settings");
+  await expect(page.getByRole("heading", { name: "ワークスペース設定" })).toBeVisible();
+  await expect(page.getByTestId("active-file")).toBeHidden();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+  await page.getByRole("link", { name: "編集に戻る" }).click();
+  await expect(page).toHaveURL("/books/demo/config.yaml");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  await expect(page.locator("#source")).toHaveValue("未保存の編集");
+  expect(unloads).toBe(0);
+
+  await link.click();
+  await page.goBack();
+  await expect(page).toHaveURL("/books/demo/config.yaml");
+  await expect(page.locator("#source")).toHaveValue("未保存の編集");
+});
+
+test("設定ページを直接開いて再読み込みでき、設定は再読み込み後も残る", async ({ page }) => {
+  await page.goto("/settings");
+  const layout = page.getByLabel("PCでのプレビュー");
+  await expect(page.getByRole("heading", { name: "ワークスペース設定" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "表示" })).toBeVisible();
+  await layout.selectOption("side");
+  await page.reload();
+  await expect(page).toHaveURL("/settings");
+  await expect(layout).toHaveValue("side");
+  await layout.selectOption("modal");
+
+  await page.getByRole("link", { name: "編集に戻る" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
+});
+
+test("設定リンクを修飾キーつきでクリックすると、新しいタブで設定ページを開く", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/books/demo/intro");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  const opened = context.waitForEvent("page");
+  await page.getByRole("link", { name: "設定", exact: true }).click({ modifiers: ["Shift"] });
+  const other = await opened;
+  await other.waitForLoadState();
+  expect(new URL(other.url()).pathname).toBe("/settings");
+  await expect(other.getByRole("heading", { name: "ワークスペース設定" })).toBeVisible();
+  await expect(page).toHaveURL("/books/demo/intro");
+  await other.close();
+});
+
+test("スマホ幅でも設定ページを横にはみ出さず操作できる", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "ワークスペース設定" })).toBeVisible();
+  await page.getByLabel("PCでのプレビュー").selectOption("side");
+  await expect(page.getByLabel("PCでのプレビュー")).toHaveValue("side");
+  expect(await page.locator("html").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.getByLabel("PCでのプレビュー").selectOption("modal");
+  await page.getByRole("link", { name: "編集に戻る" }).click();
+  await expect(page).toHaveURL("/");
 });

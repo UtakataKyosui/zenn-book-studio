@@ -8,16 +8,17 @@ import {
 } from "@/components/ui/dialog";
 import { StudioMark } from "@/components/studio-mark";
 import { Dashboard } from "@/components/dashboard";
+import { SupportContact } from "@/components/support-contact";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BookPlus,
-  ChevronDown,
   Download,
   Eye,
   FilePlus,
   FileText,
   ImagePlus,
+  ListTree,
   Pencil,
   Printer,
   Save,
@@ -49,6 +50,7 @@ import { loadPreviewModule } from "@/lib/preview-module";
 import { ManuscriptCheck } from "@/components/manuscript-check";
 import { api, bookOf, defaultPrintSettings, templateFor, type BookPreview } from "@/lib/api";
 import { savedLibraryChange } from "@/lib/library-refresh";
+import { followLink, navigate, useRoute } from "@/lib/route";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
 import {
   LiveZennPreview,
@@ -116,7 +118,9 @@ export function Studio({
   const sourceArea = useRef<HTMLTextAreaElement>(null);
   const busyRef = useRef(false);
   const [editorState, setEditorState] = useState<"loading" | "ready" | "failed">("loading");
-  const [busy, setBusy] = useState(false);
+  const [operating, setBusy] = useState(false);
+  const [loadingRoute, setLoadingRoute] = useState(false);
+  const busy = operating || loadingRoute;
   const [mode, setMode] = useState<EditMode>("visual");
   const [source, setSource] = useState("");
   const [metadata, setMetadata] = useState("");
@@ -147,7 +151,7 @@ export function Studio({
   } | null>(null);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [printOpen, setPrintOpen] = useState(false);
-  /** On narrow screens the chapter list folds away so the editor comes first. */
+  /** On narrow screens the book's chapter list opens as a drawer so the editor keeps its place. */
   const [outlineOpen, setOutlineOpen] = useState(false);
   const inputFrame = useRef(0);
 
@@ -245,26 +249,32 @@ export function Studio({
     setUndo(null);
     setSavedAt(null);
     setPrintOpen(false);
-    // Settings files open with the list shown; a chapter or article opens straight to the text.
-    setOutlineOpen(!next?.markdown);
+    setOutlineOpen(false);
     setDashboard(!next);
     session.current = next;
     print.current = settings;
     setManuscriptBase(next?.id ?? "");
     if (next) show("visual");
     clearPreview();
+    navigate(next ? { page: "manuscript", id: next.id } : { page: "dashboard" });
     rerender();
   }
 
-  async function select(id: string, files: string[]) {
+  async function select(
+    id: string,
+    files: string[],
+    navigation?: { signal: AbortSignal; current: () => boolean },
+  ) {
     if (!id) {
       open(null, freshPrint());
       return;
     }
-    const text = await api.read(id);
+    const text = await api.read(id, navigation?.signal);
     const slug = bookOf(id);
     const settingsId = "books/" + slug + "/print.yaml";
-    const original = slug && files.includes(settingsId) ? await api.read(settingsId) : null;
+    const original =
+      slug && files.includes(settingsId) ? await api.read(settingsId, navigation?.signal) : null;
+    if (navigation && !navigation.current()) return;
     const value = original ?? defaultPrintSettings;
     open(new ManuscriptSession(id, text), {
       original,
@@ -459,6 +469,53 @@ export function Studio({
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, [dirty]);
+
+  const route = useRoute();
+  // The settings page opens over whichever screen is behind it, so it does not change the manuscript.
+  const routeId =
+    route.page === "manuscript" ? route.id : route.page === "dashboard" ? "" : undefined;
+  const pathname = location.pathname;
+  const routable = library.data !== undefined && editorState !== "loading";
+  useEffect(() => {
+    setLoadingRoute(false);
+    if (routeId === undefined || !routable || routeId === (session.current?.id ?? "")) return;
+    const controller = new AbortController();
+    const current = () => !controller.signal.aborted && location.pathname === pathname;
+    const keep = (replace: boolean) => {
+      if (!current()) return;
+      navigate(
+        session.current ? { page: "manuscript", id: session.current.id } : { page: "dashboard" },
+        { replace },
+      );
+    };
+    void (async () => {
+      // The back and forward buttons have already changed the address, so a refusal restores it.
+      if (busyRef.current) return keep(false);
+      const files = library.data!.files;
+      if (routeId && !files.includes(routeId)) {
+        setStatus(`原稿が見つかりません: ${routeId}`);
+        return keep(true);
+      }
+      try {
+        if (!(await switchable())) return keep(false);
+        if (!current()) return;
+        if (busyRef.current) return keep(false);
+        setLoadingRoute(true);
+        await select(routeId, files, {
+          signal: controller.signal,
+          current: () => current() && !busyRef.current,
+        });
+        if ((session.current?.id ?? "") !== routeId) keep(!busyRef.current);
+      } catch (error) {
+        if (!current()) return;
+        setStatus(error instanceof Error ? error.message : String(error));
+        keep(true);
+      } finally {
+        if (current()) setLoadingRoute(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [pathname, routeId, routable]);
 
   const onSelect = (id: string) =>
     run(async () => {
@@ -683,7 +740,6 @@ export function Studio({
     }
   }
   const changed = !!doc && (previewSourceError !== undefined || unsaved(previewSource));
-  const article = active.startsWith("articles/");
   const chapterAccess =
     book && markdown && doc
       ? {
@@ -702,9 +758,7 @@ export function Studio({
       : undefined;
   const configFile = active.endsWith("/config.yaml");
   const configTocDepth = configFile && doc ? bookTocDepth(source) : null;
-  const sidebarFiles = (library.data?.files ?? []).filter((id) =>
-    book ? bookOf(id) === book : article && id.startsWith("articles/"),
-  );
+  const sidebarFiles = (library.data?.files ?? []).filter((id) => bookOf(id) === book);
   const pdfError = preview?.kind === "error" && (
     <div
       role="alert"
@@ -756,6 +810,126 @@ export function Studio({
       className="min-h-0 w-full flex-1 rounded-md border bg-white"
     />
   );
+  const bookTitle = library.data?.bookTitles?.[book] ?? book;
+  /** The drawer closes first, so the dialog an action opens is not stacked on top of it. */
+  const closingOutline = (action: () => unknown) => () => {
+    setOutlineOpen(false);
+    return action();
+  };
+  const sidebarBody = (
+    <>
+      <FileTree
+        files={sidebarFiles}
+        bookTitles={library.data?.bookTitles ?? {}}
+        titles={library.data?.articleTitles ?? {}}
+        active={active}
+        disabled={busy}
+        onSelect={(id) => {
+          setOutlineOpen(false);
+          return onSelect(id);
+        }}
+        chapterAccess={chapterAccess}
+      />
+      {chapterAccess && (
+        <p className="text-xs text-muted-foreground">
+          本の価格が0円の場合は、すべての章が無料です。
+        </p>
+      )}
+      {book && (
+        <>
+          <Button
+            id="add-chapter"
+            size="sm"
+            variant="outline"
+            onClick={closingOutline(addChapter)}
+            disabled={busy || !book}
+          >
+            <FilePlus />
+            章を追加
+          </Button>
+          <Collapsible
+            id="book-settings"
+            key={active}
+            className="rounded-md border"
+            defaultOpen={active.endsWith("/config.yaml")}
+          >
+            <CollapsibleTrigger
+              render={<Button variant="ghost" size="sm" className="w-full justify-start" />}
+            >
+              <Settings2 />
+              本の設定・表紙
+            </CollapsibleTrigger>
+            <CollapsibleContent className="grid gap-2 px-2 pb-2">
+              {configFile && (
+                <div className="grid gap-1 rounded-md border p-2">
+                  <Label htmlFor="config-toc-depth" className="text-xs">
+                    章内目次（toc_depth）
+                  </Label>
+                  <select
+                    id="config-toc-depth"
+                    className="rounded-md border bg-background px-2 py-1 text-sm"
+                    value={configTocDepth ?? 2}
+                    disabled={busy || configTocDepth === null}
+                    onChange={(event) => {
+                      const next = Number(event.target.value);
+                      if (!doc || !isTocDepth(next)) return;
+                      const updated = setBookTocDepth(doc.current(), next);
+                      doc.setSource(updated);
+                      setSource(updated);
+                      edited();
+                    }}
+                  >
+                    {tocDepthOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  {configTocDepth === null && (
+                    <p className="text-xs text-muted-foreground">
+                      config.yaml の書式を確認してください
+                    </p>
+                  )}
+                </div>
+              )}
+              {markdown && (
+                <Button
+                  id="delete-chapter"
+                  size="sm"
+                  variant="outline"
+                  className="text-destructive hover:text-destructive"
+                  onClick={closingOutline(deleteChapter)}
+                  disabled={busy || isNew}
+                >
+                  <Trash2 />
+                  章を削除
+                </Button>
+              )}
+              <Button
+                id="rename-book"
+                size="sm"
+                variant="outline"
+                onClick={closingOutline(renameBook)}
+                disabled={busy || !book}
+              >
+                <Pencil />
+                本のIDを変更
+              </Button>
+              <BookCover
+                key={book}
+                book={book}
+                title={library.data?.bookTitles?.[book] ?? book}
+                revision={library.data?.bookCovers?.[book]}
+                jpegRevision={library.data?.bookJpegCovers?.[book]}
+                online={library.data?.online === true}
+                disabled={busy}
+              />
+            </CollapsibleContent>
+          </Collapsible>
+        </>
+      )}
+    </>
+  );
   return (
     <div className="studio-shell flex min-h-svh flex-col">
       <header
@@ -774,10 +948,30 @@ export function Studio({
         <div className="studio-file flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
           {active && (
             <>
-              <FileText className="size-4 shrink-0" />
-              <span className="truncate" data-testid="active-file">
-                {active}
-              </span>
+              {book && !desktopLayout ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="outline-toggle min-w-0 justify-start"
+                  aria-haspopup="dialog"
+                  aria-expanded={outlineOpen}
+                  aria-controls="manuscript-sidebar"
+                  onClick={() => setOutlineOpen(true)}
+                >
+                  <ListTree />
+                  <span className="sr-only">目次・本の設定：</span>
+                  <span className="truncate" data-testid="active-file">
+                    {active}
+                  </span>
+                </Button>
+              ) : (
+                <>
+                  <FileText className="size-4 shrink-0" />
+                  <span className="truncate" data-testid="active-file">
+                    {active}
+                  </span>
+                </>
+              )}
             </>
           )}
           {active &&
@@ -826,10 +1020,15 @@ export function Studio({
                 記事を作成
               </Button>
               {onOpenSettings && (
-                <Button variant="ghost" onClick={onOpenSettings}>
+                <a
+                  data-slot="button"
+                  href="/settings"
+                  className={buttonVariants({ variant: "ghost" })}
+                  onClick={(event) => followLink(event, onOpenSettings)}
+                >
                   <Settings2 />
                   設定
-                </Button>
+                </a>
               )}
             </>
           )}
@@ -879,10 +1078,16 @@ export function Studio({
             )}
           </div>
           {!dashboard && onOpenSettings && (
-            <Button variant="ghost" onClick={onOpenSettings} title="設定">
+            <a
+              data-slot="button"
+              href="/settings"
+              className={buttonVariants({ variant: "ghost" })}
+              title="設定"
+              onClick={(event) => followLink(event, onOpenSettings)}
+            >
               <Settings2 />
               <span className="max-sm:sr-only">設定</span>
-            </Button>
+            </a>
           )}
         </div>
       </header>
@@ -892,7 +1097,11 @@ export function Studio({
         className="block min-h-6 border-b bg-background px-4 py-1 text-sm text-muted-foreground"
       >
         {status ||
-          library.error?.message ||
+          (library.error && (
+            <>
+              {library.error.message} <SupportContact />
+            </>
+          )) ||
           (active
             ? ""
             : "原稿を選んで執筆をはじめましょう。変更は「保存」（Ctrl+S / ⌘S）で反映されます。")}
@@ -922,142 +1131,40 @@ export function Studio({
           dashboard
             ? "hidden"
             : "workspace-grid grid flex-1 gap-5 p-5 " +
-              (sidePreview ? "with-side-preview" : "lg:grid-cols-[15rem_minmax(0,1fr)]")
+              (sidePreview
+                ? "with-side-preview" + (book ? "" : " no-sidebar")
+                : book
+                  ? "lg:grid-cols-[15rem_minmax(0,1fr)]"
+                  : "")
         }
       >
-        <Button
-          variant="outline"
-          className="outline-toggle justify-between lg:hidden"
-          aria-expanded={outlineOpen}
-          aria-controls="manuscript-sidebar"
-          onClick={() => setOutlineOpen((open) => !open)}
-        >
-          <span className="truncate">
-            {book ? "目次・本の設定" : "記事の一覧"}
-            <span className="ml-2 font-normal text-muted-foreground">
-              {book ? (library.data?.bookTitles?.[book] ?? book) : ""}
-            </span>
-          </span>
-          <ChevronDown className={outlineOpen ? "rotate-180" : undefined} />
-        </Button>
-        <aside
-          id="manuscript-sidebar"
-          className={
-            "manuscript-sidebar min-w-0 flex-col gap-4 rounded-lg border p-4 lg:flex" +
-            (outlineOpen ? " flex" : " hidden")
-          }
-        >
-          <h1 className="text-base font-semibold break-words">
-            {book ? (library.data?.bookTitles?.[book] ?? book) : "記事"}
-          </h1>
-          <FileTree
-            files={sidebarFiles}
-            bookTitles={library.data?.bookTitles ?? {}}
-            titles={library.data?.articleTitles ?? {}}
-            active={active}
-            disabled={busy}
-            onSelect={onSelect}
-            chapterAccess={chapterAccess}
-          />
-          {chapterAccess && (
-            <p className="text-xs text-muted-foreground">
-              本の価格が0円の場合は、すべての章が無料です。
-            </p>
-          )}
-          {book && (
-            <>
-              <Button
-                id="add-chapter"
-                size="sm"
-                variant="outline"
-                onClick={addChapter}
-                disabled={busy || !book}
-              >
-                <FilePlus />
-                章を追加
-              </Button>
-              <Collapsible
-                id="book-settings"
-                key={active}
-                className="rounded-md border"
-                defaultOpen={active.endsWith("/config.yaml")}
-              >
-                <CollapsibleTrigger
-                  render={<Button variant="ghost" size="sm" className="w-full justify-start" />}
+        {book &&
+          (desktopLayout ? (
+            <aside
+              id="manuscript-sidebar"
+              className="manuscript-sidebar flex min-w-0 flex-col gap-4 rounded-lg border p-4"
+            >
+              <h1 className="text-base font-semibold break-words">{bookTitle}</h1>
+              {sidebarBody}
+            </aside>
+          ) : (
+            <Dialog open={outlineOpen} onOpenChange={setOutlineOpen}>
+              <DialogContent className="top-0 left-0 flex h-svh w-[min(22rem,90vw)] max-w-none translate-x-0 translate-y-0 flex-col gap-3 overflow-y-auto rounded-none rounded-r-xl p-4 sm:max-w-none data-open:slide-in-from-left data-open:zoom-in-100 data-closed:slide-out-to-left data-closed:zoom-out-100">
+                <DialogHeader className="pr-10">
+                  <DialogTitle className="text-base font-semibold break-words">
+                    {bookTitle}
+                  </DialogTitle>
+                  <DialogDescription>チャプターを選ぶか、本の設定を開きます。</DialogDescription>
+                </DialogHeader>
+                <div
+                  id="manuscript-sidebar"
+                  className="manuscript-sidebar flex min-w-0 flex-col gap-4"
                 >
-                  <Settings2 />
-                  本の設定・表紙
-                </CollapsibleTrigger>
-                <CollapsibleContent className="grid gap-2 px-2 pb-2">
-                  {configFile && (
-                    <div className="grid gap-1 rounded-md border p-2">
-                      <Label htmlFor="config-toc-depth" className="text-xs">
-                        章内目次（toc_depth）
-                      </Label>
-                      <select
-                        id="config-toc-depth"
-                        className="rounded-md border bg-background px-2 py-1 text-sm"
-                        value={configTocDepth ?? 2}
-                        disabled={busy || configTocDepth === null}
-                        onChange={(event) => {
-                          const next = Number(event.target.value);
-                          if (!doc || !isTocDepth(next)) return;
-                          const updated = setBookTocDepth(doc.current(), next);
-                          doc.setSource(updated);
-                          setSource(updated);
-                          edited();
-                        }}
-                      >
-                        {tocDepthOptions.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                      {configTocDepth === null && (
-                        <p className="text-xs text-muted-foreground">
-                          config.yaml の書式を確認してください
-                        </p>
-                      )}
-                    </div>
-                  )}
-                  {markdown && (
-                    <Button
-                      id="delete-chapter"
-                      size="sm"
-                      variant="outline"
-                      className="text-destructive hover:text-destructive"
-                      onClick={deleteChapter}
-                      disabled={busy || isNew}
-                    >
-                      <Trash2 />
-                      章を削除
-                    </Button>
-                  )}
-                  <Button
-                    id="rename-book"
-                    size="sm"
-                    variant="outline"
-                    onClick={renameBook}
-                    disabled={busy || !book}
-                  >
-                    <Pencil />
-                    本のIDを変更
-                  </Button>
-                  <BookCover
-                    key={book}
-                    book={book}
-                    title={library.data?.bookTitles?.[book] ?? book}
-                    revision={library.data?.bookCovers?.[book]}
-                    jpegRevision={library.data?.bookJpegCovers?.[book]}
-                    online={library.data?.online === true}
-                    disabled={busy}
-                  />
-                </CollapsibleContent>
-              </Collapsible>
-            </>
-          )}
-        </aside>
+                  {sidebarBody}
+                </div>
+              </DialogContent>
+            </Dialog>
+          ))}
 
         <main className="editor-column flex min-w-0 flex-col gap-3">
           <div className="pane-heading">

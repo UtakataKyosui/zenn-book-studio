@@ -282,10 +282,9 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   await toc.getByLabel("章内目次", { exact: true }).selectOption("2");
   await expect(headings.getByRole("link")).toHaveText(["執筆テスト", "補足"]);
   await page.getByRole("button", { name: "閉じて執筆に戻る" }).click();
-  await page.getByRole("button", { name: "設定", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "ワークスペース設定" });
-  await settings.getByLabel("PCでのプレビュー").selectOption("side");
-  await settings.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("link", { name: "設定", exact: true }).click();
+  await page.getByLabel("PCでのプレビュー").selectOption("side");
+  await page.getByRole("link", { name: "編集に戻る" }).click();
   await page.locator("#print").click();
   await expect(page.locator("#status")).toHaveText("技術書典向け 本文PDF", { timeout: 60_000 });
   const pdfSide = page.getByRole("region", { name: "技術書典向け 本文PDF" });
@@ -349,15 +348,14 @@ test("PCの右横で記事と本をプレビューし、スマホではモーダ
   await page.getByRole("tab", { name: /^記事/ }).click();
   await page.locator(`[data-dashboard-id="${article}"]`).click();
 
-  const settings = page.getByRole("dialog", { name: "ワークスペース設定" });
-  const layout = settings.getByLabel("PCでのプレビュー");
+  const layout = page.getByLabel("PCでのプレビュー");
   const modal = page.getByRole("dialog", { name: "Zennプレビュー", exact: true });
   await page.locator("#web").click();
   await expect(modal).toBeVisible();
   await modal.getByRole("button", { name: "閉じて執筆に戻る" }).click();
-  await page.getByRole("button", { name: "設定", exact: true }).click();
+  await page.getByRole("link", { name: "設定", exact: true }).click();
   await layout.selectOption("side");
-  await settings.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("link", { name: "編集に戻る" }).click();
 
   const side = page.getByRole("region", { name: "Zennプレビュー" });
   const rendered = page.frameLocator("#side-preview");
@@ -402,10 +400,10 @@ test("PCの右横で記事と本をプレビューし、スマホではモーダ
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(side).toBeVisible();
-  await page.getByRole("button", { name: "設定", exact: true }).click();
+  await page.getByRole("link", { name: "設定", exact: true }).click();
   await expect(layout).toHaveValue("side");
   await layout.selectOption("modal");
-  await settings.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("link", { name: "編集に戻る" }).click();
   await expect(side).toHaveCount(0);
   await expect(page.locator("#web")).toBeVisible();
 });
@@ -464,15 +462,12 @@ test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存
   await page.getByRole("tab", { name: /^記事/ }).click();
   await page.locator('[data-dashboard-id="articles/demo.md"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("articles/demo.md");
-  // Articles get the same sidebar as books, listing the other articles.
-  await expect(page.locator('.manuscript-sidebar [data-id="articles/demo.md"]')).toBeVisible();
-  const settings = page.getByRole("button", { name: "設定", exact: true });
-  await settings.press("Enter");
-  const workspace = page.getByRole("dialog", { name: "ワークスペース設定" });
-  await expect(workspace).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(workspace).toBeHidden();
-  await expect(settings).toBeFocused();
+  // Articles use the full width; other articles are reached from the dashboard.
+  await expect(page.locator(".manuscript-sidebar")).toHaveCount(0);
+  await page.getByRole("link", { name: "設定", exact: true }).press("Enter");
+  await expect(page.getByRole("heading", { name: "ワークスペース設定" })).toBeVisible();
+  await page.getByRole("link", { name: "編集に戻る" }).press("Enter");
+  await expect(page.getByTestId("active-file")).toHaveText("articles/demo.md");
   await page.locator("#source-mode").click();
   await page.locator("#source").fill(source + "オンラインで追記\n");
   await expect(page.getByTestId("save-state")).toHaveText("未保存の変更");
@@ -490,7 +485,7 @@ test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存
   expect(saved).toContain("オンラインで追記");
 });
 
-test("ローカル版の設定モーダルからリポジトリを選び直せる", async ({ page }) => {
+test("ローカル版の設定ページからリポジトリを選び直せる", async ({ page }) => {
   await page.route("**/api/repositories?*", (route) =>
     route.fulfill({
       json: {
@@ -514,13 +509,11 @@ test("ローカル版の設定モーダルからリポジトリを選び直せ�
   });
   await page.goto("/");
   page.on("dialog", (dialog) => dialog.accept());
-  const settings = page.getByRole("button", { name: "設定", exact: true });
+  const settings = page.getByRole("link", { name: "設定", exact: true });
   await settings.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "ワークスペース設定" });
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(settings).toBeFocused();
+  await expect(page.getByRole("heading", { name: "ワークスペース設定" })).toBeVisible();
+  await page.getByRole("link", { name: "編集に戻る" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
   await settings.click();
   await expect(
     page.getByText("GitHubへの反映には別途コミット・pushが必要です。", { exact: false }),
@@ -581,7 +574,7 @@ test("未保存の原稿があっても切り替え後は新しいリポジト�
   await expect(page.getByTestId("active-file")).toHaveText("articles/old.md");
   await page.locator("#source-mode").click();
   await page.locator("#source").fill("未保存の変更");
-  await page.getByRole("button", { name: "設定", exact: true }).click();
+  await page.getByRole("link", { name: "設定", exact: true }).click();
   await page.getByRole("button", { name: "author/new", exact: true }).click();
   await page.getByRole("button", { name: "開く", exact: true }).click();
   await page.getByRole("tab", { name: /^記事/ }).click();
@@ -677,4 +670,36 @@ test("Cloudflare にログインすると、アカウント ID とトークン�
   await dialog.getByRole("button", { name: "Cloudflare からログアウト" }).click();
   await expect(dialog.getByRole("link", { name: "Cloudflare にログイン" })).toBeVisible();
   await expect(generate).toBeDisabled();
+});
+
+test("スマホ幅でも設定ページの全項目を横にはみ出さず操作できる", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.route("**/api/session", (route) =>
+    route.fulfill({ json: { online: true, login: "author", repo: "author/old", branch: "main" } }),
+  );
+  await page.route("**/api/library", (route) =>
+    route.fulfill({ json: { files: ["articles/old.md"], zenn: "", online: true } }),
+  );
+  await page.route("**/api/repositories?*", (route) =>
+    route.fulfill({
+      json: {
+        repositories: [
+          { fullName: "author/new", description: null, private: false, defaultBranch: "main" },
+        ],
+        nextPage: null,
+      },
+    }),
+  );
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "ワークスペース設定" })).toBeVisible();
+  for (const name of ["表示", "リポジトリ", "アカウント"])
+    await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
+  await page.getByLabel("PCでのプレビュー").selectOption("side");
+  await page.getByRole("button", { name: "author/new", exact: true }).click();
+  await expect(page.getByRole("button", { name: "開く", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "ログアウト" })).toBeVisible();
+  expect(await page.locator("html").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.getByRole("link", { name: "編集に戻る" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
 });
