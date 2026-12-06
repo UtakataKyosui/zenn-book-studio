@@ -21,6 +21,7 @@ export default defineConfig({
       CLOUDFLARE_CLIENT_ID: bindings.secret(),
       CLOUDFLARE_CLIENT_SECRET: bindings.secret(),
       API_RATE_LIMIT_USER: bindings.rateLimit(apiRateLimits.user),
+      API_RATE_LIMIT_USER_BACKGROUND: bindings.rateLimit(apiRateLimits.background),
       API_RATE_LIMIT_IP: bindings.rateLimit(apiRateLimits.ip),
     },
   },

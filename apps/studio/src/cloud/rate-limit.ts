@@ -5,10 +5,11 @@ export interface RateLimiter {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
-/** Both bindings are optional: local development and tests run without them, and then nothing is limited. */
+/** The bindings are optional: local development and tests run without them, and then nothing is limited. */
 export interface RateLimitEnv {
   API_RATE_LIMIT_USER?: RateLimiter;
   API_RATE_LIMIT_IP?: RateLimiter;
+  API_RATE_LIMIT_USER_BACKGROUND?: RateLimiter;
 }
 
 /**
@@ -20,6 +21,7 @@ export interface RateLimitEnv {
  */
 export const apiRateLimits = {
   user: { namespace: "134001", simple: { limit: 30, period: 60 } },
+  background: { namespace: "134003", simple: { limit: 120, period: 60 } },
   ip: { namespace: "134002", simple: { limit: 120, period: 60 } },
 } as const;
 
@@ -37,11 +39,21 @@ export async function rateLimitApi(
   env: RateLimitEnv,
   caller: RateLimitCaller = {},
 ): Promise<Response | null> {
-  if (!new URL(request.url).pathname.startsWith("/api/")) return null;
+  const { pathname, searchParams } = new URL(request.url);
+  if (!pathname.startsWith("/api/")) return null;
+  const background =
+    request.method === "GET" &&
+    (pathname === "/api/origin-branch" ||
+      (pathname === "/api/source" && searchParams.get("purpose") === "search"));
   const ip = request.headers.get("CF-Connecting-IP");
+  const user = caller.user == null ? null : String(caller.user);
   const checks = [
-    ["ip", env.API_RATE_LIMIT_IP, ip] as const,
-    ["user", env.API_RATE_LIMIT_USER, caller.user == null ? null : String(caller.user)] as const,
+    ["ip", env.API_RATE_LIMIT_IP, ip && background ? `background:${ip}` : ip] as const,
+    [
+      "user",
+      background ? env.API_RATE_LIMIT_USER_BACKGROUND : env.API_RATE_LIMIT_USER,
+      user,
+    ] as const,
   ];
   for (const [scope, limiter, key] of checks) {
     if (!limiter || !key) continue;
@@ -56,7 +68,9 @@ export async function rateLimitApi(
       status: 429,
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
-        "Retry-After": String(apiRateLimits[scope].simple.period),
+        "Retry-After": String(
+          apiRateLimits[scope === "user" && background ? "background" : scope].simple.period,
+        ),
       },
     });
   }

@@ -50,6 +50,30 @@ test("上限を超えた /api への要求は 429 と Retry-After を返す", as
   assert.equal(await rateLimitApi(api("/api/library"), limited, { user: 43 }), null);
 });
 
+test("ダッシュボードと検索の読み取りが上限に達しても原稿は開ける", async () => {
+  const user = limiter(1);
+  const background = limiter(2);
+  const ip = limiter(3);
+  const limited = {
+    ...env,
+    API_RATE_LIMIT_USER: user.binding,
+    API_RATE_LIMIT_USER_BACKGROUND: background.binding,
+    API_RATE_LIMIT_IP: ip.binding,
+  };
+  const call = (path: string) => rateLimitApi(api(path), limited, { user: 42 });
+  assert.equal(await call("/api/origin-branch"), null);
+  assert.equal(await call("/api/source?purpose=search"), null);
+  assert.equal((await call("/api/source?purpose=search"))?.status, 429);
+  assert.equal(await call("/api/source"), null);
+  assert.deepEqual(user.keys, ["42"]);
+  assert.deepEqual(ip.keys, [
+    "background:203.0.113.7",
+    "background:203.0.113.7",
+    "background:203.0.113.7",
+    "203.0.113.7",
+  ]);
+});
+
 test("IP 単位の上限は未ログインでも効き、IP ごとに数える", async () => {
   const ip = limiter(1);
   const limited = { ...env, API_RATE_LIMIT_IP: ip.binding };
