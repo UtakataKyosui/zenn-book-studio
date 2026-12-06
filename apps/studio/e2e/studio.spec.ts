@@ -641,30 +641,107 @@ test("公開状態のフィルターをキーボードで選択・閉じる", as
   await expect(trigger).toBeFocused();
 });
 
-test("スマホ幅では章の一覧を畳み、保存ボタンを画面上部に固定する", async ({ page }) => {
+test("スマホ幅では章をドロワーで選び、保存ボタンを画面上部に固定する", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/");
   await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
-  // A settings file opens with the chapter list shown, so a chapter can be picked.
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  // The chapter list never takes space above the text; the header shows where the writer is.
   const sidebar = page.locator(".manuscript-sidebar");
-  await expect(sidebar).toBeVisible();
-  await page.locator('[data-id="books/demo/intro.md"]').click();
-  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
-  // A chapter opens straight to the text; the list stays one tap away.
   await expect(sidebar).toBeHidden();
   const toggle = page.getByRole("button", { name: /目次・本の設定/ });
+  await expect(toggle).toContainText("books/demo/config.yaml");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.click();
-  await expect(sidebar).toBeVisible();
+  const drawer = page.getByRole("dialog", { name: "共通の本" });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.locator(".manuscript-sidebar")).toBeVisible();
+  await expect(drawer.locator("#add-chapter")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(toggle).toBeFocused();
+
   await toggle.click();
-  await expect(sidebar).toBeHidden();
+  await drawer.locator('[data-id="books/demo/intro.md"]').click();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  await expect(drawer).toBeHidden();
   await expect(page.locator('.vditor-wysiwyg [contenteditable="true"]')).toBeVisible();
-  // Saving stays in reach after scrolling down through the manuscript.
+
+  // Saving and the chapter list stay in reach after scrolling down through the manuscript.
   await page.mouse.wheel(0, 600);
   await expect(page.locator("#save")).toBeInViewport();
+  await expect(toggle).toBeInViewport();
   await expect(page.getByRole("button", { name: "原稿一覧に戻る" })).toBeVisible();
   const width = await page
     .locator("html")
     .evaluate((node) => (node as unknown as { scrollWidth: number }).scrollWidth);
   expect(width).toBeLessThanOrEqual(390);
+});
+
+test("スマホ幅のドロワーで章を切り替える前に、未保存の変更を確認する", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await page.locator("#source").fill("未保存の編集");
+  const toggle = page.getByRole("button", { name: /目次・本の設定/ });
+  await toggle.click();
+  const drawer = page.getByRole("dialog", { name: "共通の本" });
+  await drawer.locator('[data-id="books/demo/intro.md"]').click();
+  const confirmation = page.getByRole("alertdialog");
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("button", { name: "キャンセル" }).click();
+  await expect(confirmation).toBeHidden();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  await expect(page.locator("#source")).toHaveValue("未保存の編集");
+
+  await toggle.click();
+  await drawer.locator('[data-id="books/demo/intro.md"]').click();
+  await confirmation.getByRole("button", { name: "破棄する", exact: true }).click();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  await expect(drawer).toBeHidden();
+});
+
+test("記事の編集画面には記事の一覧を出さず、本の編集画面では目次を使える", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "記事を作成", exact: true }).click();
+  await fill(page, { id: "no-sidebar-post" }, "作成");
+  await expect(page.getByTestId("active-file")).toHaveText("articles/no-sidebar-post.md");
+  await expect(page.locator(".manuscript-sidebar")).toHaveCount(0);
+  await expect(page.locator(".outline-toggle")).toHaveCount(0);
+  const editor = page.locator(".editor-column");
+  const wide = (await editor.boundingBox())!.width;
+  expect(wide).toBeGreaterThan(900);
+
+  await page.setViewportSize({ width: 390, height: 664 });
+  await expect(page.locator(".manuscript-sidebar")).toHaveCount(0);
+  await expect(page.locator(".outline-toggle")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "原稿一覧に戻る" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "破棄する", exact: true })
+    .click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await expect(page.locator(".manuscript-sidebar")).toBeVisible();
+  await expect(page.locator('[data-id="books/demo/intro.md"]')).toBeVisible();
+});
+
+test("スマホ幅のドロワーから章の追加と無料・有料の切り替えができる", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/");
+  await page.locator("#add-book").click();
+  await fill(page, { slug: "drawer-book", title: "ドロワーの本" }, "作成");
+  await page.getByRole("button", { name: /目次・本の設定/ }).click();
+  const drawer = page.getByRole("dialog", { name: "ドロワーの本" });
+  await drawer.locator("#add-chapter").click();
+  await fill(page, { chapter: "first", title: "最初の章" }, "追加");
+  await expect(page.getByTestId("active-file")).toHaveText("books/drawer-book/first.md");
+  await expect(drawer).toBeHidden();
+  await page.getByRole("button", { name: /目次・本の設定/ }).click();
+  const access = drawer.getByRole("button", { name: "章を無料公開", exact: true });
+  await expect(access).toHaveText("有料");
+  await access.click();
+  await expect(access).toHaveText("無料公開");
 });

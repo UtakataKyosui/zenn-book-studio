@@ -11,6 +11,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { BookOpen, LogIn, Layers3, PenLine } from "lucide-react";
 import { StudioMark } from "@/components/studio-mark";
+import { WelcomeAbout, WelcomeFooter } from "@/components/welcome-about";
+import { WelcomePermissions } from "@/components/welcome-permissions";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import type { PreviewLayout } from "@/components/live-zenn-preview";
@@ -200,6 +202,9 @@ export function OnlineStudio() {
               非公開リポジトリの編集にrepo権限を使用します。認可画面で対象アプリと権限を確認してください。
             </p>
           </section>
+          <WelcomeAbout />
+          <WelcomePermissions />
+          <WelcomeFooter />
         </main>
       ) : !user.repo ? (
         <main className="repository-card mx-auto grid w-full max-w-xl gap-5 p-8">
