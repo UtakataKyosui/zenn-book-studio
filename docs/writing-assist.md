@@ -23,9 +23,50 @@ Worker では、`workers-ai/@cf/...` のモデルを `agents/models/ai-sdk` の 
 - 利用者が入力した Cloudflare のアカウント ID と API トークン（Workers AI Read と AI Gateway Run）で、そのアカウントの REST API（`api.cloudflare.com`）を呼びます。利用料は利用者のアカウントに課金され、Worker を動かすアカウントには課金されません。そのため許可リストや回数制限は設けていません。
 - アカウント ID とトークンは、リクエストごとに受け取るだけで、Cookie にもサーバーにも保存しません。
 - オンライン版で OAuth（`CLOUDFLARE_CLIENT_ID`・`CLOUDFLARE_CLIENT_SECRET`）が設定されていれば、`/auth/cloudflare/login` でログインできます。アクセストークンとアカウント ID は、GitHub のユーザー ID ごとの暗号化 Cookie に最長1時間だけ置き、`/api/writing-keys` は `workersAi`・`cloudflareLogin`・`cloudflareAccountId` で状態を返します。手入力があればそちらを使います。実装は `apps/studio/src/cloud/cloudflare-auth.ts` です。
+- ローカル版は、リクエストに資格情報がなければ、Cloudflare の OAuth でログインしたアカウントの Workers AI を使います。詳細は次の「ローカル版の Cloudflare ログイン」にあります。
 - 思考深度は `providerOptions.cloudflare.reasoningEffort` で渡します。
 - `review` の構造化出力は、`response_format: json_schema` として REST API に渡ります。完了理由は `stop` に正規化され、`length` は他の提供元と同じく 422 になります。
 - `collectLog: false` は AI Gateway のリクエストログに原稿を残さない設定です。
+
+## ローカル版の Cloudflare ログイン
+
+ローカル版のサーバーは、Cloudflare の OAuth（認可コード + PKCE `S256`）の公開クライアントとして、利用者自身の Cloudflare アカウントにログインします。client secret は使いません。ログインすると、Workers AI の利用量はそのアカウントの枠で数えられ、アカウント ID と API トークンを入力する必要はありません。アカウント ID と API トークンの手入力も使えます。リクエストに資格情報（`apiKey` と `accountId`）があればそちらを使い、なければログインしたアカウントを使います。片方だけのときは 400 です。
+
+### セットアップ
+
+1. Cloudflare で OAuth クライアントを作ります。クライアントの作成には `OAuth Clients Write` の権限が要ります。
+   - 認証方式は `none`（公開クライアント、PKCE のみ）にします。
+   - スコープは `ai.read account-settings.read offline_access` です。`ai.read` で `ai/run` を呼べ、`account-settings.read` で `GET /client/v4/accounts` からアカウント ID を取得し、`offline_access` で更新用トークンを受け取ります。
+   - リダイレクト URI は `http://127.0.0.1:4310/callback` です。`PORT` を変えて起動する場合は、そのポートの `/callback` も登録します。`localhost` ではなく `127.0.0.1` で開きます。
+2. 発行された `client_id` を環境変数 `ZENN_STUDIO_CF_CLIENT_ID` に設定して Studio を起動します。`client_id` は秘密ではありません。未設定のとき、「Cloudflare でログイン」は無効になり、画面に「クライアント未設定」と表示します。手入力はそのまま使えます。
+3. Workers AI のモデルを選び、「Cloudflare でログイン」を押します。同じタブで Cloudflare の認可画面に移り、許可すると元の画面に戻ります。未保存の編集があるとブラウザが確認を出します。
+
+新規クライアントは private で、作成したアカウントのメンバーだけが認可できます。ほかの利用者に配るには、クライアントを public にします。public への変更は取り消せません。
+
+### 環境変数と保存場所
+
+| 環境変数                      | 内容                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| `ZENN_STUDIO_CF_CLIENT_ID`    | OAuth クライアントの `client_id`。未設定なら Cloudflare ログインは無効   |
+| `ZENN_STUDIO_CF_SESSION_ONLY` | `1` で更新用トークンを保存せず、メモリだけに置く（起動のたびにログイン） |
+
+保存先は `~/.config/zenn-book-studio/cloudflare.json`（Windows は `%APPDATA%\zenn-book-studio\cloudflare.json`）です。ファイルのモードは `0600`、ディレクトリのモードは `0700` にします。保存するのは、更新用トークン・選んだアカウント ID・`client_id` です。別の `client_id` で保存したファイルは使いません。アクセストークンはメモリだけに置き、期限の 60 秒前に更新します。ログにトークンは出しません。ログアウトすると更新用トークンを失効させ、保存したファイルを消します。失効に失敗してもファイルは消えます。
+
+### 動作
+
+- `POST /api/cloudflare/login` が認可 URL を返します。`state` と PKCE の `code_verifier` はサーバーのメモリに 10 分だけ置き、`state` は 1 回で破棄します。
+- `GET /callback`（`/api/cloudflare/callback` も同じ）が `Origin` を持たない Cloudflare からの遷移を受けます。`Host` と `state` を確認して守ります。失敗したときは理由を書いた画面を返します。戻り先は同じオリジンのパスだけを受け付けます。
+- `GET /api/cloudflare/status` が `configured`・`signedIn`・`accountId`・`accounts`・`sessionOnly` を返します。トークンは含みません。
+- `POST /api/cloudflare/account` は、複数のアカウントを持つ利用者が使うアカウントを選びます。選ぶまでログインにならず、保存もしません。
+- `POST /api/cloudflare/logout` がログアウトします。
+- 生成中に Cloudflare が 401 を返したら、更新用トークンで更新して 1 回だけ再試行します。更新も失敗したら、ログインし直しを促す 401 を返します。更新で回転した更新用トークンは、保存に成功してからメモリに反映します。更新用トークンが無効になったときは保存を消します。
+
+### 注意点
+
+- 認可したスコープが足りないと、`/client/v4/accounts` は 403 ではなく 0 件の一覧を返します。0 件のときは「アカウントがない」ではなく「権限が足りない可能性」として、ログインのやり直しを促します。
+- 利用料は、ログインしたアカウントの Workers AI の枠に課金されます。画面にも「あなたのアカウントの枠を使う」と表示します。
+- `vp dev` でも同じ環境変数で使えます。リダイレクト先は、待ち受けているポート（既定 5173）の `/callback` です。
+- 実トークンでの通しの確認、公開クライアントでの他のアカウントの認可、更新用トークンの有効期間は未確認です。
 
 ## 保存前チェックの自動実行
 
@@ -34,7 +75,7 @@ Worker では、`workers-ai/@cf/...` のモデルを `agents/models/ai-sdk` の 
 - 最後に選んだモデルは `localStorage` の `zenn-studio:writing-model` に覚えます。覚えたモデルが使える状態なら、そのモデルで始め、自動実行の対象にします。
 - 覚えたモデルが Workers AI で、この環境では使えないときは、Claude Sonnet 5.5 で始めます。
 - 選んだことがなければ Claude Sonnet 5.5 で始めます。Claude のキーが未保存で Workers AI を使えるときだけ、gpt-oss-120b で始めます。
-- Workers AI を使えるかどうかは `workersAiUsable` だけが判断します。いまはサーバーが `/api/writing-keys` で返す `workersAi` を見ます。ローカル版は資格情報を手で入力するため、常に使えない扱いで、自動実行しません。
+- Workers AI を使えるかどうかは `workersAiUsable` だけが判断します。オンライン版は `/api/writing-keys` の `workersAi` を参照し、ローカル版は Cloudflare にログイン済みの場合に使えます。
 - キーが未保存の提供元のモデルを選んでいるときは、自動実行しません。キーを入力して「yomiyasu・tsuzuriでチェック」を押します。
 
 ## 推敲の自己修正
@@ -60,6 +101,7 @@ Zenn 記法の目印が欠けた・重複した・展開された案は、失敗
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Worker 内での Agent・Workflow の実行                      | 確認済み（模擬応答）                                                                                                                                                                                                                  |
 | Workers AI の実モデル（gpt-oss・GLM）での校正・推敲・続き | 未実施。Worker とローカル版のどちらも、REST API の宛先の URL と `Authorization` ヘッダーを `fetch` の模擬で確認しただけで、実トークンでの呼び出しは未実施                                                                             |
+| ローカル版の Cloudflare ログイン（`/api/cloudflare/*`）   | 未実施。コールバックから保存、`ai/run` の `Authorization` までと、期限前の更新・回転・401 の再試行は `fetch` の模擬で確認しただけ。OAuth クライアントを登録した実環境で、ログインから校正の実行までを通す必要がある                   |
 | Cloudflare OAuth でのログイン（`/auth/cloudflare/*`）     | 未実施。トークン交換とアカウント取得は `fetch` の模擬で確認しただけ。OAuth クライアントを登録した実環境で、OAuth トークンでの AI Gateway 経由の呼び出し（`aig.run`）を確かめる必要がある（`ai/run` の直接呼び出しは #105 で確認済み） |
 | Worker 内でのリンク先の取得                               | ローカルの workerd から https://example.com の取得に成功。本番の Cloudflare からは未確認                                                                                                                                              |
 | 思考深度ごとの時間・トークン・質                          | 未実施                                                                                                                                                                                                                                |

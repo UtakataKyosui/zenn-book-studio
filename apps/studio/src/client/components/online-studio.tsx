@@ -1,29 +1,31 @@
 import { Alert } from "@/components/ui/alert";
 import { RepositorySettings } from "@/components/repository-settings";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { SettingsPage } from "@/components/settings-page";
+import { SupportContact } from "@/components/support-contact";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { BookOpen, LogIn, Layers3, PenLine } from "lucide-react";
 import { StudioMark } from "@/components/studio-mark";
 import { WelcomeAbout, WelcomeFooter } from "@/components/welcome-about";
 import { WelcomePermissions } from "@/components/welcome-permissions";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { buttonVariants } from "@/components/ui/button";
 import type { PreviewLayout } from "@/components/live-zenn-preview";
 import { Studio } from "@/studio";
 import { api } from "@/lib/api";
+import { navigate, useRoute } from "@/lib/route";
 
 const previewLayoutKey = "zenn-studio.preview-layout";
+/** Marks a settings entry the app pushed, so closing it can go back to the screen behind. */
+const settingsState = { studio: "settings" };
 
 export function OnlineStudio() {
   const session = useQuery({ queryKey: ["session"], queryFn: api.session, retry: false });
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsOpen = useRoute().page === "settings";
+  const setSettingsOpen = (open: boolean) => {
+    if (open) navigate({ page: "settings" }, { state: settingsState });
+    else if (history.state?.studio === settingsState.studio) history.back();
+    else navigate({ page: "dashboard" }, { replace: true });
+  };
   const [resetting, setResetting] = useState(false);
   const [previewLayout, setPreviewLayout] = useState<PreviewLayout>(() => {
     try {
@@ -32,11 +34,20 @@ export function OnlineStudio() {
       return "modal";
     }
   });
+  function changePreviewLayout(next: PreviewLayout) {
+    setPreviewLayout(next);
+    try {
+      localStorage.setItem(previewLayoutKey, next);
+    } catch {
+      // The selected layout still works for the current session.
+    }
+  }
   const queryClient = useQueryClient();
   async function onRepositorySelected() {
     // Unmount the old editor and its unload guard before loading the new workspace.
     setResetting(true);
-    setSettingsOpen(false);
+    // The open manuscript belongs to the previous repository.
+    navigate({ page: "dashboard" }, { replace: true });
     try {
       await queryClient.cancelQueries({ queryKey: ["library"] });
       queryClient.removeQueries({ queryKey: ["library"] });
@@ -57,78 +68,34 @@ export function OnlineStudio() {
     return (
       <Alert variant="destructive" className="m-6 w-auto">
         {session.error.message}
+        <SupportContact className="block" />
       </Alert>
     );
   const user = session.data;
   const settings = (
-    <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>ワークスペース設定</DialogTitle>
-          <DialogDescription>プレビューの表示方法や原稿の保存先を設定します。</DialogDescription>
-        </DialogHeader>
-        <div className="hidden gap-2 border-b pb-4 lg:grid">
-          <Label htmlFor="preview-layout">PCでのプレビュー</Label>
-          <select
-            id="preview-layout"
-            className="native-select w-full"
-            value={previewLayout}
-            onChange={(event) => {
-              const next = event.currentTarget.value === "side" ? "side" : "modal";
-              setPreviewLayout(next);
-              try {
-                localStorage.setItem(previewLayoutKey, next);
-              } catch {
-                // The selected layout still works for the current session.
-              }
-            }}
-          >
-            <option value="modal">モーダルで表示</option>
-            <option value="side">執筆欄の右横に常時表示</option>
-          </select>
-        </div>
-        {user?.repo && (
-          <>
-            <div className="grid gap-2 border-b pb-4 text-sm">
-              <p>{user.local ? "ローカル編集" : `GitHub: ${user.login}`}</p>
-              <p className="break-all font-mono">
-                {user.repo}
-                {user.branch ? " / " + user.branch : ""}
-              </p>
-            </div>
-            <RepositorySettings
-              local={!!user.local}
-              repo={user.repo}
-              branch={user.branch}
-              confirmSwitch
-              onSelected={onRepositorySelected}
-            />
-            {!user.local && (
-              <form
-                method="post"
-                action="/auth/logout"
-                onSubmit={(event) => {
-                  if (!window.confirm("未保存の変更がある場合は失われます。ログアウトしますか？"))
-                    event.preventDefault();
-                }}
-              >
-                <Button type="submit" variant="ghost">
-                  ログアウト
-                </Button>
-              </form>
-            )}
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+    <SettingsPage
+      user={user}
+      previewLayout={previewLayout}
+      onPreviewLayoutChange={changePreviewLayout}
+      onRepositorySelected={onRepositorySelected}
+      onBack={() => setSettingsOpen(false)}
+    />
   );
-  if (!user)
-    return (
-      <>
-        <Studio previewLayout={previewLayout} onOpenSettings={() => setSettingsOpen(true)} />
-        {settings}
-      </>
-    );
+  // Studio stays mounted behind the settings page, so the open manuscript keeps its edits.
+  const studio = (key?: string) => (
+    <>
+      <div className="contents" hidden={settingsOpen}>
+        <Studio
+          key={key}
+          previewLayout={previewLayout}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      </div>
+      {settingsOpen && settings}
+    </>
+  );
+  if (!user) return studio();
+  if (settingsOpen && !(user.login && user.repo)) return settings;
   return (
     <>
       {!user.repo && (
@@ -199,7 +166,7 @@ export function OnlineStudio() {
               GitHubでログイン
             </a>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              非公開リポジトリの編集にrepo権限を使用します。認可画面で対象アプリと権限を確認してください。
+              インストール時に選んだ原稿リポジトリだけを対象にします。要求する権限はContents（読み書き）とMetadata（読み取り）のみで、原稿の読み書きに使います。
             </p>
           </section>
           <WelcomeAbout />
@@ -223,14 +190,7 @@ export function OnlineStudio() {
           />
         </main>
       ) : (
-        <>
-          <Studio
-            key={user.repo + ":" + user.branch}
-            previewLayout={previewLayout}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
-          {settings}
-        </>
+        studio(user.repo + ":" + user.branch)
       )}
     </>
   );

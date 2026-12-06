@@ -63,6 +63,126 @@ paths:
           description: Key updated
         default:
           $ref: "#/components/responses/Error"
+  /api/cloudflare/status:
+    get:
+      operationId: getCloudflareStatus
+      summary: Whether the local server is signed in to Cloudflare for Workers AI. Only the local CLI serves it; the online Worker uses /auth/cloudflare/*.
+      responses:
+        "200":
+          description: Sign-in state. Tokens are never included.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [configured, signedIn, sessionOnly]
+                properties:
+                  configured:
+                    type: boolean
+                    description: Whether an OAuth client ID is set (ZENN_STUDIO_CF_CLIENT_ID). Without it only manually entered credentials work.
+                  signedIn:
+                    type: boolean
+                  accountId:
+                    type: string
+                    description: The Cloudflare account Workers AI is called for, when signed in.
+                  accounts:
+                    type: array
+                    description: Accounts to choose from after sign-in, when the writer has several and has not chosen yet.
+                    items:
+                      $ref: "#/components/schemas/CloudflareAccount"
+                  sessionOnly:
+                    type: boolean
+                    description: Whether the refresh token is kept in memory only (ZENN_STUDIO_CF_SESSION_ONLY=1) instead of in the config directory.
+        default:
+          $ref: "#/components/responses/Error"
+  /api/cloudflare/login:
+    post:
+      operationId: startCloudflareLogin
+      summary: Start the OAuth authorization (authorization code with PKCE) and return the URL to open in this tab.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                returnTo:
+                  type: string
+                  maxLength: 512
+                  description: Path on the studio origin to return to after authorization. Defaults to /.
+      responses:
+        "200":
+          description: Cloudflare's authorization URL
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url:
+                    type: string
+        default:
+          $ref: "#/components/responses/Error"
+  /callback:
+    get:
+      operationId: finishCloudflareLogin
+      summary: The OAuth redirect URI (also served as /api/cloudflare/callback). Cloudflare sends the browser here with code and state, or error. Redirects back into the studio, or shows an error page.
+      parameters:
+        - name: code
+          in: query
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: error
+          in: query
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Signed in; redirected to where the writer started.
+        default:
+          description: An HTML page explaining why the sign-in failed.
+          content:
+            text/html:
+              schema:
+                type: string
+  /api/cloudflare/account:
+    post:
+      operationId: selectCloudflareAccount
+      summary: Choose the account Workers AI is called for, among the accounts offered after sign-in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accountId]
+              properties:
+                accountId:
+                  type: string
+                  pattern: "^[0-9a-f]{32}$"
+      responses:
+        "204":
+          description: Account chosen
+        default:
+          $ref: "#/components/responses/Error"
+  /api/cloudflare/logout:
+    post:
+      operationId: cloudflareLogout
+      summary: Revoke the refresh token and delete the saved sign-in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "204":
+          description: Signed out
+        default:
+          $ref: "#/components/responses/Error"
   /api/writing-assist:
     post:
       operationId: generateWritingSuggestion
@@ -101,11 +221,11 @@ paths:
                   maxLength: 512
                   pattern: "^[!-~]+$"
                   writeOnly: true
-                  description: The provider API key for anthropic/ and openai/ models. For workers-ai/ models, a Cloudflare API token with Workers AI Read and AI Gateway Run. Always required for workers-ai/ models; it is never saved.
+                  description: The provider API key for anthropic/ and openai/ models. For workers-ai/ models, a Cloudflare API token with Workers AI Read and AI Gateway Run, sent together with accountId. The local server uses the account the writer signed in with when both are omitted. It is never saved.
                 accountId:
                   type: string
                   pattern: "^[0-9a-f]{32}$"
-                  description: The Cloudflare account ID that Workers AI is called for. Required for workers-ai/ models; not used for other models. It is never saved.
+                  description: The Cloudflare account ID that Workers AI is called for, sent together with apiKey. Not used for other models. It is never saved.
                 task:
                   type: string
                   enum: [review, rewrite, continue]
@@ -577,6 +697,15 @@ components:
           schema:
             type: string
   schemas:
+    CloudflareAccount:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          pattern: "^[0-9a-f]{32}$"
+        name:
+          type: string
     WritingComparison:
       type: object
       description: For rewrite with compareRewrite.
@@ -689,6 +818,11 @@ components:
           type:
             - integer
             - "null"
+        installUrl:
+          type:
+            - string
+            - "null"
+          description: Where to choose the repositories the GitHub App may access, when it is configured.
     LibraryIndex:
       type: object
       required: [files, zenn]

@@ -54,6 +54,86 @@ export const UpdateWritingKeyBody = zod.object({
 export const UpdateWritingKeyResponse = zod.void();
 
 /**
+ * @summary Whether the local server is signed in to Cloudflare for Workers AI. Only the local CLI serves it; the online Worker uses /auth/cloudflare/*.
+ */
+export const getCloudflareStatusResponseAccountsItemIdRegExp = new RegExp("^[0-9a-f]{32}$");
+
+export const GetCloudflareStatusResponse = zod.object({
+  configured: zod
+    .boolean()
+    .describe(
+      "Whether an OAuth client ID is set (ZENN_STUDIO_CF_CLIENT_ID). Without it only manually entered credentials work.",
+    ),
+  signedIn: zod.boolean(),
+  accountId: zod
+    .string()
+    .optional()
+    .describe("The Cloudflare account Workers AI is called for, when signed in."),
+  accounts: zod
+    .array(
+      zod.object({
+        id: zod.string().regex(getCloudflareStatusResponseAccountsItemIdRegExp),
+        name: zod.string(),
+      }),
+    )
+    .optional()
+    .describe(
+      "Accounts to choose from after sign-in, when the writer has several and has not chosen yet.",
+    ),
+  sessionOnly: zod
+    .boolean()
+    .describe(
+      "Whether the refresh token is kept in memory only (ZENN_STUDIO_CF_SESSION_ONLY=1) instead of in the config directory.",
+    ),
+});
+
+/**
+ * @summary Start the OAuth authorization (authorization code with PKCE) and return the URL to open in this tab.
+ */
+export const startCloudflareLoginBodyReturnToMax = 512;
+
+export const StartCloudflareLoginBody = zod.object({
+  returnTo: zod
+    .string()
+    .max(startCloudflareLoginBodyReturnToMax)
+    .optional()
+    .describe("Path on the studio origin to return to after authorization. Defaults to /."),
+});
+
+export const StartCloudflareLoginResponse = zod.object({
+  url: zod.string(),
+});
+
+/**
+ * @summary The OAuth redirect URI (also served as /api/cloudflare/callback). Cloudflare sends the browser here with code and state, or error. Redirects back into the studio, or shows an error page.
+ */
+export const FinishCloudflareLoginQueryParams = zod.object({
+  code: zod.string().optional(),
+  state: zod.string().optional(),
+  error: zod.string().optional(),
+});
+
+export const FinishCloudflareLoginResponse = zod.void();
+
+/**
+ * @summary Choose the account Workers AI is called for, among the accounts offered after sign-in.
+ */
+export const selectCloudflareAccountBodyAccountIdRegExp = new RegExp("^[0-9a-f]{32}$");
+
+export const SelectCloudflareAccountBody = zod.object({
+  accountId: zod.string().regex(selectCloudflareAccountBodyAccountIdRegExp),
+});
+
+export const SelectCloudflareAccountResponse = zod.void();
+
+/**
+ * @summary Revoke the refresh token and delete the saved sign-in.
+ */
+export const CloudflareLogoutBody = zod.looseObject({});
+
+export const CloudflareLogoutResponse = zod.void();
+
+/**
  * @summary Generate a writing suggestion through Mastra, using a request-scoped API key or, for workers-ai/ models, a request-scoped Cloudflare account ID and API token.
  */
 export const generateWritingSuggestionBodyApiKeyMin = 1;
@@ -93,14 +173,14 @@ export const GenerateWritingSuggestionBody = zod.object({
     .regex(generateWritingSuggestionBodyApiKeyRegExp)
     .optional()
     .describe(
-      "The provider API key for anthropic/ and openai/ models. For workers-ai/ models, a Cloudflare API token with Workers AI Read and AI Gateway Run. Always required for workers-ai/ models; it is never saved.",
+      "The provider API key for anthropic/ and openai/ models. For workers-ai/ models, a Cloudflare API token with Workers AI Read and AI Gateway Run, sent together with accountId. The local server uses the account the writer signed in with when both are omitted. It is never saved.",
     ),
   accountId: zod
     .string()
     .regex(generateWritingSuggestionBodyAccountIdRegExp)
     .optional()
     .describe(
-      "The Cloudflare account ID that Workers AI is called for. Required for workers-ai/ models; not used for other models. It is never saved.",
+      "The Cloudflare account ID that Workers AI is called for, sent together with apiKey. Not used for other models. It is never saved.",
     ),
   task: zod.enum(["review", "rewrite", "continue"]),
   compareRewrite: zod
@@ -258,6 +338,10 @@ export const ListRepositoriesResponse = zod.object({
     }),
   ),
   nextPage: zod.int().nullable(),
+  installUrl: zod
+    .string()
+    .nullish()
+    .describe("Where to choose the repositories the GitHub App may access, when it is configured."),
 });
 
 /**

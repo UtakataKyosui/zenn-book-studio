@@ -96,6 +96,8 @@ type Step = { stage: WritingStage; label: string };
 const researchStep: Step = { stage: "research", label: "リンク先を取得" };
 const validateStep: Step = { stage: "validate", label: "YAML・Zenn 記法を確認" };
 const rewriteSteps: Step[] = [{ stage: "draft", label: "推敲案を生成" }, validateStep];
+const localWorkersAi = { anthropic: false, openai: false, workersAi: true };
+
 const reviewSteps: Step[] = [
   { stage: "draft", label: "通常案を生成" },
   { stage: "review", label: "原文と照合して独立レビュー" },
@@ -219,9 +221,21 @@ export function WritingAssist({
   const keyProvider: KeyedWritingProvider | null = provider === "workers-ai" ? null : provider;
   const cloudflareCredentials = provider === "workers-ai";
   const accountIdValid = /^[0-9a-f]{32}$/.test(accountId.trim());
-  const available = online ? keys.data : undefined;
+  // The local server's own Cloudflare sign-in; the online Worker reports its login through `keys`.
+  const localCloudflare = useQuery({
+    queryKey: ["local-cloudflare"],
+    queryFn: api.localCloudflareStatus,
+    enabled: !online,
+    retry: false,
+  });
+  const localLogin = online ? undefined : localCloudflare.data;
+  const localSignedIn = localLogin?.signedIn === true;
+  /** Signed in and nothing typed: the server calls Workers AI as the signed-in account. */
+  const usingLocalLogin = localSignedIn && !apiKey.trim() && !accountId.trim();
+  const [chosenAccount, setChosenAccount] = useState("");
+  const available = online ? keys.data : usingLocalLogin ? localWorkersAi : undefined;
   const saved = keyProvider !== null && available?.[keyProvider] === true;
-  const workersAiAvailable = workersAiUsable(available);
+  const workersAiAvailable = online && workersAiUsable(available);
   const cloudflareLogin = online && keys.data?.cloudflareLogin === true;
   const cloudflareConnected = cloudflareLogin && workersAiAvailable;
   /** Whether a request could be sent without the writer entering anything. */
@@ -264,6 +278,37 @@ export function WritingAssist({
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
+      setUpdatingKey(false);
+    }
+  }
+
+  /** Runs a sign-in action of the local server, then reloads its state. */
+  async function updateLocalLogin(action: () => Promise<void>, done?: string) {
+    setUpdatingKey(true);
+    setMessage("");
+    try {
+      await action();
+      await queryClient.invalidateQueries({ queryKey: ["local-cloudflare"] });
+      if (done) setMessage(done);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setUpdatingKey(false);
+    }
+  }
+
+  async function startLocalLogin() {
+    setUpdatingKey(true);
+    setMessage("");
+    try {
+      // The same tab goes to Cloudflare and comes back to this page.
+      window.location.assign(
+        await api.startLocalCloudflareLogin(window.location.pathname + window.location.search),
+      );
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      // Leaving the page may be cancelled at the unsaved-changes prompt.
       setUpdatingKey(false);
     }
   }
@@ -331,8 +376,11 @@ export function WritingAssist({
         if (!controller.signal.aborted) setDraftText(result);
       }
     } catch (error) {
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
         setMessage(error instanceof Error ? error.message : String(error));
+        // A refused sign-in is dropped by the server, so the panel should stop showing it.
+        if (!online) void queryClient.invalidateQueries({ queryKey: ["local-cloudflare"] });
+      }
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setPending(false);
@@ -341,12 +389,12 @@ export function WritingAssist({
 
   // The starting model depends on which keys are saved and whether Workers AI is usable, so it waits for the server.
   useEffect(() => {
-    if (restored || (online && keys.isPending)) return;
+    if (restored || (online ? keys.isPending : localCloudflare.isPending)) return;
     const start = resolveWritingModel(rememberedModel(), available);
     if (writingProvider(start) !== provider) setApiKey("");
     setModel(start);
     setRestored(true);
-  }, [restored, online, keys.isPending, available, provider]);
+  }, [restored, online, keys.isPending, localCloudflare.isPending, available, provider]);
 
   useEffect(() => {
     if (
@@ -418,6 +466,101 @@ export function WritingAssist({
         以外には送信しません。
       </p>
     </>
+  );
+
+  const localLoginStorage = localLogin?.sessionOnly
+    ? "ログイン情報はこの起動の間だけメモリに保持し、保存しません。"
+    : "更新用のトークンをこの PC の設定ディレクトリ（~/.config/zenn-book-studio/cloudflare.json、Windows は %APPDATA%）に自分だけが読める権限で保存します。ログアウトすると失効させて削除します。";
+  const localLoginPanel = localLogin && (
+    <div className="grid gap-2 rounded-md border p-3 text-sm">
+      {localLogin.accounts ? (
+        <>
+          <p>
+            Cloudflare のアカウントが複数あります。Workers AI を使うアカウントを選んでください。
+          </p>
+          <Label htmlFor="writing-cloudflare-account">Cloudflare のアカウント</Label>
+          <select
+            id="writing-cloudflare-account"
+            className="native-select"
+            value={chosenAccount || localLogin.accounts[0].id}
+            disabled={busy}
+            onChange={(event) => setChosenAccount(event.target.value)}
+          >
+            {localLogin.accounts.map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.name}（{account.id}）
+              </option>
+            ))}
+          </select>
+          <div>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                updateLocalLogin(
+                  () =>
+                    api.selectLocalCloudflareAccount(chosenAccount || localLogin.accounts![0].id),
+                  "Cloudflare にログインしました",
+                )
+              }
+            >
+              このアカウントを使う
+            </Button>
+          </div>
+        </>
+      ) : localLogin.signedIn ? (
+        <>
+          <p>
+            Cloudflare にログイン済みです（アカウント {localLogin.accountId}
+            ）。あなたのアカウントの Workers AI の枠を使います。アカウント ID と API
+            トークンの入力は不要です。
+          </p>
+          <p className="text-xs text-muted-foreground">{localLoginStorage}</p>
+          <div>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() =>
+                updateLocalLogin(api.localCloudflareLogout, "Cloudflare からログアウトしました")
+              }
+            >
+              Cloudflare からログアウト
+            </Button>
+          </div>
+        </>
+      ) : localLogin.configured ? (
+        <>
+          <p>
+            Cloudflare にログインすると、アカウント ID と API
+            トークンを入力せずに、あなたのアカウントの Workers AI の枠を使えます。
+          </p>
+          <p className="text-xs text-muted-foreground">
+            この画面から Cloudflare
+            の認可画面に移り、終わるとこの画面に戻ります。編集中の内容は先に保存してください。
+            {localLoginStorage}
+          </p>
+          <div>
+            <Button variant="outline" disabled={busy} onClick={startLocalLogin}>
+              Cloudflare でログイン
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div>
+            <Button variant="outline" disabled>
+              Cloudflare でログイン
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Cloudflare でログインするには、OAuth クライアントの ID を環境変数
+            ZENN_STUDIO_CF_CLIENT_ID
+            に設定して起動してください（クライアント未設定）。下の入力欄に、アカウント ID と API
+            トークンを入力して使えます。
+          </p>
+        </>
+      )}
+    </div>
   );
 
   return (
@@ -595,10 +738,13 @@ export function WritingAssist({
                   )}
                 </div>
               )}
-              {cloudflareLogin ? (
+              {localLoginPanel}
+              {cloudflareLogin || localLogin?.configured ? (
                 <details className="rounded-md border">
                   <summary className="cursor-pointer list-none rounded-md px-3 py-2 text-sm font-medium outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring">
-                    アカウント ID と API トークンを入力して使う
+                    {online
+                      ? "アカウント ID と API トークンを入力して使う"
+                      : "API トークンを入力する"}
                   </summary>
                   <div className="grid gap-3 border-t px-3 py-3">{manualFields}</div>
                 </details>
@@ -693,6 +839,7 @@ export function WritingAssist({
               (keyProvider !== null && !saved && !apiKey.trim()) ||
               (cloudflareCredentials &&
                 !workersAiAvailable &&
+                !usingLocalLogin &&
                 (!accountIdValid || !apiKey.trim())) ||
               body.length > 60_000
             }

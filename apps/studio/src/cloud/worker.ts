@@ -1,4 +1,3 @@
-import { githubJson, githubErrorResponse } from "./github-request.ts";
 import {
   CreateBookBody,
   CreateChapterBody,
@@ -47,7 +46,8 @@ import {
   WritingGenerationError,
   type WorkersAiModel,
 } from "../server/generate-writing.ts";
-import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
+import { isAppRoutePath } from "../shared/app-route.ts";
+import { repositoryChoices } from "../shared/repositories.ts";
 import {
   branchPage,
   newBranchRule,
@@ -71,7 +71,18 @@ import {
 } from "@utakatakyosui/zenn-book-core/config";
 import { browserBook } from "@utakatakyosui/zenn-book-core/browser";
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
-import { authRoute, readSession, writeSession, type CloudEnv, type Session } from "./auth.ts";
+import {
+  authRoute,
+  readSession,
+  refreshSession,
+  sessionCookie,
+  writeSession,
+  type CloudEnv,
+  type Session,
+} from "./auth.ts";
+import { installationRepositories, installUrl } from "./github-app.ts";
+import { logWorkerError } from "./observability.ts";
+import { rateLimitApi } from "./rate-limit.ts";
 import {
   GithubLibrary,
   HttpError,
@@ -82,6 +93,8 @@ import {
 } from "./github.ts";
 import { withOgp } from "./ogp.ts";
 import { applySecurityHeaders, cspMode } from "./security-headers.ts";
+
+export { GithubTokenRefresh } from "./auth.ts";
 
 const maxBody = 8 * 1024 * 1024;
 
@@ -270,7 +283,11 @@ async function readStyleGuide(library: GithubLibrary, snapshot: Snapshot) {
   }
 }
 
-async function handle(request: Request, env: CloudEnv): Promise<Response> {
+async function handle(
+  request: Request,
+  env: CloudEnv,
+  fail: (error: unknown) => Response,
+): Promise<Response> {
   const url = new URL(request.url);
   if (
     !env.APP_ORIGIN ||
@@ -293,6 +310,10 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
   const session = await readSession(request, env);
   const cloudflare = await cloudflareRoute(request, env, session);
   if (cloudflare) return cloudflare;
+  const limited = await rateLimitApi(request, env, {
+    user: session && (session.userId ?? session.login),
+  });
+  if (limited) return limited;
   if (url.pathname === "/api/session")
     return json({
       online: true,
@@ -308,7 +329,10 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     url.pathname === "/manuscripts" ||
     url.pathname.startsWith("/manuscripts/");
   if (!privateRoute) {
-    const asset = await env.ASSETS.fetch(request);
+    // A screen's address is not a file; the app reads it from the URL once index.html loads.
+    const asset = await env.ASSETS.fetch(
+      isAppRoutePath(url.pathname) ? new Request(new URL("/", url), request) : request,
+    );
     // The SPA fallback can return index.html (200) for an old hashed chunk.
     // Never let the service worker cache that HTML as a JavaScript/CSS asset.
     if (
@@ -317,43 +341,40 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     ) {
       return text("アプリのファイルが更新されました。画面を開き直してください", 404);
     }
-    return withOgp(asset, env.APP_ORIGIN);
+    return url.pathname === "/" || url.pathname === "/index.html"
+      ? withOgp(asset, env.APP_ORIGIN)
+      : asset;
   }
   if (!session) return text("GitHubにログインしてください", 401);
+  const fresh = await refreshSession(session, env);
+  if (!fresh) return text("GitHubの認証が切れています。再ログインしてください", 401);
+  const response = await privateApi(request, env, fresh.session).catch(fail);
+  if (
+    !fresh.cookie ||
+    response.headers.getSetCookie().some((value) => value.startsWith(sessionCookie + "="))
+  )
+    return response;
+  const renewed = new Response(response.body, response);
+  renewed.headers.append("Set-Cookie", fresh.cookie);
+  return renewed;
+}
+
+const repositoryPageSize = 100;
+
+async function privateApi(request: Request, env: CloudEnv, session: Session) {
+  const url = new URL(request.url);
   if (url.pathname === "/api/repositories" && request.method === "GET") {
     const { page } = decode(
       ListRepositoriesQueryParams,
       Object.fromEntries(url.searchParams),
       () => new HttpError(400, "ページ番号が正しくありません"),
     );
-    const result = await githubJson(
-      `https://api.github.com/user/repos?per_page=100&sort=pushed&page=${page}`,
-      {
-        headers: {
-          Authorization: "Bearer " + session.token,
-          Accept: "application/vnd.github+json",
-          "User-Agent": "zenn-book-studio",
-          "X-GitHub-Api-Version": "2022-11-28",
-        },
-        redirect: "manual",
-      },
-    );
-    if (result._tag === "Failure") {
-      const error = githubErrorResponse(result.failure);
-      throw new HttpError(error.status, error.message);
-    }
-    if (
-      !Array.isArray(result.success) ||
-      result.success.some((repo) => !repo || typeof repo !== "object")
-    )
-      throw new HttpError(
-        502,
-        "GitHubのリポジトリ一覧の形式が正しくありません。再読み込みしてください",
-      );
-    const repos = result.success as GithubRepositoryInfo[];
+    const choices = repositoryChoices(await installationRepositories(session.token));
+    const start = (page - 1) * repositoryPageSize;
     return json({
-      repositories: repositoryChoices(repos),
-      nextPage: repos.length === 100 ? page + 1 : null,
+      repositories: choices.slice(start, start + repositoryPageSize),
+      nextPage: choices.length > start + repositoryPageSize ? page + 1 : null,
+      installUrl: installUrl(env),
     });
   }
   if (url.pathname === "/api/branches" && request.method === "GET") {
@@ -381,6 +402,12 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     const repo = required(data.repo, "リポジトリ");
     if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repo))
       throw new HttpError(400, "owner/repo形式で指定してください");
+    const installed = await installationRepositories(session.token);
+    if (!installed.some((item) => item.full_name.toLowerCase() === repo.toLowerCase()))
+      throw new HttpError(
+        403,
+        "GitHub Appをインストールしたリポジトリを指定してください。インストール先のリポジトリはGitHubのInstalled GitHub Appsで変更できます",
+      );
     const info = await new GithubLibrary(session.token, repo, "").api<{
       default_branch: string;
       permissions?: { push?: boolean };
@@ -705,19 +732,26 @@ async function createBranch(token: string, repo: string, branch: string, base: s
   await github.api("/git/refs", "POST", { ref: "refs/heads/" + branch, sha: from.object.sha });
 }
 
+function errorResponse(error: unknown) {
+  if (error instanceof HttpError || error instanceof WritingGenerationError)
+    return text(error.message, error.status);
+  return text("サーバー内部でエラーが発生しました。時間をおいて再試行してください", 500);
+}
+
 export default {
   async fetch(request: Request, env: CloudEnv) {
     let response: Response;
+    let failure: unknown;
+    const fail = (error: unknown) => {
+      failure = error;
+      return errorResponse(error);
+    };
     try {
-      response = await handle(request, env);
+      response = await handle(request, env, fail);
     } catch (error) {
-      response = text(
-        error instanceof HttpError || error instanceof WritingGenerationError
-          ? error.message
-          : "サーバー内部でエラーが発生しました。時間をおいて再試行してください",
-        error instanceof HttpError || error instanceof WritingGenerationError ? error.status : 500,
-      );
+      response = fail(error);
     }
+    logWorkerError(request, response.status, failure);
     const result = new Response(request.method === "HEAD" ? null : response.body, response);
     result.headers.set(
       "Cache-Control",

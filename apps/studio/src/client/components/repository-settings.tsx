@@ -1,4 +1,5 @@
 import { Alert } from "@/components/ui/alert";
+import { SupportContact } from "@/components/support-contact";
 import { useState } from "react";
 import { RepositoryPicker } from "@/components/repository-picker";
 import { BranchPicker } from "@/components/branch-picker";
@@ -170,7 +171,12 @@ export function RepositorySettings({
           ? "選んだリポジトリ・ブランチはPC内の専用フォルダーに取得します。ブランチを指定した場合は専用の作業コピーを使い、既存の編集は上書きしません。保存はローカルのファイルへの書き込みです。GitHubへの反映には別途コミット・pushが必要です。"
           : "既存のブランチを選ぶか、article/・book/ で始まる新しいブランチを作ってください。「保存」でGitHubにコミットされます。Zenn連携ブランチでは公開設定に応じてZennへの公開も実行されます。"}
       </p>
-      {error && <Alert variant="destructive">{error}</Alert>}
+      {error && (
+        <Alert variant="destructive">
+          {error}
+          <SupportContact className="block" />
+        </Alert>
+      )}
       <Button disabled={busy || (creating && !validNewBranch(newBranch))} type="submit">
         {busy ? "確認中…" : creating ? "ブランチを作成して開く" : "開く"}
       </Button>
