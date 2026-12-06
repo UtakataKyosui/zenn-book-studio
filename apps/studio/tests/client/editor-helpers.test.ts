@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { lineDiff } from "../../src/client/lib/line-diff.ts";
+import { diffSegments, lineDiff, mergeSegments } from "../../src/client/lib/line-diff.ts";
 import { preservedLabel } from "../../src/client/lib/preserved-label.ts";
 
 test("推敲案の差分は変わった行だけを追加と削除で示す", () => {
@@ -37,4 +37,21 @@ test("長い原稿の差分も一定のメモリで求め、前後の一致行�
   expect(lines.at(-1)).toEqual({ kind: "same", text: "末尾" });
   expect(lines.filter((line) => line.kind === "removed")).toHaveLength(30_000);
   expect(lines.filter((line) => line.kind === "added")).toHaveLength(30_000);
+});
+
+test("提案の差分を変更ごとに分け、取り込む変更だけを本文に合成する", () => {
+  const before = "見出し\n古い一行\n共通\n古い二行\n末尾";
+  const after = "見出し\n新しい一行\n共通\n新しい二行\n末尾\n追記";
+  const segments = diffSegments(before, after);
+  expect(segments.filter((segment) => segment.kind === "change")).toEqual([
+    { kind: "change", removed: ["古い一行"], added: ["新しい一行"] },
+    { kind: "change", removed: ["古い二行"], added: ["新しい二行"] },
+    { kind: "change", removed: [], added: ["追記"] },
+  ]);
+  expect(mergeSegments(segments, [true, true, true])).toBe(after);
+  expect(mergeSegments(segments, [false, false, false])).toBe(before);
+  expect(mergeSegments(segments, [false, true, false])).toBe(
+    "見出し\n古い一行\n共通\n新しい二行\n末尾",
+  );
+  expect(diffSegments("同じ\n", "同じ")).toEqual([{ kind: "same", lines: ["同じ"] }]);
 });

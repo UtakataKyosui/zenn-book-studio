@@ -292,6 +292,13 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   await expect(source).toHaveValue(metadata + "未保存の本文\n");
   // The replacement is previewed as a diff before it is applied.
   await expect(dialog.getByText(/変更点を確認（\+1 行 \/ −1 行）/)).toBeVisible();
+  // Each change is taken or left on its own; with none taken there is nothing to apply.
+  const choice = dialog.getByRole("group", { name: "変更 1 の扱い" });
+  await choice.getByRole("button", { name: "取り込まない" }).click();
+  await expect(
+    dialog.getByRole("button", { name: /選んだ 0 件の変更だけを本文に反映/ }),
+  ).toBeDisabled();
+  await choice.getByRole("button", { name: "取り込む", exact: true }).click();
   await dialog.getByRole("button", { name: "提案で本文を置き換える" }).click();
   await expect(source).toHaveValue(metadata + "レビュー済みの本文\n");
   // Undo would discard later writing, so it disappears once the writer edits.

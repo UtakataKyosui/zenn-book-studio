@@ -17,7 +17,7 @@ import { api, type WritingComparison, type WritingFinding } from "@/lib/api";
 import type { z } from "zod";
 import type { GenerateWritingSuggestionBody } from "../../shared/api.zod";
 import { writingProvider, type KeyedWritingProvider } from "../../shared/writing-assist";
-import { lineDiff } from "@/lib/line-diff";
+import { SuggestionReview } from "@/components/suggestion-review";
 import {
   defaultWritingModel,
   modelReady,
@@ -119,42 +119,6 @@ function appliedFinding(body: string, { quote, suggestion, needsVerification }: 
   return body.slice(0, at) + suggestion + body.slice(at + quote.length);
 }
 
-/** What replacing the body would change, so the writer can check before applying a rewrite. */
-function SuggestionDiff({ body, suggestion }: { body: string; suggestion: string }) {
-  const lines = lineDiff(body, suggestion);
-  const added = lines.filter((line) => line.kind === "added").length;
-  const removed = lines.filter((line) => line.kind === "removed").length;
-  return (
-    <details className="rounded-md border text-sm">
-      <summary className="cursor-pointer list-none rounded-md px-3 py-2 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring">
-        変更点を確認（<span className="text-emerald-800">+{added} 行</span> /{" "}
-        <span className="text-red-800">−{removed} 行</span>）
-      </summary>
-      <ol
-        aria-label="提案による変更点"
-        className="max-h-64 overflow-y-auto border-t font-mono text-xs"
-      >
-        {lines.map((line, index) =>
-          line.kind === "same" ? null : (
-            <li
-              key={index}
-              className={
-                line.kind === "added"
-                  ? "bg-emerald-50 px-3 py-0.5 whitespace-pre-wrap text-emerald-900"
-                  : "bg-red-50 px-3 py-0.5 whitespace-pre-wrap text-red-900 line-through decoration-red-300"
-              }
-            >
-              <span aria-hidden="true">{line.kind === "added" ? "+ " : "− "}</span>
-              <span className="sr-only">{line.kind === "added" ? "追加: " : "削除: "}</span>
-              {line.text || " "}
-            </li>
-          ),
-        )}
-      </ol>
-    </details>
-  );
-}
-
 export function WritingAssist({
   body,
   online,
@@ -243,6 +207,14 @@ export function WritingAssist({
   const busy = pending || updatingKey || saving;
   const suggestion = comparison?.[variant].text ?? draftText;
   const activeStep = steps.findLastIndex((step) => step.stage === stage);
+
+  function applySuggestion(applying: Exclude<Task, "review">, text: string) {
+    try {
+      onApply(applying, text);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    }
+  }
 
   async function updateKey(value: string | null) {
     if (!keyProvider) return;
@@ -965,20 +937,16 @@ export function WritingAssist({
             </>
           )}
           {task === "rewrite" && suggestion.trim() && (
-            <SuggestionDiff body={body} suggestion={suggestion} />
+            <SuggestionReview
+              key={suggestion}
+              body={body}
+              suggestion={suggestion}
+              onApply={(text) => applySuggestion("rewrite", text)}
+            />
           )}
-          {task !== "review" && suggestion.trim() && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                try {
-                  onApply(task, suggestion);
-                } catch (error) {
-                  setMessage(error instanceof Error ? error.message : String(error));
-                }
-              }}
-            >
-              {task === "rewrite" ? "提案で本文を置き換える" : "本文の末尾に追加"}
+          {task === "continue" && suggestion.trim() && (
+            <Button variant="outline" onClick={() => applySuggestion("continue", suggestion)}>
+              本文の末尾に追加
             </Button>
           )}
           {saveCheck && (
