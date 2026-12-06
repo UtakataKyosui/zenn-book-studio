@@ -7,41 +7,79 @@
 ## 構成
 
 - Cloudflare Workers（Static Assets）: Reactの編集画面、Typst Wasm、日本語フォントを配信します。
-- Worker: すべてのリクエストを受け、GitHub OAuthと、原稿・画像の読み書きを担当します。保存時にコミットし、章と目次は一度に更新します。
+- Worker: すべてのリクエストを受け、GitHub Appのログインと、原稿・画像の読み書きを担当します。保存時にコミットし、章と目次は一度に更新します。
 - ブラウザ: ZennのMarkdown変換でプレビューし、Typst Wasmで本をPDFへ組版します。組版はWeb Workerで実行し、終了・失敗・タイムアウト時に破棄します。
 
 PDF用の原稿と画像は同じGitコミットのスナップショットから取得します。
 ブラウザへGitHubのアクセストークンは返しません。ローカルファイルへのアクセスも必要ありません。
 
-## GitHub OAuth App
+## GitHub App
 
-[GitHubのOAuth Apps設定](https://github.com/settings/developers)でアプリを登録します。
+ログインにはGitHub Appを使います。利用者はインストール時に原稿リポジトリだけを選べるので、Studioが読み書きできるのは、選んだリポジトリに限られます。
 
-| 項目                       | 値                              |
-| -------------------------- | ------------------------------- |
-| Homepage URL               | 公開するWorkerのHTTPSオリジン   |
-| Authorization callback URL | 同じオリジンの `/auth/callback` |
+### GitHub Appを登録する
 
-Client IDとClient secretをWorkerのSecretへ設定します。秘密情報を `VITE_` 変数に入れないでください。
-ログインにはstateとPKCEを使います。スコープは `repo offline_access` です。
-`repo` は非公開リポジトリも含む広い権限なので、利用者が認可画面で確認します。組織のリポジトリでは管理者の承認が必要になる場合があります。
+[GitHubのDeveloper settings](https://github.com/settings/apps)で、New GitHub Appからアプリを登録します。組織で公開する場合は、組織のSettingsから登録します。
 
-セッションは最長8時間です。更新トークンは保持せず、期限が切れたら再ログインします。
-ログアウトはブラウザのセッションCookieを削除します。GitHub側の認可を取り消す場合は、GitHubのSettings → Applicationsからアプリの認可を取り消します。
+| 項目                                                   | 値                                                         |
+| ------------------------------------------------------ | ---------------------------------------------------------- |
+| GitHub App name                                        | 公開用のアプリ名。同意画面とインストール画面に表示されます |
+| Homepage URL                                           | 公開するWorkerのHTTPSオリジン                              |
+| Callback URL                                           | 同じオリジンの `/auth/callback`                            |
+| Expire user authorization tokens                       | 有効にする                                                 |
+| Request user authorization (OAuth) during installation | 無効にする                                                 |
+| Setup URL                                              | 同じオリジン（`/` まで）。Redirect on updateを有効にする   |
+| Webhook > Active                                       | 無効にする                                                 |
+| Repository permissions > Contents                      | Read and write                                             |
+| Repository permissions > Metadata                      | Read-only（Contentsを選ぶと自動で付きます）                |
+| その他のRepository・Organization・Account permissions  | 全て No access                                             |
+| Where can this GitHub App be installed                 | Any account                                                |
+
+- Contentsは原稿・画像の読み取りと、コミット・ブランチの作成に使います。MetadataはリポジトリとBranchの一覧に使います。ほかの権限は要求しません。
+- 「Request user authorization (OAuth) during installation」を有効にすると、インストール直後にstateなしでCallback URLへ戻され、ログインが400で失敗します。無効のままにして、Setup URLからStudioへ戻します。
+- 登録後、Client IDを控え、Client secretを生成します。数値のApp IDではなく、`Iv` で始まるClient IDを使います。
+- 同意画面のアプリ名、ロゴ、説明は、GitHub Appの設定画面（Display information）で公開用に整えます。
+- 利用者は、インストール先のリポジトリをGitHubのSettings → Applications → Installed GitHub Appsからいつでも追加・削除できます。
+
+### 認証の流れ
+
+1. `/auth/login` がGitHub Appの認可画面へリダイレクトします。stateとPKCEを使い、スコープは指定しません（権限はGitHub Appの設定で決まります）。
+2. `/auth/callback` で認可コードをユーザーアクセストークン（`ghu_`）と更新トークンに交換し、暗号化したCookieへ保存します。
+3. アクセストークンの有効期間は8時間です。期限の5分前を過ぎたリクエストで更新トークンを使って更新し、新しい更新トークンをCookieへ保存します。更新トークンは一度しか使えません。
+4. リポジトリ一覧は `GET /user/installations` と `GET /user/installations/{installation_id}/repositories` で取得します。GitHub Appをインストールしたリポジトリのうち、書き込み可能でアーカイブされていないものだけを出します。直接入力した `owner/repo` も、この一覧にあるときだけ開けます。
+5. 一覧が空のとき、または対象を変えたいときは、`https://github.com/apps/<GITHUB_APP_SLUG>/installations/new` へのリンクを画面に出します。
+
+セッションは最長7日で、更新後も延長しません。更新トークンが失効していれば、再ログインが必要になります。
+複数のリクエストが同じ更新トークンを使うときは、Durable ObjectがGitHubへの更新を1回にまとめます。更新結果は暗号化して最長10分間保持し、同時に届いたリクエストにも新しいトークンを渡します。
+App側で「Expire user authorization tokens」を無効にしていると、更新トークンは発行されず、セッションは最長8時間になります。
+
+ログアウトはブラウザのセッションCookieを削除します。GitHub側の認可を取り消す場合は、GitHubのSettings → Applications → Authorized GitHub Appsからアプリの認可を取り消します。リポジトリへのアクセス自体をやめるときは、Installed GitHub Appsからアンインストールします。
+組織のリポジトリは、組織の管理者がGitHub Appのインストールを承認する必要があります。
 
 ## Workerの設定
 
 次をWorkerのSecretに設定します。`apps/studio/cloudflare.config.ts` で `bindings.secret()` として宣言しているため、デプロイしても設定済みの値は消えません。
 ダッシュボード（Settings → Variables and Secrets）か、`cf workers secrets update`（一括は `cf workers secrets bulk-edit`）で設定します。
 
-| 変数                   | 内容                                         |
-| ---------------------- | -------------------------------------------- |
-| `APP_ORIGIN`           | 公開先のHTTPSオリジン。末尾の `/` は付けない |
-| `GITHUB_CLIENT_ID`     | OAuth AppのClient ID                         |
-| `GITHUB_CLIENT_SECRET` | OAuth AppのClient secret                     |
-| `SESSION_SECRET`       | 32文字以上のランダムな暗号化鍵               |
+| 変数                   | 内容                                          |
+| ---------------------- | --------------------------------------------- |
+| `APP_ORIGIN`           | 公開先のHTTPSオリジン。末尾の `/` は付けない  |
+| `GITHUB_CLIENT_ID`     | GitHub AppのClient ID                         |
+| `GITHUB_CLIENT_SECRET` | GitHub AppのClient secret                     |
+| `GITHUB_APP_SLUG`      | GitHub Appのslug（`github.com/apps/` の後ろ） |
+| `SESSION_SECRET`       | 32文字以上のランダムな暗号化鍵                |
 
 `RENDER_URL` や `RENDER_TOKEN` は不要です。
+
+### OAuth AppからGitHub Appへの移行
+
+これまでOAuth Appの `GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET` を使っていた環境では、変数名はそのままで、値をGitHub Appのものへ入れ替えます。
+
+1. 上の手順でGitHub Appを登録し、Client IDとClient secretを用意します。
+2. `GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET` をGitHub Appの値で更新し、`GITHUB_APP_SLUG` を新しく設定します。
+3. デプロイします。既存のセッションはOAuth Appのトークンのままなので、リポジトリ一覧の取得に失敗するか、最長8時間で期限が切れます。利用者にはログアウトして、再ログインしてもらってください。
+4. 利用者は、再ログイン後にGitHub Appをインストールし、原稿リポジトリを選びます。
+5. 動作を確認したら、旧OAuth Appを削除します。削除すると、旧アプリが発行した `repo` スコープのトークンも全て失効します。
 
 ### Cloudflare にログイン（任意）
 
@@ -78,7 +116,7 @@ AI 執筆補助の Workers AI のモデルは、Worker の `AI` バインディ�
 
 `APP_ORIGIN` と異なるオリジンへのリクエストは403になります。
 たとえば `<version-prefix>-<worker-name>.<subdomain>.workers.dev` 形式の[バージョンURL](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/)も対象です。
-別の環境で動作確認する場合は、その環境専用のOAuth AppとSecretを用意し、`APP_ORIGIN` を確認先の固定オリジンに合わせます。
+別の環境で動作確認する場合は、その環境専用のGitHub AppとSecretを用意し、`APP_ORIGIN` を確認先の固定オリジンに合わせます。
 互換日付は `apps/studio/cloudflare.config.ts` で `2026-11-29` を指定しています。この日付では、Mastra の実行に必要な Node.js 互換機能が既定で有効になります。
 原稿・画像を配信するすべてのルートをWorkerが認証します。`cloudflare.config.ts` の `assets.runWorkerFirst: true` を外さないでください。外すと、静的ファイルとして一致したパスが認証なしで返ります。
 利用規約（`/terms`）とプライバシーポリシー（`/privacy`）は、ログイン前にも読めるよう、`apps/studio/public/` の `terms.html`・`privacy.html` を静的アセットとして認証なしで返します。運営者や連絡先を変える場合は、この2つのファイルを編集します。
@@ -202,8 +240,11 @@ Worker名は `cloudflare.config.ts` の `name`（`zenn-book-studio`）です。�
 4. Markdownを保存し、別の画面で同じ原稿を書き換えた場合は古い内容で上書きできないことを確認します。
 5. Zenn記法プレビューと、日本語・画像・複数章を含むPDFの生成・ダウンロードを確認します。
 6. ログアウト後、1と同じURLに加え、実際の `/images/…` と `/manuscripts/…` のURLへキャッシュを無効にしてアクセスし、401を確認します。
+7. GitHub Appのインストール時に原稿リポジトリだけを選び、一覧にそのリポジトリだけが出ること、選ばなかったリポジトリを `owner/repo` で直接入力しても開けないことを確認します。
+8. GitHubのInstalled GitHub Appsで、権限がContentsのRead and writeとMetadataのRead-onlyだけであることを確認します。
+9. アクセストークンの期限（8時間）が過ぎた後も、再ログインなしで保存できることを確認します。
 
-公開URLが変わる場合は、同じWorkerのHTTPSオリジンをGitHub OAuth AppのHomepage URLと `APP_ORIGIN` に設定し、Authorization callback URLをそのオリジンの `/auth/callback` に更新します。切り替え先ですべての動作確認が通った後に、旧Pagesプロジェクトを削除します。
+公開URLが変わる場合は、同じWorkerのHTTPSオリジンをGitHub AppのHomepage URL・Setup URLと `APP_ORIGIN` に設定し、Callback URLをそのオリジンの `/auth/callback` に更新します。切り替え先ですべての動作確認が通った後に、旧Pagesプロジェクトを削除します。
 
 保存すると指定ブランチへ直接コミットします。Zenn連携ブランチの場合、公開設定に応じてZennの公開にも反映されます。
 保護ブランチに直接コミットできない場合は編集用ブランチを指定し、GitHubでPull Requestを作成してください。
@@ -221,7 +262,7 @@ Worker名は `cloudflare.config.ts` の `name`（`zenn-book-studio`）です。�
 
 ## 原稿リポジトリを選ぶ
 
-GitHubログイン後、書き込み可能なリポジトリを更新順に一覧表示します。
+GitHubログイン後、GitHub Appをインストールしたリポジトリのうち、書き込み可能なものを更新順に一覧表示します。
 Zennの記事管理用のリポジトリを名前で絞り込み、選択して「開く」を押してください。
-一覧にない場合は「さらに読み込む」、または `owner/repo` の直接入力を使えます。
+一覧にない場合は「さらに読み込む」を押すか、一覧の上のリンクからGitHub Appのインストール先に原稿リポジトリを追加します。`owner/repo` の直接入力も使えますが、インストール先に含まれないリポジトリは開けません。
 編集開始後は左サイドバー下の「設定」から保存先の確認・切り替え・ログアウトを行えます。

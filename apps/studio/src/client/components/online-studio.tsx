@@ -201,7 +201,7 @@ export function OnlineStudio() {
               GitHubでログイン
             </a>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              非公開リポジトリの編集にrepo権限を使用します。認可画面で対象アプリと権限を確認してください。
+              インストール時に選んだ原稿リポジトリだけを対象にします。要求する権限はContents（読み書き）とMetadata（読み取り）のみで、原稿の読み書きに使います。
             </p>
           </section>
           <WelcomeAbout />

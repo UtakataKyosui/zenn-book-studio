@@ -27,6 +27,7 @@ export function RepositoryPicker({
     getNextPageParam: (last) => last.nextPage ?? undefined,
   });
   const repositories = query.data?.pages.flatMap((page) => page.repositories) ?? [];
+  const installUrl = query.data?.pages[0]?.installUrl;
   const filtered = repositories.filter((repo) =>
     repo.fullName.toLowerCase().includes(search.toLowerCase()),
   );
@@ -42,7 +43,13 @@ export function RepositoryPicker({
       />
       <p className="text-sm text-muted-foreground">
         Zennの記事を管理しているリポジトリを選んでください。書き込み可能なリポジトリを更新順に表示します。
+        {installUrl && "GitHub Appをインストールしたリポジトリだけが表示されます。"}
       </p>
+      {installUrl && (
+        <a href={installUrl} className="text-sm underline underline-offset-4">
+          GitHub Appのインストール先リポジトリを選ぶ・変更する
+        </a>
+      )}
       {query.isPending && <p role="status">リポジトリを読み込み中…</p>}
       {query.error && (
         <Alert variant="destructive" className="grid gap-2 text-sm">
