@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
+import { cn } from "cn";
 import { api, type LibraryIndex } from "@/lib/api";
 import type { SearchDocument } from "@/lib/semantic-search";
 import { FilterFields, MobileFilterDialog } from "@/components/dashboard-filters";
@@ -14,7 +15,7 @@ import { collectTopics, matchesTopics, summarizeTopics } from "@/lib/topic-filte
 import { coverUrl } from "../../shared/book-cover";
 
 /** Where a draft came from. Shows nothing while loading, or when GitHub cannot tell. */
-function OriginBranch({ id }: { id: string }) {
+function OriginBranch({ id, className }: { id: string; className?: string }) {
   const origin = useQuery({
     queryKey: ["origin-branch", id],
     queryFn: () => api.originBranch(id),
@@ -22,7 +23,9 @@ function OriginBranch({ id }: { id: string }) {
   });
   if (!origin.data) return null;
   return (
-    <p className="mt-1 flex w-full items-center gap-1 text-sm text-muted-foreground">
+    <p
+      className={cn("mt-1 flex w-full items-center gap-1 text-sm text-muted-foreground", className)}
+    >
       <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
       <span className="truncate" title={origin.data}>
         {origin.data}
@@ -34,11 +37,13 @@ function OriginBranch({ id }: { id: string }) {
 const CARD_TOPIC_LIMIT = 3;
 
 /** Topics on a card: a single row of the first few, with the rest folded into "+N". */
-function TopicBadges({ topics }: { topics: string[] | undefined }) {
+function TopicBadges({ topics, className }: { topics: string[] | undefined; className?: string }) {
   const { shown, hidden } = summarizeTopics(topics, CARD_TOPIC_LIMIT);
   if (shown.length === 0) return null;
   return (
-    <div className="mt-3 flex h-5 w-full min-w-0 items-center gap-1 overflow-hidden">
+    <div
+      className={cn("mt-3 flex h-5 w-full min-w-0 items-center gap-1 overflow-hidden", className)}
+    >
       {shown.map((topic) => (
         <Badge key={topic} variant="outline" className="min-w-0 max-w-32 shrink">
           <span className="truncate">{topic}</span>
@@ -311,7 +316,7 @@ export function Dashboard({
                 : `${kind}がありません。「${kind}を作成」から執筆をはじめましょう。`}
             </p>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 max-sm:gap-0 max-sm:overflow-hidden max-sm:rounded-xl max-sm:border max-sm:bg-background">
               {visible.map((entry) => {
                 const Icon = entry.kind === "本" ? BookOpen : FileText;
                 const png = library.bookCovers?.[entry.label];
@@ -324,12 +329,13 @@ export function Dashboard({
                     type="button"
                     disabled={disabled}
                     onClick={() => onSelect(entry.id)}
-                    className="h-auto min-w-0 flex-col items-start justify-start gap-0 rounded-xl p-6 text-left whitespace-normal hover:border-primary hover:bg-accent"
+                    className="h-auto min-w-0 flex-col items-start justify-start gap-0 rounded-xl p-6 text-left whitespace-normal hover:border-primary hover:bg-accent max-sm:grid max-sm:min-h-11 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-3 max-sm:rounded-none max-sm:border-0 max-sm:border-b max-sm:last:border-b-0 max-sm:px-4 max-sm:py-3 max-sm:hover:bg-accent"
                   >
-                    <div className="mb-6 flex w-full items-center gap-2 text-sm text-muted-foreground">
-                      <Icon className="size-5 text-primary" />
-                      {entry.kind}
+                    <div className="mb-6 flex w-full items-center gap-2 text-sm text-muted-foreground max-sm:contents">
+                      <Icon className="size-5 text-primary max-sm:hidden" />
+                      <span className="max-sm:hidden">{entry.kind}</span>
                       <Badge
+                        className="max-sm:col-start-2 max-sm:row-start-1"
                         variant={
                           library.publicationStatus?.[entry.id] === true ? "default" : "secondary"
                         }
@@ -340,25 +346,32 @@ export function Dashboard({
                             ? "未公開"
                             : "公開状態不明"}
                       </Badge>
-                      <ArrowUpRight className="ml-auto size-4" />
+                      <ArrowUpRight className="ml-auto size-4 max-sm:hidden" />
                     </div>
                     {entry.kind === "本" && cover && (
                       <img
                         loading="lazy"
                         src={coverUrl(entry.label, cover, png ? "cover.png" : "cover.jpeg")}
                         alt={`${entry.title}の表紙`}
-                        className="mb-3 h-44 w-full rounded-md bg-muted object-contain"
+                        className="mb-3 h-44 w-full rounded-md bg-muted object-contain max-sm:hidden"
                       />
                     )}
-                    <h2 className="w-full break-words text-lg font-semibold">{entry.title}</h2>
-                    <p className="mt-2 w-full truncate text-sm text-muted-foreground">
+                    <h2 className="w-full break-words text-lg font-semibold max-sm:col-start-1 max-sm:row-start-1 max-sm:text-base">
+                      {entry.title}
+                    </h2>
+                    <p className="mt-2 w-full truncate text-sm text-muted-foreground max-sm:hidden">
                       {entry.label}
                     </p>
                     {library.publicationStatus?.[entry.id] === false && (
-                      <OriginBranch id={entry.id} />
+                      <OriginBranch id={entry.id} className="max-sm:hidden" />
                     )}
-                    <TopicBadges topics={library.manuscriptMetadata?.[entry.id]?.topics} />
-                    <p className="mt-6 text-xs text-muted-foreground">{entry.detail} · 編集する</p>
+                    <TopicBadges
+                      topics={library.manuscriptMetadata?.[entry.id]?.topics}
+                      className="max-sm:col-span-2 max-sm:row-start-2 max-sm:mt-2"
+                    />
+                    <p className="mt-6 text-xs text-muted-foreground max-sm:hidden">
+                      {entry.detail} · 編集する
+                    </p>
                   </Button>
                 );
               })}

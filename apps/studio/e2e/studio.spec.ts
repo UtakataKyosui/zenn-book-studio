@@ -696,6 +696,48 @@ test("デスクトップ幅では絞り込みを行内に並べ、絞り込み�
   await expect(page.getByRole("button", { name: /^絞り込み/ })).toBeHidden();
 });
 
+test("スマホ幅では記事を1行1件のリストにし、行全体を44px以上のタップ領域にする", async ({
+  page,
+}) => {
+  await page.route("**/api/library", (route) => route.fulfill({ json: mobileLibrary }));
+  await page.goto("/");
+  await page.getByRole("tab", { name: /^記事/ }).click();
+  const items = page.locator("[data-dashboard-id]");
+  await expect(items).toHaveCount(8);
+  const measure = async () =>
+    Promise.all((await items.all()).map(async (item) => (await item.boundingBox())!));
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const cards = await measure();
+  await page.setViewportSize({ width: 390, height: 664 });
+  const rows = await measure();
+
+  for (const row of rows) {
+    expect(row.height).toBeGreaterThanOrEqual(44);
+    expect(row.width).toBeGreaterThan(300);
+    expect(row.height).toBeLessThan(cards[0]!.height / 2);
+  }
+  const x = new Set(rows.map((row) => Math.round(row.x)));
+  expect(x.size).toBe(1);
+
+  const row = page.locator('[data-dashboard-id="articles/post-1.md"]');
+  await expect(row.getByRole("heading", { name: "記事 1" })).toBeVisible();
+  await expect(row.locator('[data-slot="badge"]', { hasText: "公開済み" })).toBeVisible();
+  await expect(row.locator('[data-slot="badge"]', { hasText: "react" })).toBeVisible();
+  await expect(row.locator('[data-slot="badge"]', { hasText: "+1" })).toBeVisible();
+  await expect(row.getByText("post-1.md")).toBeHidden();
+
+  // The whole row opens the manuscript, by tap or by keyboard.
+  const requested = page.waitForRequest("**/api/source?id=articles%2Fpost-1.md");
+  await row.focus();
+  await page.keyboard.press("Enter");
+  await requested;
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator("[data-dashboard-id]")).toHaveCount(8);
+  await expect(row.getByText("post-1.md")).toBeVisible();
+});
+
 test("公開状態のフィルターをキーボードで選択・閉じる", async ({ page }) => {
   await page.goto("/");
   const trigger = page.getByRole("combobox", { name: "公開状態" });
