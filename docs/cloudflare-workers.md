@@ -109,7 +109,7 @@ ZennプレビューのiframeはCSPを継承するため、`img-src` は `https:`
 - `report-only`: 全体を `Content-Security-Policy-Report-Only` で報告するだけにします。`frame-ancestors 'none'` だけは強制します。
 
 Report-Onlyでは `frame-ancestors` が適用されないため、クリックジャッキングの防止は強制のまま残しています。
-新しい機能を追加する前など、ブロックされる可能性を確認したいときは、一時的に `report-only` を設定します。確認後は値を削除して強制へ戻します。
+新しい機能を追加する前など、ブロックされる可能性を確認したいときは、一時的に `report-only` を設定します。`cf workers secrets update CSP_MODE --worker zenn-book-studio --text report-only` で切り替え、確認後は `--text enforce` で強制へ戻します。
 
 ### 違反の見つけ方
 
