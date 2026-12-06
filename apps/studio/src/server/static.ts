@@ -1,6 +1,7 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
+import { isAppRoutePath } from "../shared/app-route.ts";
 import { send } from "./handler.ts";
 
 const types: Record<string, string> = {
@@ -20,15 +21,16 @@ const types: Record<string, string> = {
 };
 
 /**
- * Reads a file of the built client app. "/" serves index.html and "/terms" serves terms.html,
- * as Cloudflare's static assets do; anything outside the directory is rejected.
+ * Reads a file of the built client app. The paths of the app's screens serve index.html and
+ * "/terms" serves terms.html, as Cloudflare's static assets do; anything outside the directory
+ * is rejected.
  */
 export function readClientFile(
   pathname: string,
   directory: string,
 ): { type: string; data: Buffer } | null {
   const name = pathname.slice(1);
-  const relative = pathname === "/" ? "index.html" : extname(name) ? name : name + ".html";
+  const relative = isAppRoutePath(pathname) ? "index.html" : extname(name) ? name : name + ".html";
   const type = types[extname(relative).toLowerCase()];
   if (!type) return null;
   const base = realpathSync(directory);

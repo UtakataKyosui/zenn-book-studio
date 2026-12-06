@@ -745,3 +745,121 @@ test("スマホ幅のドロワーから章の追加と無料・有料の切り�
   await access.click();
   await expect(access).toHaveText("無料公開");
 });
+
+test("開いている原稿をURLに反映し、再読み込みと戻る・進むで同じ画面に戻る", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await expect(page).toHaveURL("/books/demo/config.yaml");
+  await page.locator('[data-id="books/demo/intro.md"]').click();
+  await expect(page).toHaveURL("/books/demo/intro");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+
+  await page.reload();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  await expect(page.locator('.vditor-wysiwyg [contenteditable="true"]')).toContainText(
+    "本文です。",
+  );
+
+  await page.goBack();
+  await expect(page).toHaveURL("/books/demo/config.yaml");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  await page.goForward();
+  await expect(page).toHaveURL("/books/demo/intro");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+
+  await page.getByRole("button", { name: "原稿一覧に戻る" }).click();
+  await expect(page).toHaveURL("/");
+});
+
+test("原稿の読み込み中に進む操作をすると、古い読み込みを中止する", async ({ page }) => {
+  await page.goto("/books/demo/intro");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  await page.locator('[data-id="books/demo/config.yaml"]').click();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  const isIntroRead = (url: string) => {
+    const { pathname, searchParams } = new URL(url);
+    return pathname === "/api/source" && searchParams.get("id") === "books/demo/intro.md";
+  };
+  const deferred = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  };
+  const intercepted = deferred();
+  const release = deferred();
+  await page.route(
+    (url) => isIntroRead(url.href),
+    async (route) => {
+      intercepted.resolve();
+      await release.promise;
+      await route.abort().catch(() => {});
+    },
+  );
+  try {
+    await page.goBack();
+    await intercepted.promise;
+    const cancelled = page.waitForEvent("requestfailed", (request) => isIntroRead(request.url()));
+    await page.goForward();
+    await expect(page).toHaveURL("/books/demo/config.yaml");
+    await cancelled;
+    await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  } finally {
+    release.resolve();
+  }
+});
+
+test("存在しない原稿のURLを開くとダッシュボードに戻す", async ({ page }) => {
+  await page.goto("/books/demo/missing");
+  await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
+  await expect(page.getByText("原稿が見つかりません: books/demo/missing.md")).toBeVisible();
+  await expect(page).toHaveURL("/");
+});
+
+test("未保存の変更があるとき、戻る操作でも確認を出し、キャンセルすると画面とURLを保つ", async ({
+  page,
+}) => {
+  await page.goto("/books/demo/intro");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  await page.locator('[data-id="books/demo/config.yaml"]').click();
+  await expect(page).toHaveURL("/books/demo/config.yaml");
+  await page.locator("#source").fill("未保存の編集");
+
+  await page.goBack();
+  const confirmation = page.getByRole("alertdialog");
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("button", { name: "キャンセル" }).click();
+  await expect(confirmation).toBeHidden();
+  await expect(page).toHaveURL("/books/demo/config.yaml");
+  await expect(page.locator("#source")).toHaveValue("未保存の編集");
+
+  await page.goBack();
+  await confirmation.getByRole("button", { name: "破棄する", exact: true }).click();
+  await expect(page).toHaveURL("/books/demo/intro");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+});
+
+test("設定のURLで設定を開き、閉じると元の画面に戻る", async ({ page }) => {
+  await page.goto("/books/demo/intro");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  await page.getByRole("button", { name: "設定", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "ワークスペース設定" });
+  await expect(settings).toBeVisible();
+  await expect(page).toHaveURL("/settings");
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  await expect(page).toHaveURL("/books/demo/intro");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+
+  await page.goto("/settings");
+  await expect(settings).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  await expect(page).toHaveURL("/");
+});

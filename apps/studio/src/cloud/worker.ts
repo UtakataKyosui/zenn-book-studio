@@ -46,6 +46,7 @@ import {
   WritingGenerationError,
   type WorkersAiModel,
 } from "../server/generate-writing.ts";
+import { isAppRoutePath } from "../shared/app-route.ts";
 import { repositoryChoices } from "../shared/repositories.ts";
 import {
   branchPage,
@@ -327,7 +328,10 @@ async function handle(
     url.pathname === "/manuscripts" ||
     url.pathname.startsWith("/manuscripts/");
   if (!privateRoute) {
-    const asset = await env.ASSETS.fetch(request);
+    // A screen's address is not a file; the app reads it from the URL once index.html loads.
+    const asset = await env.ASSETS.fetch(
+      isAppRoutePath(url.pathname) ? new Request(new URL("/", url), request) : request,
+    );
     // The SPA fallback can return index.html (200) for an old hashed chunk.
     // Never let the service worker cache that HTML as a JavaScript/CSS asset.
     if (

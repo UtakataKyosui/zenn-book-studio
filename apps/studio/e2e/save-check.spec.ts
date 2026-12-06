@@ -177,9 +177,8 @@ test("選んだモデルを覚えて、次に開いたときも選んだまま�
   const dialog = page.getByRole("dialog", { name: "AI 執筆補助" });
   await expect(dialog.getByLabel("モデル")).toHaveValue("workers-ai/@cf/openai/gpt-oss-120b");
   await dialog.getByLabel("モデル").selectOption("workers-ai/@cf/zai-org/glm-4.7-flash");
+  // Reloading reopens the same chapter from the URL.
   await page.reload();
-  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
-  await page.locator('[data-id="books/demo/intro.md"]').click();
   await page.getByRole("button", { name: "AI 執筆補助" }).click();
   await expect(page.getByRole("dialog", { name: "AI 執筆補助" }).getByLabel("モデル")).toHaveValue(
     "workers-ai/@cf/zai-org/glm-4.7-flash",

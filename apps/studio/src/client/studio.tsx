@@ -50,6 +50,7 @@ import { loadPreviewModule } from "@/lib/preview-module";
 import { ManuscriptCheck } from "@/components/manuscript-check";
 import { api, bookOf, defaultPrintSettings, templateFor, type BookPreview } from "@/lib/api";
 import { savedLibraryChange } from "@/lib/library-refresh";
+import { navigate, useRoute } from "@/lib/route";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
 import {
   LiveZennPreview,
@@ -117,7 +118,9 @@ export function Studio({
   const sourceArea = useRef<HTMLTextAreaElement>(null);
   const busyRef = useRef(false);
   const [editorState, setEditorState] = useState<"loading" | "ready" | "failed">("loading");
-  const [busy, setBusy] = useState(false);
+  const [operating, setBusy] = useState(false);
+  const [loadingRoute, setLoadingRoute] = useState(false);
+  const busy = operating || loadingRoute;
   const [mode, setMode] = useState<EditMode>("visual");
   const [source, setSource] = useState("");
   const [metadata, setMetadata] = useState("");
@@ -253,18 +256,25 @@ export function Studio({
     setManuscriptBase(next?.id ?? "");
     if (next) show("visual");
     clearPreview();
+    navigate(next ? { page: "manuscript", id: next.id } : { page: "dashboard" });
     rerender();
   }
 
-  async function select(id: string, files: string[]) {
+  async function select(
+    id: string,
+    files: string[],
+    navigation?: { signal: AbortSignal; current: () => boolean },
+  ) {
     if (!id) {
       open(null, freshPrint());
       return;
     }
-    const text = await api.read(id);
+    const text = await api.read(id, navigation?.signal);
     const slug = bookOf(id);
     const settingsId = "books/" + slug + "/print.yaml";
-    const original = slug && files.includes(settingsId) ? await api.read(settingsId) : null;
+    const original =
+      slug && files.includes(settingsId) ? await api.read(settingsId, navigation?.signal) : null;
+    if (navigation && !navigation.current()) return;
     const value = original ?? defaultPrintSettings;
     open(new ManuscriptSession(id, text), {
       original,
@@ -459,6 +469,53 @@ export function Studio({
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, [dirty]);
+
+  const route = useRoute();
+  // The settings page opens over whichever screen is behind it, so it does not change the manuscript.
+  const routeId =
+    route.page === "manuscript" ? route.id : route.page === "dashboard" ? "" : undefined;
+  const pathname = location.pathname;
+  const routable = library.data !== undefined && editorState !== "loading";
+  useEffect(() => {
+    setLoadingRoute(false);
+    if (routeId === undefined || !routable || routeId === (session.current?.id ?? "")) return;
+    const controller = new AbortController();
+    const current = () => !controller.signal.aborted && location.pathname === pathname;
+    const keep = (replace: boolean) => {
+      if (!current()) return;
+      navigate(
+        session.current ? { page: "manuscript", id: session.current.id } : { page: "dashboard" },
+        { replace },
+      );
+    };
+    void (async () => {
+      // The back and forward buttons have already changed the address, so a refusal restores it.
+      if (busyRef.current) return keep(false);
+      const files = library.data!.files;
+      if (routeId && !files.includes(routeId)) {
+        setStatus(`原稿が見つかりません: ${routeId}`);
+        return keep(true);
+      }
+      try {
+        if (!(await switchable())) return keep(false);
+        if (!current()) return;
+        if (busyRef.current) return keep(false);
+        setLoadingRoute(true);
+        await select(routeId, files, {
+          signal: controller.signal,
+          current: () => current() && !busyRef.current,
+        });
+        if ((session.current?.id ?? "") !== routeId) keep(!busyRef.current);
+      } catch (error) {
+        if (!current()) return;
+        setStatus(error instanceof Error ? error.message : String(error));
+        keep(true);
+      } finally {
+        if (current()) setLoadingRoute(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [pathname, routeId, routable]);
 
   const onSelect = (id: string) =>
     run(async () => {

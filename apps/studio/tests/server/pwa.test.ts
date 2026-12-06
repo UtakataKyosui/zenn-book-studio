@@ -31,7 +31,16 @@ const privatePaths = [
 
 test("ログイン・原稿リポジトリ・OAuthの経路へは保存済みの画面で遷移しない", () => {
   for (const path of privatePaths) expect(navigation(path), path).toBe(true);
-  for (const path of ["/", "/?repo=x", "/apiary", "/imagesfoo"])
+  for (const path of [
+    "/",
+    "/?repo=x",
+    "/apiary",
+    "/imagesfoo",
+    "/articles/hello",
+    "/books/demo/intro",
+    "/books/demo/config.yaml",
+    "/settings",
+  ])
     expect(navigation(path), path).toBe(false);
 });
 
