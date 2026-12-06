@@ -19,6 +19,13 @@ import type { SearchDocument } from "@/lib/semantic-search";
 import { coverUrl } from "../../shared/book-cover";
 
 const ALL = "__all__";
+const publicationOptions = {
+  all: "すべて",
+  published: "公開済み",
+  draft: "未公開",
+  unknown: "公開状態不明",
+};
+const articleTypeOptions = { [ALL]: "すべて", tech: "tech（技術記事）", idea: "idea（アイデア）" };
 
 /** Where a draft came from. Shows nothing while loading, or when GitHub cannot tell. */
 function OriginBranch({ id }: { id: string }) {
@@ -103,6 +110,13 @@ export function Dashboard({
         .flatMap((entry) => library?.manuscriptMetadata?.[entry.id]?.topics ?? []),
     ),
   ].sort((a, b) => a.localeCompare(b));
+  const topicOptions = [
+    { value: ALL, label: "すべて" },
+    ...topics.map((topic) => ({
+      value: topic,
+      label: topic,
+    })),
+  ];
   const current = entries.filter((entry) => {
     if (entry.kind !== kind) return false;
     const metadata = library?.manuscriptMetadata?.[entry.id];
@@ -175,6 +189,7 @@ export function Dashboard({
       <Tabs
         value={kind}
         onValueChange={(next) => {
+          if (next !== "本" && next !== "記事") return;
           cancel();
           setKind(next);
           setTopic("");
@@ -194,19 +209,21 @@ export function Dashboard({
             <Label htmlFor="filter-publication">公開状態</Label>
             <Select
               value={publication}
+              items={publicationOptions}
               onValueChange={(value) => {
                 cancel();
-                setPublication(value);
+                setPublication(value ?? "all");
               }}
             >
               <SelectTrigger id="filter-publication">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">すべて</SelectItem>
-                <SelectItem value="published">公開済み</SelectItem>
-                <SelectItem value="draft">未公開</SelectItem>
-                <SelectItem value="unknown">公開状態不明</SelectItem>
+                {Object.entries(publicationOptions).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -215,18 +232,21 @@ export function Dashboard({
               <Label htmlFor="filter-type">記事の種類（type）</Label>
               <Select
                 value={articleType || ALL}
+                items={articleTypeOptions}
                 onValueChange={(value) => {
                   cancel();
-                  setArticleType(value === ALL ? "" : value);
+                  setArticleType(value === ALL ? "" : (value ?? ""));
                 }}
               >
                 <SelectTrigger id="filter-type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL}>すべて</SelectItem>
-                  <SelectItem value="tech">tech（技術記事）</SelectItem>
-                  <SelectItem value="idea">idea（アイデア）</SelectItem>
+                  {Object.entries(articleTypeOptions).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -235,19 +255,19 @@ export function Dashboard({
             <Label htmlFor="filter-topic">トピック</Label>
             <Select
               value={topic || ALL}
+              items={topicOptions}
               onValueChange={(value) => {
                 cancel();
-                setTopic(value === ALL ? "" : value);
+                setTopic(value === ALL ? "" : (value ?? ""));
               }}
             >
               <SelectTrigger id="filter-topic" className="min-w-0 max-w-64">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>すべて</SelectItem>
-                {topics.map((value) => (
+                {topicOptions.map(({ value, label }) => (
                   <SelectItem key={value} value={value}>
-                    {value}
+                    {label}
                   </SelectItem>
                 ))}
               </SelectContent>

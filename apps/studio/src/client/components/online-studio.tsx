@@ -11,7 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { BookOpen, LogIn, Layers3, PenLine } from "lucide-react";
 import { StudioMark } from "@/components/studio-mark";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import type { PreviewLayout } from "@/components/live-zenn-preview";
 import { Studio } from "@/studio";
@@ -188,12 +188,14 @@ export function OnlineStudio() {
                 </span>
               </div>
             </div>
-            <Button asChild size="lg" className="w-full">
-              <a href="/auth/login">
-                <LogIn />
-                GitHubでログイン
-              </a>
-            </Button>
+            <a
+              data-slot="button"
+              href="/auth/login"
+              className={buttonVariants({ size: "lg", className: "w-full" })}
+            >
+              <LogIn />
+              GitHubでログイン
+            </a>
             <p className="text-sm leading-relaxed text-muted-foreground">
               非公開リポジトリの編集にrepo権限を使用します。認可画面で対象アプリと権限を確認してください。
             </p>

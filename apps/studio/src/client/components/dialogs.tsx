@@ -67,6 +67,8 @@ export function useDialogs() {
 export function DialogProvider({ children }: { children: ReactNode }) {
   const [form, setForm] = useState<AskOptions | null>(null);
   const [question, setQuestion] = useState<ConfirmOptions | null>(null);
+  const firstField = useRef<HTMLInputElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
   const resolveForm = useRef<(values: Values | null) => void>(() => {});
   const resolveQuestion = useRef<(answer: boolean) => void>(() => {});
 
@@ -119,7 +121,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
           if (!open) closeForm(null);
         }}
       >
-        <DialogContent>
+        <DialogContent initialFocus={firstField}>
           {form && (
             <form onSubmit={submit} className="grid gap-4">
               <DialogHeader>
@@ -134,7 +136,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                     name={field.name}
                     placeholder={field.placeholder}
                     required={!field.optional}
-                    autoFocus={index === 0}
+                    ref={index === 0 ? firstField : undefined}
                     autoComplete="off"
                   />
                 </div>
@@ -155,7 +157,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
           if (!open) answer(false);
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent initialFocus={cancelButton}>
           <AlertDialogHeader>
             <AlertDialogTitle>{question?.title}</AlertDialogTitle>
             {question?.description && (
@@ -163,7 +165,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
             )}
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => answer(false)}>キャンセル</AlertDialogCancel>
+            <AlertDialogCancel ref={cancelButton}>キャンセル</AlertDialogCancel>
             <AlertDialogAction
               variant={question?.destructive ? "destructive" : "default"}
               onClick={() => answer(true)}

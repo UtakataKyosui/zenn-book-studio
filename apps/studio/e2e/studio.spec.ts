@@ -17,10 +17,18 @@ test("Dashboardから本を検索して編集し、未保存の変更を確認�
   await page.getByRole("textbox", { name: "記事・本を検索" }).fill("共通の本");
   await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
   await page.locator("#source").fill("未保存の編集");
-  await page.getByRole("button", { name: "原稿一覧に戻る" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "キャンセル" }).click();
+  const back = page.getByRole("button", { name: "原稿一覧に戻る" });
+  await back.press("Enter");
+  const confirmation = page.getByRole("alertdialog");
+  await expect(confirmation.getByRole("button", { name: "キャンセル" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirmation).toBeHidden();
+  await expect(back).toBeFocused();
   await expect(page.locator("#source")).toHaveValue("未保存の編集");
-  await page.getByRole("button", { name: "原稿一覧に戻る" }).click();
+  await back.click();
+  await confirmation.getByRole("button", { name: "キャンセル" }).click();
+  await expect(page.locator("#source")).toHaveValue("未保存の編集");
+  await back.click();
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "破棄する", exact: true })
@@ -218,13 +226,18 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   // The local CLI shows a registration command for the manuscripts it serves.
   const guide = dialog.locator("#mcp-guide");
   await expect(guide.getByText("ローカルで利用")).toHaveCount(0);
-  await guide.getByRole("button", { name: /MCP 連携/ }).click();
-  await expect(guide.locator("pre")).toContainText(
+  const guideTrigger = guide.getByRole("button", { name: /MCP 連携/ });
+  await guideTrigger.press("Enter");
+  await expect(guideTrigger).toHaveAttribute("aria-expanded", "true");
+  await expect(guide.getByRole("tabpanel", { name: "Claude Code" }).locator("pre")).toContainText(
     /^claude mcp add zenn-book-studio -- \S+ \S*cli\.mjs mcp \S+$/,
   );
   await guide.getByRole("tab", { name: "Claude Desktop" }).click();
-  await expect(guide.locator("pre")).toContainText('"mcpServers"');
-  await guide.getByRole("button", { name: /MCP 連携/ }).click();
+  await expect(
+    guide.getByRole("tabpanel", { name: "Claude Desktop" }).locator("pre"),
+  ).toContainText('"mcpServers"');
+  await guideTrigger.press("Space");
+  await expect(guideTrigger).toHaveAttribute("aria-expanded", "false");
   await dialog.getByLabel("依頼内容").selectOption("rewrite");
   const generate = dialog.getByRole("button", { name: "提案を生成" });
   await expect(generate).toBeDisabled();
@@ -492,7 +505,9 @@ test("Dashboardのタブで本と記事の一覧を切り替える", async ({ pa
   await page.goto("/");
   await expect(page.locator('[data-dashboard-id="books/demo/config.yaml"]')).toBeVisible();
   await expect(page.locator('[data-dashboard-id="articles/hello.md"]')).toHaveCount(0);
-  await page.getByRole("tab", { name: /^記事/ }).click();
+  await page.getByRole("tab", { name: /^本/ }).press("ArrowRight");
+  await expect(page.getByRole("tab", { name: /^記事/ })).toBeFocused();
+  await expect(page.getByRole("tab", { name: /^記事/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator('[data-dashboard-id="articles/hello.md"]')).toBeVisible();
   await expect(page.getByRole("heading", { name: "サンプル記事" })).toBeVisible();
   await page.getByRole("textbox", { name: "記事・本を検索" }).fill("サンプル記事");
@@ -502,6 +517,30 @@ test("Dashboardのタブで本と記事の一覧を切り替える", async ({ pa
   await expect(page.getByText("一致する記事・本がありません。")).toBeVisible();
   await page.getByRole("tab", { name: /^本/ }).click();
   await expect(page.locator('[data-dashboard-id="books/demo/config.yaml"]')).toBeVisible();
+});
+
+test("公開状態のフィルターをキーボードで選択・閉じる", async ({ page }) => {
+  await page.goto("/");
+  const trigger = page.getByRole("combobox", { name: "公開状態" });
+  const value = trigger.locator('[data-slot="select-value"]');
+  await expect(value).toHaveText("すべて");
+  await trigger.press("Enter");
+  const list = page.getByRole("listbox");
+  const published = list.getByRole("option", { name: "公開済み" });
+  await expect(list).toBeVisible();
+  const [triggerBox, popupBox] = await Promise.all([trigger.boundingBox(), list.boundingBox()]);
+  expect(Math.abs(popupBox!.x - triggerBox!.x)).toBeLessThan(triggerBox!.width);
+  expect(Math.abs(popupBox!.y - triggerBox!.y)).toBeLessThan(popupBox!.height);
+  await page.keyboard.press("ArrowDown");
+  await expect(published).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(value).toHaveText("公開済み");
+  await expect(trigger).toBeFocused();
+  await trigger.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+  await expect(value).toHaveText("公開済み");
+  await expect(trigger).toBeFocused();
 });
 
 test("スマホ幅では章の一覧を畳み、保存ボタンを画面上部に固定する", async ({ page }) => {

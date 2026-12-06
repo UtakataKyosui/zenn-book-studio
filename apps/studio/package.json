@@ -38,6 +38,7 @@
   },
   "devDependencies": {
     "@ai-sdk/provider": "catalog:",
+    "@base-ui/react": "catalog:",
     "@cloudflare/vite-plugin": "catalog:",
     "@huggingface/transformers": "catalog:",
     "@playwright/test": "^1.65.1",
@@ -60,7 +61,6 @@
     "lucide-react": "^1.83.0",
     "markdownlint": "catalog:",
     "orval": "catalog:",
-    "radix-ui": "^1.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "shadcn": "catalog:",
