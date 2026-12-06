@@ -121,6 +121,42 @@ AI 執筆補助の Workers AI のモデルは、Worker の `AI` バインディ�
 原稿・画像を配信するすべてのルートをWorkerが認証します。`cloudflare.config.ts` の `assets.runWorkerFirst: true` を外さないでください。外すと、静的ファイルとして一致したパスが認証なしで返ります。
 利用規約（`/terms`）とプライバシーポリシー（`/privacy`）は、ログイン前にも読めるよう、`apps/studio/public/` の `terms.html`・`privacy.html` を静的アセットとして認証なしで返します。運営者や連絡先を変える場合は、この2つのファイルを編集します。
 
+## セキュリティヘッダー
+
+Workerは全てのレスポンスに次のヘッダーを付けます。実装は `apps/studio/src/cloud/security-headers.ts` です。ローカルCLIはHTTPで配信するため、ここで付けるHSTSの対象外です。
+
+- `Content-Security-Policy`: 同一オリジンを基本に、Wasm・Web Worker・Zennの埋め込み・意味検索のモデル取得だけを許可します。
+- `Strict-Transport-Security`: `max-age=31536000` です。
+- `Permissions-Policy`: カメラ、マイク、位置情報、決済、USB、加速度・ジャイロ・磁気センサーを無効にします。
+- `X-Content-Type-Options`: `nosniff` です。
+- `Referrer-Policy`: `same-origin` です。
+
+CSPには `frame-ancestors 'none'` を含め、他サイトのiframeへの埋め込み（クリックジャッキング）を防ぎます。
+`script-src` に `unsafe-eval` と `unsafe-inline` は許可しません。許可するのはTypstの `wasm-unsafe-eval` と、Vditorのアイコン用インラインスクリプトのハッシュだけです。
+Vditorを更新すると `tests/cloud/security-headers.test.ts` が失敗するので、ハッシュを新しいアイコンファイルのものへ更新してください。
+Typstの組版は `new Function` を使うため、`vite.config.ts` の `typstWithoutEval` でビルド時に置き換えています。
+意味検索はモデルを `huggingface.co` と `hf.co` から、ONNX Runtimeを `cdn.jsdelivr.net` から取得するため、`connect-src` と `script-src` に許可しています。
+ZennプレビューのiframeはCSPを継承するため、`img-src` は `https:`、`frame-src` は `https://embed.zenn.studio` を許可します。
+自前の `Content-Security-Policy` を持つレスポンスは、そのまま返します。
+
+### CSP_MODE
+
+環境変数 `CSP_MODE` でCSPを強制するか、報告だけにするかを切り替えます。`apps/studio/cloudflare.config.ts` で `bindings.secret()` として宣言しているため、デプロイしても設定済みの値は消えません。
+
+- 未設定、または `report-only` 以外: `Content-Security-Policy` で強制します（既定）。
+- `report-only`: 全体を `Content-Security-Policy-Report-Only` で報告するだけにします。`frame-ancestors 'none'` だけは強制します。
+
+Report-Onlyでは `frame-ancestors` が適用されないため、クリックジャッキングの防止は強制のまま残しています。
+新しい機能を追加する前など、ブロックされる可能性を確認したいときは、一時的に `report-only` を設定します。`cf workers secrets update CSP_MODE --worker zenn-book-studio --text report-only` で切り替え、確認後は `--text enforce` で強制へ戻します。
+
+### 違反の見つけ方
+
+ブラウザの開発者ツールのConsoleに、`Refused to ...` または `[Report Only] Refused to ...` と、違反したディレクティブが表示されます。
+Web Workerの違反は、開発者ツールで対象のWorkerを選んで確認します。
+
+E2Eは、オンライン版と同じCSPをローカルサーバーに付けて実行します。`apps/studio/e2e/fixtures.ts` がConsoleのCSP違反を集め、1件でもあればテストを失敗にします。
+CSPを変えたら `vp run @utakatakyosui/zenn-book-studio#test:e2e` を実行してください。
+
 ## エラー監視とレート制限
 
 どちらも `apps/studio/cloudflare.config.ts` に宣言してあり、デプロイで有効になります。外部のエラー監視サービスと追加のSecretは不要です。
@@ -243,6 +279,7 @@ Worker名は `cloudflare.config.ts` の `name`（`zenn-book-studio`）です。�
 7. GitHub Appのインストール時に原稿リポジトリだけを選び、一覧にそのリポジトリだけが出ること、選ばなかったリポジトリを `owner/repo` で直接入力しても開けないことを確認します。
 8. GitHubのInstalled GitHub Appsで、権限がContentsのRead and writeとMetadataのRead-onlyだけであることを確認します。
 9. アクセストークンの期限（8時間）が過ぎた後も、再ログインなしで保存できることを確認します。
+10. `curl -I <APP_ORIGIN>/` で、`Content-Security-Policy`（`frame-ancestors 'none'` を含む）、`Strict-Transport-Security`、`Permissions-Policy` が付くことを確認します。
 
 公開URLが変わる場合は、同じWorkerのHTTPSオリジンをGitHub AppのHomepage URL・Setup URLと `APP_ORIGIN` に設定し、Callback URLをそのオリジンの `/auth/callback` に更新します。切り替え先ですべての動作確認が通った後に、旧Pagesプロジェクトを削除します。
 

@@ -92,6 +92,7 @@ import {
   type Snapshot,
 } from "./github.ts";
 import { withOgp } from "./ogp.ts";
+import { applySecurityHeaders, cspMode } from "./security-headers.ts";
 
 export { GithubTokenRefresh } from "./auth.ts";
 
@@ -758,8 +759,7 @@ export default {
         ? "public, max-age=31536000, immutable"
         : (response.headers.get("Cache-Control") ?? "no-store"),
     );
-    result.headers.set("X-Content-Type-Options", "nosniff");
-    result.headers.set("Referrer-Policy", "same-origin");
+    applySecurityHeaders(result.headers, cspMode(env.CSP_MODE));
     return result;
   },
 };

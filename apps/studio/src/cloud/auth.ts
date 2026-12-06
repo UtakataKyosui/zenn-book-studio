@@ -16,6 +16,8 @@ export interface CloudEnv extends RateLimitEnv {
   CLOUDFLARE_CLIENT_SECRET?: string;
   /** Space-separated OAuth scopes to request, when the client was registered with others. */
   CLOUDFLARE_OAUTH_SCOPES?: string;
+  /** `report-only` reports Content-Security-Policy violations without blocking; otherwise it is enforced. */
+  CSP_MODE?: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
 
