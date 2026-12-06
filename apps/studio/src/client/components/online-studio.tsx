@@ -1,5 +1,6 @@
 import { Alert } from "@/components/ui/alert";
 import { RepositorySettings } from "@/components/repository-settings";
+import { SupportContact } from "@/components/support-contact";
 import {
   Dialog,
   DialogContent,
@@ -11,6 +12,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { BookOpen, LogIn, Layers3, PenLine } from "lucide-react";
 import { StudioMark } from "@/components/studio-mark";
+import { WelcomeAbout, WelcomeFooter } from "@/components/welcome-about";
+import { WelcomePermissions } from "@/components/welcome-permissions";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import type { PreviewLayout } from "@/components/live-zenn-preview";
@@ -64,6 +67,7 @@ export function OnlineStudio() {
     return (
       <Alert variant="destructive" className="m-6 w-auto">
         {session.error.message}
+        <SupportContact className="block" />
       </Alert>
     );
   const user = session.data;
@@ -206,9 +210,12 @@ export function OnlineStudio() {
               GitHubでログイン
             </a>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              非公開リポジトリの編集にrepo権限を使用します。認可画面で対象アプリと権限を確認してください。
+              インストール時に選んだ原稿リポジトリだけを対象にします。要求する権限はContents（読み書き）とMetadata（読み取り）のみで、原稿の読み書きに使います。
             </p>
           </section>
+          <WelcomeAbout />
+          <WelcomePermissions />
+          <WelcomeFooter />
         </main>
       ) : !user.repo ? (
         <main className="repository-card mx-auto grid w-full max-w-xl gap-5 p-8">
