@@ -27,6 +27,16 @@ Worker では、`workers-ai/@cf/...` のモデルを `agents/models/ai-sdk` の 
 - `review` の構造化出力は、`response_format: json_schema` として REST API に渡ります。完了理由は `stop` に正規化され、`length` は他の提供元と同じく 422 になります。
 - `collectLog: false` は AI Gateway のリクエストログに原稿を残さない設定です。
 
+## 保存前チェックの自動実行
+
+保存前チェックで「保存のたびに AI 校正を開く」を選んでいると、AI 校正のダイアログは、入力なしで送れるモデルが選ばれた時点で校正を自動で始めます。入力なしで送れるのは、そのモデルの提供元のキーが保存済みのとき、または Workers AI を Cloudflare のログインで使えるときです。どのモデルで始めるかは `apps/studio/src/client/lib/writing-model.ts` の `resolveWritingModel` が決め、入力なしで送れるかは `modelReady` が答えます。
+
+- 最後に選んだモデルは `localStorage` の `zenn-studio:writing-model` に覚えます。覚えたモデルが使える状態なら、そのモデルで始め、自動実行の対象にします。
+- 覚えたモデルが Workers AI で、この環境では使えないときは、Claude Sonnet 5.5 で始めます。
+- 選んだことがなければ Claude Sonnet 5.5 で始めます。Claude のキーが未保存で Workers AI を使えるときだけ、gpt-oss-120b で始めます。
+- Workers AI を使えるかどうかは `workersAiUsable` だけが判断します。いまはサーバーが `/api/writing-keys` で返す `workersAi` を見ます。ローカル版は資格情報を手で入力するため、常に使えない扱いで、自動実行しません。
+- キーが未保存の提供元のモデルを選んでいるときは、自動実行しません。キーを入力して「yomiyasu・tsuzuriでチェック」を押します。
+
 ## 推敲の自己修正
 
 Zenn 記法の目印が欠けた・重複した・展開された案は、失敗の理由（`problem`）と元の案（`rejected`）をモデルに渡して1回だけ作り直させます。作り直しても直らなければ 422 です。YAML ヘッダーを含む案は作り直さずに 422 にします。
