@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/dialog";
 import { StudioMark } from "@/components/studio-mark";
 import { Dashboard } from "@/components/dashboard";
+import { SupportContact } from "@/components/support-contact";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -892,7 +893,11 @@ export function Studio({
         className="block min-h-6 border-b bg-background px-4 py-1 text-sm text-muted-foreground"
       >
         {status ||
-          library.error?.message ||
+          (library.error && (
+            <>
+              {library.error.message} <SupportContact />
+            </>
+          )) ||
           (active
             ? ""
             : "原稿を選んで執筆をはじめましょう。変更は「保存」（Ctrl+S / ⌘S）で反映されます。")}
