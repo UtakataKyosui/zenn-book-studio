@@ -37,6 +37,21 @@ test("Dashboardから本を検索して編集し、未保存の変更を確認�
   await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
 });
 
+test("ヘルプから使い方を読み、Issue とリポジトリへのリンクを開ける", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "ヘルプ" }).click();
+  const dialog = page.getByRole("dialog", { name: "ヘルプ" });
+  await expect(dialog.getByRole("heading", { name: "AI の提案を本文に反映する" })).toBeVisible();
+  const repository = "https://github.com/UtakataKyosui/zenn-book-studio";
+  await expect(dialog.getByRole("link", { name: /Issue を立てる/ })).toHaveAttribute(
+    "href",
+    repository + "/issues/new",
+  );
+  await expect(dialog.getByRole("link", { name: repository })).toHaveAttribute("href", repository);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
 test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const errors: string[] = [];

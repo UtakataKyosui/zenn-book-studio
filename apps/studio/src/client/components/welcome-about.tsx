@@ -1,6 +1,5 @@
 import { ClipboardCheck, GitBranch, Printer, Search, Smartphone, Sparkles } from "lucide-react";
-
-const repository = "https://github.com/UtakataKyosui/zenn-book-studio";
+import { repositoryUrl as repository } from "../../shared/support";
 
 const features = [
   {

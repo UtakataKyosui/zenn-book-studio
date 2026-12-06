@@ -9,6 +9,7 @@ import {
 import { StudioMark } from "@/components/studio-mark";
 import { Dashboard } from "@/components/dashboard";
 import { SupportContact } from "@/components/support-contact";
+import { HelpDialog } from "@/components/help-dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -18,6 +19,7 @@ import {
   FilePlus,
   FileText,
   ImagePlus,
+  LifeBuoy,
   ListTree,
   Pencil,
   Printer,
@@ -151,6 +153,7 @@ export function Studio({
   } | null>(null);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [printOpen, setPrintOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   /** On narrow screens the book's chapter list opens as a drawer so the editor keeps its place. */
   const [outlineOpen, setOutlineOpen] = useState(false);
   const inputFrame = useRef(0);
@@ -1089,7 +1092,17 @@ export function Studio({
               <span className="max-sm:sr-only">設定</span>
             </a>
           )}
+          <Button
+            variant="ghost"
+            title="使い方・不具合の報告"
+            aria-haspopup="dialog"
+            onClick={() => setHelpOpen(true)}
+          >
+            <LifeBuoy />
+            <span className="max-sm:sr-only">ヘルプ</span>
+          </Button>
         </div>
+        <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
       </header>
       <output
         id="status"
