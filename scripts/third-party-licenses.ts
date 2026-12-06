@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Plugin } from "vite-plus";
 
 export const thirdPartyLicensesFile = "THIRD_PARTY_LICENSES.txt";
@@ -7,17 +7,14 @@ export const thirdPartyLicensesFile = "THIRD_PARTY_LICENSES.txt";
 type Package = { name: string; version: string; license: string; text: string };
 
 const licenseFile = /^(licen[cs]e|copying|notice)(\.|-|$)/i;
+// Apache-2.0 requires a copy of the license even when a package ships none.
+const fullTexts: Record<string, string> = {
+  "Apache-2.0": readFileSync(new URL("./licenses/Apache-2.0.txt", import.meta.url), "utf8").trim(),
+};
 // Packages that web workers bundle, added to the client's notice file.
 const workerPackages = new Map<string, Package>();
 
-function packageOf(id: string): Package | undefined {
-  const path = id.replace(/^\0/, "").replace(/\?.*$/, "").replaceAll("\\", "/");
-  const at = path.lastIndexOf("/node_modules/");
-  if (at < 0) return;
-  const rest = path.slice(at + "/node_modules/".length).split("/");
-  const name = rest[0]?.startsWith("@") ? rest.slice(0, 2).join("/") : rest[0];
-  if (!name) return;
-  const dir = path.slice(0, at) + "/node_modules/" + name;
+function packageAt(dir: string): Package | undefined {
   const manifest = join(dir, "package.json");
   if (!existsSync(manifest)) return;
   const pkg = JSON.parse(readFileSync(manifest, "utf8")) as {
@@ -31,11 +28,24 @@ function packageOf(id: string): Package | undefined {
     .sort()
     .map((file) => readFileSync(join(dir, file), "utf8").trim());
   return {
-    name: pkg.name ?? name,
+    name: pkg.name ?? dir,
     version: pkg.version ?? "",
     license,
-    text: texts.join("\n\n") || `(No license file in the package. License: ${license})`,
+    text:
+      texts.join("\n\n") ||
+      fullTexts[license] ||
+      `(No license file in the package. License: ${license})`,
   };
+}
+
+function packageOf(id: string): Package | undefined {
+  const path = id.replace(/^\0/, "").replace(/\?.*$/, "").replaceAll("\\", "/");
+  const at = path.lastIndexOf("/node_modules/");
+  if (at < 0) return;
+  const rest = path.slice(at + "/node_modules/".length).split("/");
+  const name = rest[0]?.startsWith("@") ? rest.slice(0, 2).join("/") : rest[0];
+  if (!name) return;
+  return packageAt(path.slice(0, at) + "/node_modules/" + name);
 }
 
 function collect(moduleIds: Iterable<string>, into: Map<string, Package>) {
@@ -56,8 +66,11 @@ function render(packages: Map<string, Package>) {
   );
 }
 
-/** Writes the licenses of the packages bundled into this output to THIRD_PARTY_LICENSES.txt. */
-export function thirdPartyLicenses(): Plugin {
+/**
+ * Writes the licenses of the packages bundled into this output to THIRD_PARTY_LICENSES.txt.
+ * `extraPackages` lists the package.json paths of code that other tools add to the output.
+ */
+export function thirdPartyLicenses(extraPackages: string[] = []): Plugin {
   return {
     name: "third-party-licenses",
     apply: "build",
@@ -65,8 +78,13 @@ export function thirdPartyLicenses(): Plugin {
       const packages = new Map<string, Package>();
       for (const output of Object.values(bundle))
         if (output.type === "chunk") collect(output.moduleIds, packages);
-      if (this.environment?.name === "client")
+      if (this.environment?.name === "client") {
         for (const [key, pkg] of workerPackages) packages.set(key, pkg);
+        for (const manifest of extraPackages) {
+          const pkg = packageAt(dirname(manifest));
+          if (pkg) packages.set(`${pkg.name}@${pkg.version}`, pkg);
+        }
+      }
       if (packages.size === 0) return;
       this.emitFile({ type: "asset", fileName: thirdPartyLicensesFile, source: render(packages) });
     },

@@ -1,8 +1,9 @@
-The upstream repository (https://github.com/vercel-labs/agent-skills) declares the MIT License in its README.
+The upstream repository (https://github.com/vercel-labs/agent-skills) declares the MIT License in its README. The copyright holder is the author
+in the skill's SKILL.md metadata (vercel).
 
 MIT License
 
-Copyright (c) 2026 Vercel, Inc.
+Copyright (c) Vercel
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

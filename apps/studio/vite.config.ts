@@ -1,6 +1,7 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { cpSync, existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { defineConfig, lazyPlugins } from "vite-plus";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
@@ -13,6 +14,13 @@ import {
 } from "../../scripts/third-party-licenses.ts";
 
 const dir = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+// vite-plugin-pwa bundles these into workbox-*.js outside the client build's module graph.
+const workboxRequire = createRequire(createRequire(import.meta.url).resolve("vite-plugin-pwa"));
+const workbox = createRequire(workboxRequire.resolve("workbox-build"));
+const workboxPackages = ["core", "expiration", "precaching", "routing", "strategies"].map((name) =>
+  workbox.resolve(`workbox-${name}/package.json`),
+);
 
 // Both Markdown parsers select DOM-based entity decoders for "browser".
 // Workers have no document; use the packages' equivalent table-based decoders.
@@ -91,7 +99,7 @@ export default defineConfig({
     studioDevServer(devManuscripts),
     pwa(),
     ...cloudflareWorker(),
-    thirdPartyLicenses(),
+    thirdPartyLicenses(workboxPackages),
   ]),
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
   worker: {
