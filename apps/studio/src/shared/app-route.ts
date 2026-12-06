@@ -18,7 +18,7 @@ function segment(raw: string) {
 
 /**
  * Maps a URL path to a screen: `/articles/<slug>`, `/books/<slug>/<chapter>` (`.md` omitted;
- * `config.yaml` and `print.yaml` keep their names) and `/settings`. Returns null for any other path
+ * `config.yaml`, `print.yaml` and Markdown with ambiguous suffixes keep their extensions) and `/settings`. Returns null for any other path
  * except `/`, which is the dashboard.
  */
 export function parseAppRoute(pathname: string): AppRoute | null {
@@ -28,19 +28,24 @@ export function parseAppRoute(pathname: string): AppRoute | null {
   const names = parts.slice(1).map(segment);
   if (names.some((name) => name === null)) return null;
   if (parts[0] === "articles" && names.length === 1 && !names[0]!.endsWith(".yaml"))
-    return { page: "manuscript", id: "articles/" + names[0] + ".md" };
+    return { page: "manuscript", id: "articles/" + markdownFile(names[0]!) };
   if (parts[0] === "books" && names.length === 2) {
-    const file = names[1]!.endsWith(".yaml") ? names[1] : names[1] + ".md";
+    const file = names[1]!.endsWith(".yaml") ? names[1] : markdownFile(names[1]!);
     return { page: "manuscript", id: "books/" + names[0] + "/" + file };
   }
   return null;
+}
+
+function markdownFile(name: string) {
+  return name.endsWith(".md") ? name : name + ".md";
 }
 
 /** The URL path of a screen. */
 export function appRoutePath(route: AppRoute) {
   if (route.page === "settings") return settingsPath;
   if (route.page === "dashboard") return "/";
-  return "/" + route.id.replace(/\.md$/, "").split("/").map(encodeURIComponent).join("/");
+  const id = /(?:\.yaml|\.md)\.md$/.test(route.id) ? route.id : route.id.replace(/\.md$/, "");
+  return "/" + id.split("/").map(encodeURIComponent).join("/");
 }
 
 /** Whether the path is a screen of the app rather than an API route or a file. */

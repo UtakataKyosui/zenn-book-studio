@@ -462,8 +462,8 @@ test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存
   await page.getByRole("tab", { name: /^記事/ }).click();
   await page.locator('[data-dashboard-id="articles/demo.md"]').click();
   await expect(page.getByTestId("active-file")).toHaveText("articles/demo.md");
-  // Articles get the same sidebar as books, listing the other articles.
-  await expect(page.locator('.manuscript-sidebar [data-id="articles/demo.md"]')).toBeVisible();
+  // Articles use the full width; other articles are reached from the dashboard.
+  await expect(page.locator(".manuscript-sidebar")).toHaveCount(0);
   await page.getByRole("link", { name: "設定", exact: true }).press("Enter");
   await expect(page.getByRole("heading", { name: "ワークスペース設定" })).toBeVisible();
   await page.getByRole("link", { name: "編集に戻る" }).press("Enter");

@@ -5,7 +5,14 @@ import { appRoutePath, parseAppRoute, type AppRoute } from "../src/shared/app-ro
 const ids = [
   "articles/hello-world.md",
   "articles/v1.0.md",
+  "articles/setup.yaml.md",
+  "articles/setup.yaml.md.md",
+  "articles/notes.md.md",
   "books/demo/intro.md",
+  "books/demo/setup.yaml.md",
+  "books/demo/config.yaml.md",
+  "books/demo/print.yaml.md",
+  "books/demo/setup.yaml.md.md",
   "books/demo/config.yaml",
   "books/demo/print.yaml",
 ];
