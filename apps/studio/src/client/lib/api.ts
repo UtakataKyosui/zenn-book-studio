@@ -10,6 +10,7 @@ import {
   CreateChapterResponse,
   type GenerateWritingSuggestionBody,
   GetBookSnapshotResponse,
+  GetCloudflareStatusResponse,
   GetLibraryResponse,
   GetOriginBranchResponse,
   GetPreviewResponse,
@@ -18,6 +19,7 @@ import {
   GetWritingKeysResponse,
   ListRepositoriesResponse,
   ListBranchesResponse,
+  StartCloudflareLoginResponse,
   type UpdateWritingKeyBody,
 } from "../../shared/api.zod.ts";
 
@@ -153,6 +155,17 @@ export const apiEffect = {
   updateWritingKey: (body: z.input<typeof UpdateWritingKeyBody>) =>
     request("/api/writing-keys", send("PUT", body)).pipe(Effect.asVoid),
   cloudflareLogout: () => request("/auth/cloudflare/logout", send("POST", {})).pipe(Effect.asVoid),
+  /** The local server's Cloudflare sign-in. The online Worker has no such API; it uses /auth/cloudflare/*. */
+  localCloudflareStatus: () => json(GetCloudflareStatusResponse, "/api/cloudflare/status"),
+  /** The URL Cloudflare asks the writer to authorize at; `returnTo` is the path to come back to. */
+  startLocalCloudflareLogin: (returnTo: string) =>
+    json(StartCloudflareLoginResponse, "/api/cloudflare/login", send("POST", { returnTo })).pipe(
+      Effect.map(({ url }) => url),
+    ),
+  selectLocalCloudflareAccount: (accountId: string) =>
+    request("/api/cloudflare/account", send("POST", { accountId })).pipe(Effect.asVoid),
+  localCloudflareLogout: () =>
+    request("/api/cloudflare/logout", send("POST", {})).pipe(Effect.asVoid),
   styleGuide: () => json(GetStyleGuideResponse, "/api/style-guide"),
   writingSuggestion: (body: z.input<typeof GenerateWritingSuggestionBody>, signal: AbortSignal) =>
     text("/api/writing-assist", { ...send("POST", body), signal }),

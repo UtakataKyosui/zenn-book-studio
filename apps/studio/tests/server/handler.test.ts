@@ -3,20 +3,40 @@ import { coverBase64 } from "../../src/shared/book-cover.ts";
 import { afterEach, onTestFinished, test, vi } from "vite-plus/test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { openLibrary } from "@utakatakyosui/zenn-book-core";
 import { createStudioHandler } from "../../src/server/handler.ts";
+import {
+  createCloudflareOAuth,
+  loginRequiredMessage,
+  type CloudflareOAuth,
+} from "../../src/server/cloudflare-oauth.ts";
+import { writingProgressType } from "../../src/shared/writing-progress.ts";
 
-async function start() {
+async function start(cloudflareOAuth?: CloudflareOAuth) {
   const root = mkdtempSync(join(tmpdir(), "studio-api-"));
   const library = openLibrary(root);
   const server = createServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const origin = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
-  const handle = createStudioHandler({ library, origin, zennUrl: "http://127.0.0.1:1" });
+  const handle = createStudioHandler({
+    library,
+    origin,
+    zennUrl: "http://127.0.0.1:1",
+    // The environment of whoever runs the tests must not switch sign-in on, nor reach their config directory.
+    cloudflareOAuth: cloudflareOAuth ?? createCloudflareOAuth({ clientId: "", sessionOnly: true }),
+  });
   server.on("request", async (req, res) => {
     if (!(await handle(req, res))) {
       res.writeHead(418);
@@ -375,4 +395,214 @@ test("ローカル版は入力した資格情報で Cloudflare の REST API だ�
     assert.equal(new Headers(init?.headers).get("authorization"), "Bearer cf-token");
   }
   assert.match(String(upstream.mock.calls[0][1]?.body), /原稿/);
+});
+
+const cloudflareLoginMessage = /ログイン/;
+
+/** Cloudflare's OAuth endpoints and Workers AI. `ai/run` only accepts the tokens in `valid`. */
+function signedInUpstream(origin: string, valid: Set<string>) {
+  const local = fetch;
+  let issued = 0;
+  const runs: { url: string; authorization: string | null }[] = [];
+  const refreshes: string[] = [];
+  vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (request.url.startsWith(origin)) return local(input, init);
+    const url = new URL(request.url);
+    if (url.pathname === "/oauth2/token") {
+      const form = new URLSearchParams(await request.text());
+      if (form.get("grant_type") === "refresh_token") refreshes.push(form.get("refresh_token")!);
+      issued++;
+      return Response.json({
+        access_token: "access-" + issued,
+        refresh_token: "refresh-" + issued,
+        expires_in: 3599,
+      });
+    }
+    if (url.pathname === "/oauth2/revoke") return new Response("{}");
+    if (url.pathname === "/client/v4/accounts")
+      return Response.json({ success: true, result: [{ id: accountId, name: "Personal" }] });
+    runs.push({ url: request.url, authorization: request.headers.get("authorization") });
+    if (!valid.has(request.headers.get("authorization")?.replace("Bearer ", "") ?? ""))
+      return Response.json(
+        { success: false, errors: [{ code: 10000, message: "Authentication error" }] },
+        { status: 401 },
+      );
+    return Response.json({
+      success: true,
+      result: {
+        id: "chatcmpl-test",
+        object: "chat.completion",
+        created: 1,
+        model: "@cf/openai/gpt-oss-120b",
+        choices: [
+          {
+            index: 0,
+            message: { role: "assistant", content: "OAuth の提案" },
+            finish_reason: "stop",
+          },
+        ],
+        usage: { prompt_tokens: 12, completion_tokens: 4, total_tokens: 16 },
+      },
+    });
+  });
+  return { runs, refreshes };
+}
+
+function configuredOAuth() {
+  const dir = mkdtempSync(join(tmpdir(), "studio-cf-handler-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const storePath = join(dir, "cloudflare.json");
+  return { storePath, oauth: createCloudflareOAuth({ clientId: "test-client", storePath }) };
+}
+
+async function signIn(
+  origin: string,
+  post: Awaited<ReturnType<typeof start>>["post"],
+  returnTo = "/",
+) {
+  const login = await post("POST", "/api/cloudflare/login", { returnTo });
+  assert.equal(login.status, 200);
+  const { url } = (await login.json()) as { url: string };
+  const state = new URL(url).searchParams.get("state");
+  const callback = await fetch(origin + "/callback?code=auth-code&state=" + state, {
+    redirect: "manual",
+  });
+  return { url: new URL(url), callback };
+}
+
+test("ローカル版は Cloudflare のクライアントが未設定なら、ログインを断って手入力を求める", async () => {
+  const { call, post } = await start();
+  const status = await (await call("/api/cloudflare/status")).json();
+  assert.deepEqual(status, { configured: false, signedIn: false, sessionOnly: true });
+  const login = await post("POST", "/api/cloudflare/login", {});
+  assert.equal(login.status, 400);
+  assert.match(await login.text(), /ZENN_STUDIO_CF_CLIENT_ID/);
+  const callback = await call("/callback?code=x&state=y");
+  assert.equal(callback.status, 400);
+  assert.match(callback.headers.get("content-type") ?? "", /text\/html/);
+});
+
+test("ローカル版は Cloudflare にログインして、そのアカウントの Workers AI を呼ぶ", async () => {
+  const { oauth, storePath } = configuredOAuth();
+  const { origin, call, post } = await start(oauth);
+  const { runs } = signedInUpstream(origin, new Set(["access-1", "cf-token"]));
+  assert.deepEqual(await (await call("/api/cloudflare/status")).json(), {
+    configured: true,
+    signedIn: false,
+    sessionOnly: false,
+  });
+  assert.equal(
+    (await post("POST", "/api/cloudflare/login", {}, { Origin: "http://evil.example" })).status,
+    403,
+  );
+  const { url, callback } = await signIn(origin, post, "/?book=demo");
+  assert.equal(url.searchParams.get("redirect_uri"), origin + "/callback");
+  assert.equal(callback.status, 302);
+  assert.equal(callback.headers.get("location"), "/?book=demo");
+  assert.deepEqual(await (await call("/api/cloudflare/status")).json(), {
+    configured: true,
+    signedIn: true,
+    accountId,
+    sessionOnly: false,
+  });
+  assert.equal(JSON.parse(readFileSync(storePath, "utf8")).refreshToken, "refresh-1");
+
+  const model = "workers-ai/@cf/openai/gpt-oss-120b";
+  const input = { model, task: "continue", body: "原稿", instruction: "" };
+  const response = await post("POST", "/api/writing-assist", input);
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "OAuth の提案");
+  assert.ok(runs.length > 0);
+  for (const run of runs) {
+    assert.ok(run.url.startsWith(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/`));
+    assert.equal(run.authorization, "Bearer access-1");
+  }
+
+  // Credentials in the request come first.
+  runs.length = 0;
+  const other = "fedcba9876543210fedcba9876543210";
+  const manual = await post("POST", "/api/writing-assist", {
+    ...input,
+    apiKey: "cf-token",
+    accountId: other,
+  });
+  assert.equal(manual.status, 200);
+  assert.ok(runs.every((run) => run.authorization === "Bearer cf-token"));
+  assert.ok(runs.every((run) => run.url.includes("/accounts/" + other + "/")));
+  const half = await post("POST", "/api/writing-assist", { ...input, apiKey: "cf-token" });
+  assert.equal(half.status, 400);
+
+  assert.equal((await post("POST", "/api/cloudflare/logout", {})).status, 204);
+  assert.equal(existsSync(storePath), false);
+  const signedOut = await post("POST", "/api/writing-assist", input);
+  assert.equal(signedOut.status, 401);
+  assert.match(await signedOut.text(), cloudflareLoginMessage);
+});
+
+test("ログインのコールバックは state を 1 回だけ受け付け、失敗は画面に理由を出す", async () => {
+  const { oauth } = configuredOAuth();
+  const { origin, call, post } = await start(oauth);
+  signedInUpstream(origin, new Set());
+  const { url } = await signIn(origin, post);
+  const state = url.searchParams.get("state");
+  const reused = await call("/callback?code=auth-code&state=" + state, { redirect: "manual" });
+  assert.equal(reused.status, 400);
+  assert.match(await reused.text(), /無効か、期限切れ/);
+  const denied = await post("POST", "/api/cloudflare/login", {});
+  const next = new URL(((await denied.json()) as { url: string }).url).searchParams.get("state");
+  // A prefetch with HEAD must not use up the state.
+  assert.equal((await call("/callback?code=x&state=" + next, { method: "HEAD" })).status, 418);
+  const response = await call("/api/cloudflare/callback?error=access_denied&state=" + next);
+  assert.equal(response.status, 400);
+  assert.match(await response.text(), /許可されませんでした/);
+  const html = await (await call("/callback?state=<script>")).text();
+  assert.ok(!html.includes("<script>"));
+});
+
+test("Workers AI が 401 を返したら更新して 1 回だけ再試行し、直らなければログインし直しを促す", async () => {
+  const { oauth } = configuredOAuth();
+  const { origin, post } = await start(oauth);
+  // The first token Cloudflare issued is refused, the refreshed one works.
+  const { runs, refreshes } = signedInUpstream(origin, new Set(["access-2"]));
+  await signIn(origin, post);
+  const model = "workers-ai/@cf/openai/gpt-oss-120b";
+  const input = { model, task: "continue", body: "原稿", instruction: "" };
+  const retried = await post("POST", "/api/writing-assist", input);
+  assert.equal(retried.status, 200);
+  assert.equal(await retried.text(), "OAuth の提案");
+  assert.deepEqual(refreshes, ["refresh-1"]);
+  assert.deepEqual(
+    runs.map((run) => run.authorization),
+    ["Bearer access-1", "Bearer access-2"],
+  );
+
+  // Nothing is accepted any more: one refresh, one retry, then a 401 that asks for a new sign-in.
+  vi.unstubAllGlobals();
+  const failing = signedInUpstream(origin, new Set());
+  const failed = await post("POST", "/api/writing-assist", input);
+  assert.equal(failed.status, 401);
+  assert.equal(await failed.text(), loginRequiredMessage);
+  assert.equal(failing.refreshes.length, 1);
+  assert.equal(failing.runs.length, 2);
+  const review = await post(
+    "POST",
+    "/api/writing-assist",
+    { ...input, task: "review" },
+    { Origin: origin, Accept: "application/json" },
+  );
+  assert.equal(review.status, 401);
+  assert.equal(await review.text(), loginRequiredMessage);
+  const rewrite = await post(
+    "POST",
+    "/api/writing-assist",
+    { ...input, task: "rewrite" },
+    { Origin: origin, Accept: writingProgressType },
+  );
+  const events = (await rewrite.text())
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as { type: string; message?: string });
+  assert.equal(events.at(-1)?.type, "error");
+  assert.equal(events.at(-1)?.message, loginRequiredMessage);
 });

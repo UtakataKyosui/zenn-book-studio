@@ -11,6 +11,8 @@ import {
   GenerateWritingSuggestionBody,
   ListRepositoriesQueryParams,
   GetOriginBranchQueryParams,
+  SelectCloudflareAccountBody,
+  StartCloudflareLoginBody,
   ListBranchesQueryParams,
   UpdateBookCoverBody,
   RenameBookBody,
@@ -31,7 +33,12 @@ import { writingProvider } from "../shared/writing-assist.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
 import { readStyleGuide } from "./style-guide-file.ts";
 import { streamWritingSuggestion } from "./writing-progress.ts";
-import { restWorkersAi } from "./workers-ai-rest.ts";
+import { oauthWorkersAi, restWorkersAi } from "./workers-ai-rest.ts";
+import {
+  CloudflareLoginError,
+  createCloudflareOAuth,
+  type CloudflareOAuth,
+} from "./cloudflare-oauth.ts";
 import {
   generateWritingReview,
   generateWritingSuggestion,
@@ -46,9 +53,19 @@ export interface StudioHandlerOptions {
   origin: string;
   /** Base URL of the zenn-cli preview server shown in the preview pane. */
   zennUrl: string;
+  /** Sign in with Cloudflare for Workers AI. Defaults to one configured from the environment. */
+  cloudflareOAuth?: CloudflareOAuth;
 }
 
 const maxBody = 8 * 1024 * 1024;
+
+const manualCredentialsMessage = "Cloudflare のアカウント ID と API トークンを入力してください";
+
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+
+/** What the writer sees when Cloudflare sends the browser back and the sign-in cannot finish. */
+const loginFailedPage = (message: string) =>
+  `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Cloudflare にログインできませんでした</title><body style="font:16px/1.8 system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem"><h1 style="font-size:1.25rem">Cloudflare にログインできませんでした</h1><p>${escapeHtml(message)}</p><p><a href="/">Studio に戻る</a></p></body></html>`;
 
 export function send(res: ServerResponse, type: string, data: string | Uint8Array, status = 200) {
   res.writeHead(status, {
@@ -82,8 +99,11 @@ export function createStudioHandler({
   workspace,
   origin,
   zennUrl,
+  cloudflareOAuth: oauth = createCloudflareOAuth(),
 }: StudioHandlerOptions) {
   const host = new URL(origin).host;
+  // Cloudflare redirects the browser here, to whichever port this server listens on.
+  const redirectUri = origin + "/callback";
   let writing = false;
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
     try {
@@ -95,6 +115,37 @@ export function createStudioHandler({
       const library = workspace?.library ?? initialLibrary;
       const id = url.searchParams.get("id") ?? "";
       if (req.method === "GET" || req.method === "HEAD") {
+        // A top-level navigation from Cloudflare has no Origin; the state it carries ties it to a sign-in this server started.
+        if (
+          req.method === "GET" &&
+          (url.pathname === "/callback" || url.pathname === "/api/cloudflare/callback")
+        ) {
+          try {
+            const returnTo = await oauth.callback({
+              code: url.searchParams.get("code"),
+              state: url.searchParams.get("state"),
+              error: url.searchParams.get("error"),
+            });
+            res.writeHead(302, { Location: returnTo, "Cache-Control": "no-store" });
+            res.end();
+          } catch (error) {
+            send(
+              res,
+              "text/html; charset=utf-8",
+              loginFailedPage(
+                error instanceof CloudflareLoginError
+                  ? error.message
+                  : "Cloudflare にログインできませんでした。もう一度お試しください",
+              ),
+              error instanceof CloudflareLoginError ? error.status : 500,
+            );
+          }
+          return true;
+        }
+        if (url.pathname === "/api/cloudflare/status") {
+          send(res, "application/json", JSON.stringify(oauth.status()));
+          return true;
+        }
         if (workspace && url.pathname === "/api/session") {
           send(res, "application/json", JSON.stringify(workspace.session()));
           return true;
@@ -195,6 +246,9 @@ export function createStudioHandler({
             "/api/chapters",
             "/api/chapters/delete",
             "/api/writing-assist",
+            "/api/cloudflare/login",
+            "/api/cloudflare/account",
+            "/api/cloudflare/logout",
           ].includes(url.pathname));
       if (mutation) {
         if (req.headers.origin !== origin || req.headers["content-type"] !== "application/json") {
@@ -204,6 +258,30 @@ export function createStudioHandler({
         const data = await readJson(req);
         if (!data) {
           send(res, "text/plain; charset=utf-8", "原稿が大きすぎます", 413);
+          return true;
+        }
+        if (url.pathname === "/api/cloudflare/login") {
+          const { returnTo } = decode(StartCloudflareLoginBody, data, () =>
+            Error("戻り先を確認してください"),
+          );
+          send(
+            res,
+            "application/json",
+            JSON.stringify({ url: oauth.start(redirectUri, returnTo) }),
+          );
+          return true;
+        }
+        if (url.pathname === "/api/cloudflare/account") {
+          const { accountId } = decode(SelectCloudflareAccountBody, data, () =>
+            Error("アカウントを選択してください"),
+          );
+          oauth.selectAccount(accountId);
+          send(res, "text/plain; charset=utf-8", "", 204);
+          return true;
+        }
+        if (url.pathname === "/api/cloudflare/logout") {
+          await oauth.logout();
+          send(res, "text/plain; charset=utf-8", "", 204);
           return true;
         }
         if (url.pathname === "/api/book-cover") {
@@ -224,17 +302,24 @@ export function createStudioHandler({
             Error(invalidWritingRequest),
           );
           const cloudflare = writingProvider(input.model) === "workers-ai";
-          if (cloudflare ? !input.apiKey || !input.accountId : !input.apiKey)
-            throw Error(
-              cloudflare
-                ? "Cloudflare のアカウント ID と API トークンを入力してください"
-                : "選んだ提供元の API キーを入力してください",
-            );
+          // Credentials in the request win; without any, Workers AI runs as the writer signed in with Cloudflare.
+          const manual = !!input.apiKey && !!input.accountId;
+          if (cloudflare) {
+            if (!manual && (input.apiKey || input.accountId)) throw Error(manualCredentialsMessage);
+            if (!manual && !oauth.signedIn) {
+              if (!oauth.configured) throw Error(manualCredentialsMessage);
+              throw new CloudflareLoginError(
+                "Cloudflare にログインするか、アカウント ID と API トークンを入力してください",
+                401,
+              );
+            }
+          } else if (!input.apiKey) throw Error("選んだ提供元の API キーを入力してください");
           // Awaited before the busy check, so nothing runs between the check and `writing = true`.
-          const workersAi =
-            cloudflare && input.accountId && input.apiKey
-              ? await restWorkersAi(input.accountId, input.apiKey)
-              : undefined;
+          const workersAi = !cloudflare
+            ? undefined
+            : manual
+              ? await restWorkersAi(input.accountId!, input.apiKey!)
+              : await oauthWorkersAi(oauth);
           if (writing) {
             send(res, "text/plain; charset=utf-8", "別の提案を生成中です", 409);
             return true;
@@ -330,7 +415,9 @@ export function createStudioHandler({
         res,
         "text/plain; charset=utf-8",
         error instanceof Error ? error.message : String(error),
-        error instanceof WritingGenerationError ? error.status : 400,
+        error instanceof WritingGenerationError || error instanceof CloudflareLoginError
+          ? error.status
+          : 400,
       );
       return true;
     }
