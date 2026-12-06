@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.ts";
 
 for (const online of [false, true]) {
   test(`${online ? "オンライン" : "ローカル"}版でCRLF原稿の指摘位置を正しく選択する`, async ({

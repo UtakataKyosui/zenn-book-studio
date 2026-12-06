@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { test, expect } from "./fixtures.ts";
 
 async function openDraft(page: Page, online: boolean, savedKey = online, workersAi = false) {
   let stored = "---\ntitle: 検査\n---\n# 検証\n\n元の本文です。\n";
@@ -216,6 +217,10 @@ test("保存を伴うプレビューは保存前チェックを確認として�
   page,
 }) => {
   const { writes } = await openDraft(page, false);
+  // The Zenn CLI preview is another origin. Without one, its frame would load the app itself.
+  await page.route("**/books/demo/intro", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<p>Zennプレビュー</p>" }),
+  );
   await page.locator("#web").click();
   const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
   await expect(dialog).toBeVisible();

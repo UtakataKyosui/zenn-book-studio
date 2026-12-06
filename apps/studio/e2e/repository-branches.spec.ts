@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.ts";
 
 for (const local of [false, true]) {
   test(`${local ? "ローカル" : "オンライン"}版でリモートブランチを選び、リポジトリ変更時は選択をリセットする`, async ({
