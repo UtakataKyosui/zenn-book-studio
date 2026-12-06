@@ -175,7 +175,7 @@ test("選んだモデルを覚えて、次に開いたときも選んだまま�
   await openDraft(page, true, false, true);
   await page.getByRole("button", { name: "AI 執筆補助" }).click();
   const dialog = page.getByRole("dialog", { name: "AI 執筆補助" });
-  await expect(dialog.getByLabel("モデル")).toHaveValue("anthropic/claude-sonnet-5-5");
+  await expect(dialog.getByLabel("モデル")).toHaveValue("workers-ai/@cf/openai/gpt-oss-120b");
   await dialog.getByLabel("モデル").selectOption("workers-ai/@cf/zai-org/glm-4.7-flash");
   await page.reload();
   await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();

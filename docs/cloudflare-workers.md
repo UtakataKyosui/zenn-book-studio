@@ -81,6 +81,7 @@ AI 執筆補助の Workers AI のモデルは、Worker の `AI` バインディ�
 別の環境で動作確認する場合は、その環境専用のOAuth AppとSecretを用意し、`APP_ORIGIN` を確認先の固定オリジンに合わせます。
 互換日付は `apps/studio/cloudflare.config.ts` で `2026-11-29` を指定しています。この日付では、Mastra の実行に必要な Node.js 互換機能が既定で有効になります。
 原稿・画像を配信するすべてのルートをWorkerが認証します。`cloudflare.config.ts` の `assets.runWorkerFirst: true` を外さないでください。外すと、静的ファイルとして一致したパスが認証なしで返ります。
+利用規約（`/terms`）とプライバシーポリシー（`/privacy`）は、ログイン前にも読めるよう、`apps/studio/public/` の `terms.html`・`privacy.html` を静的アセットとして認証なしで返します。運営者や連絡先を変える場合は、この2つのファイルを編集します。
 
 ## エラー監視とレート制限
 
