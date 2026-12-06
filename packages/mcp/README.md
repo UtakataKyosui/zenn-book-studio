@@ -24,7 +24,7 @@ Node.js 22.18 以上が必要です。引数には原稿ディレクトリ（`ar
 
 ![AI 執筆補助ダイアログの MCP 連携の案内](../../docs/screenshots/mcp-guide.png)
 
-Studio の CLI は `zenn-book-studio mcp [原稿ディレクトリ]` で MCP サーバーとして起動します。`mcp` という名前の原稿ディレクトリを編集画面で開く場合は `zenn-book-studio ./mcp` と指定してください。npx で起動した Studio では、npm のキャッシュが消えても動くよう、画面の登録コマンドも npx を使います。Studio をインストールしていれば、このパッケージを別に入れる必要はありません。
+Studio の CLI は `zenn-book-studio mcp [原稿ディレクトリ]` で MCP サーバーとして起動します。`mcp` という名前の原稿ディレクトリを編集画面で開く場合は `zenn-book-studio ./mcp` と指定してください。npx で起動した Studio では、npm のキャッシュが消えても動くよう、画面の登録コマンドも npx を使います。その場合の登録先は Studio 本体ではなく、MCP サーバーだけを含むこのパッケージ（`@utakatakyosui/zenn-book-mcp`）です。Studio をインストールしていれば、このパッケージを別に入れる必要はありません。
 
 ```sh
 claude mcp add zenn-book-studio -- npx -y @utakatakyosui/zenn-book-studio mcp /path/to/manuscripts

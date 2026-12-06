@@ -80,7 +80,7 @@ test("オンライン版でキーを保存し、入力なしで提案を生成�
   await guide.getByRole("button", { name: /MCP 連携/ }).click();
   await expect(guide.getByText("オンライン版の画面からは MCP 連携を使えません")).toBeVisible();
   await expect(guide.locator("pre")).toHaveText(
-    "claude mcp add zenn-book-studio -- npx -y @utakatakyosui/zenn-book-studio mcp /path/to/manuscripts",
+    "claude mcp add zenn-book-studio -- npx -y @utakatakyosui/zenn-book-mcp /path/to/manuscripts",
   );
   await guide.getByRole("button", { name: /MCP 連携/ }).click();
   const key = dialog.getByLabel("Claude Console の API キー");
