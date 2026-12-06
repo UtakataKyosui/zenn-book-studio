@@ -37,32 +37,34 @@ function setup(
   const clock = { time: 1_000_000 };
   let count = 0;
   const calls: { url: string; form: URLSearchParams; headers: Headers }[] = [];
-  const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-    const url = String(input);
-    const form = new URLSearchParams(String(init?.body ?? ""));
-    calls.push({ url, form, headers: new Headers(init?.headers) });
-    if (url.endsWith("/oauth2/token")) {
-      if (upstream.token) return upstream.token(form);
-      count++;
-      return Response.json({
-        access_token: "access-" + count,
-        refresh_token: "refresh-" + count,
-        expires_in: 3599,
-      });
-    }
-    if (url.endsWith("/oauth2/revoke")) return new Response("{}");
-    if (url.startsWith("https://api.cloudflare.com/client/v4/accounts"))
-      return (
-        upstream.accounts?.() ??
-        Response.json({ success: true, result: [{ id: accountA, name: "Personal" }] })
-      );
-    throw Error("unexpected request " + url);
-  });
+  // The module only sends a URL string, and form bodies as URLSearchParams.
+  const fetchMock = vi.fn(
+    async (url: string, init?: { headers?: Record<string, string>; body?: URLSearchParams }) => {
+      const form = init?.body ?? new URLSearchParams();
+      calls.push({ url, form, headers: new Headers(init?.headers) });
+      if (url.endsWith("/oauth2/token")) {
+        if (upstream.token) return upstream.token(form);
+        count++;
+        return Response.json({
+          access_token: "access-" + count,
+          refresh_token: "refresh-" + count,
+          expires_in: 3599,
+        });
+      }
+      if (url.endsWith("/oauth2/revoke")) return new Response("{}");
+      if (url.startsWith("https://api.cloudflare.com/client/v4/accounts"))
+        return (
+          upstream.accounts?.() ??
+          Response.json({ success: true, result: [{ id: accountA, name: "Personal" }] })
+        );
+      throw Error("unexpected request " + url);
+    },
+  );
   const create = (extra: { clientId?: string; sessionOnly?: boolean } = {}) =>
     createCloudflareOAuth({
       clientId: "test-client",
       storePath,
-      fetch: fetchMock as typeof fetch,
+      fetch: fetchMock as unknown as typeof fetch,
       now: () => clock.time,
       ...options,
       ...extra,
@@ -361,16 +363,16 @@ test("ログアウトは更新用トークンを失効させ、失効に失敗�
   const { state } = begin(oauth);
   await oauth.callback({ code: "code", state });
   const original = fetchMock.getMockImplementation()!;
-  fetchMock.mockImplementation(async (input, init) => {
-    if (String(input).endsWith("/oauth2/revoke")) throw TypeError("offline");
-    return original(input, init);
+  fetchMock.mockImplementation(async (url, init) => {
+    if (url.endsWith("/oauth2/revoke")) throw TypeError("offline");
+    return original(url, init);
   });
   await oauth.logout();
   assert.equal(oauth.signedIn, false);
   assert.equal(existsSync(storePath), false);
-  const revoked = fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/oauth2/revoke"));
+  const revoked = fetchMock.mock.calls.filter(([url]) => url.endsWith("/oauth2/revoke"));
   assert.equal(revoked.length, 1);
-  assert.equal(new URLSearchParams(String(revoked[0][1]?.body)).get("token"), "refresh-1");
+  assert.equal(revoked[0][1]?.body?.get("token"), "refresh-1");
   await assert.rejects(oauth.accessToken(), { status: 401 });
 });
 
