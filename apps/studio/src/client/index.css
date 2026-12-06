@@ -8,8 +8,8 @@
   --font-heading: var(--font-sans);
   --font-sans: var(--font-japanese), system-ui, sans-serif;
   --font-mono:
-    SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", var(--font-japanese),
-    ui-monospace, monospace;
+    SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", ui-monospace,
+    monospace, var(--font-japanese);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
