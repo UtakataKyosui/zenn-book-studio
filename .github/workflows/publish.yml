@@ -26,6 +26,12 @@ jobs:
           node-version: "24"
           # Release builds must not restore dependency caches populated by CI/PRs.
           cache: false
+      - name: Validate Trusted Publishing toolchain
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major < 22 || (major === 22 && minor < 14)) throw Error("Trusted Publishing requires Node.js 22.14.0 or later");'
+          npm --version | node -e 'const [major, minor, patch] = require("node:fs").readFileSync(0, "utf8").trim().split(".").map(Number); if (major < 11 || (major === 11 && (minor < 5 || (minor === 5 && patch < 1)))) throw Error("Trusted Publishing requires npm 11.5.1 or later");'
       - name: Validate release tag
         # All packages are released together with the tag's version.
         run: |
@@ -45,24 +51,14 @@ jobs:
       - run: ./scripts/verify-packages.sh "$RUNNER_TEMP/packages"
       # pnpm pack replaces workspace: ranges; npm publishes the verified tarballs.
       # Dependencies are published before the packages that use them.
-      - name: Publish with npm Environment token
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Publish with npm Trusted Publishing
+        working-directory: ${{ runner.temp }}
         run: |
           set -euo pipefail
-          if [ -z "${NODE_AUTH_TOKEN//[[:space:]]/}" ]; then
-            echo 'The npm environment must define NPM_TOKEN.' >&2
-            exit 1
-          fi
-          auth_dir=$(mktemp -d "$RUNNER_TEMP/npm-auth.XXXXXX")
-          trap 'rm -rf "$auth_dir"' EXIT
-          export NPM_CONFIG_USERCONFIG="$auth_dir/npmrc"
-          # Store only the variable reference, never the token itself.
-          # shellcheck disable=SC2016
-          printf '%s\n' '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
-          chmod 600 "$NPM_CONFIG_USERCONFIG"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?GitHub OIDC is unavailable}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?GitHub OIDC is unavailable}"
+          unset NODE_AUTH_TOKEN NPM_TOKEN
           destination="$RUNNER_TEMP/packages"
-          cd "$RUNNER_TEMP"
           for name in manuscript core mcp studio; do
-            npm publish "$destination/$name"/*.tgz --access public --provenance --tag latest --registry=https://registry.npmjs.org/ --ignore-scripts
+            npm publish "$destination/$name"/*.tgz --access public --provenance --tag latest --registry=https://registry.npmjs.org/ --ignore-scripts --userconfig=/dev/null --globalconfig=/dev/null
           done
