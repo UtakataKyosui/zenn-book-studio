@@ -176,7 +176,7 @@ export function Dashboard({
         Array.from({ length: Math.min(4, tasks.length) }, async () => {
           while (next < tasks.length && !controller.signal.aborted) {
             const task = tasks[next++]!;
-            task.document.sources.push(await api.read(task.id, controller.signal));
+            task.document.sources.push(await api.readForSearch(task.id, controller.signal));
           }
         }),
       );

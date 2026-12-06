@@ -1,5 +1,6 @@
 import { Alert } from "@/components/ui/alert";
 import { RepositorySettings } from "@/components/repository-settings";
+import { SupportContact } from "@/components/support-contact";
 import {
   Dialog,
   DialogContent,
@@ -57,6 +58,7 @@ export function OnlineStudio() {
     return (
       <Alert variant="destructive" className="m-6 w-auto">
         {session.error.message}
+        <SupportContact className="block" />
       </Alert>
     );
   const user = session.data;
