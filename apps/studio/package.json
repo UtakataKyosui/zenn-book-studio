@@ -1,6 +1,6 @@
 {
   "name": "@utakatakyosui/zenn-book-studio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local Markdown CMS with Zenn and Typst book previews",
   "license": "MIT",
   "repository": {

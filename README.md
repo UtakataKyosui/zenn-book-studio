@@ -99,23 +99,31 @@ CIはmainへのpushとPull Requestで実行します。変更されたファイ�
 
 公開ワークフローは `.github/workflows/publish.yml` です。4パッケージは同じバージョンで同時に公開します。
 `v<version>` タグをpushすると、タグと4つの `package.json` のバージョンが一致する場合だけ、テストとパッケージ検証の後に `manuscript`、`core`、`mcp`、`studio` の順で公開します。
-`pnpm pack` で `workspace:*` を実際のバージョンに置き換えたtgzを、GitHubの `npm` environmentの `NPM_TOKEN` で公開します。公開時にはprovenanceも付与します。
+`pnpm pack` で `workspace:*` を実際のバージョンに置き換えたtgzを、npmの[Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)で公開します。GitHub ActionsのOIDCトークンで認証するため、npmのトークンは使いません。provenanceも自動で付与されます。
 
 次の外部設定が必要です。
 
-1. npmで `@utakatakyosui` スコープの4パッケージへの公開権限を持つトークンを用意します。CIから公開できるよう、トークンのBypass 2FAを有効にします。
-2. GitHubリポジトリの `npm` environmentに、environment secretとして `NPM_TOKEN` を登録します。必要に応じて承認者と公開可能なタグを設定します。
-3. 初回公開も同じCIで実行できます。npmのTrusted Publisherの登録は不要です。
-4. リリース時は4つの `package.json` の `version` を同じ値に更新してコミットし、`v<version>` タグを付けてpushします。
+1. npmの4パッケージそれぞれに、Trusted PublisherとしてこのリポジトリのGitHub Actionsを登録します。npmにログインした状態で、パッケージごとに次を実行します（初回は2FAの確認があります）。
+
+   ```sh
+   npm trust github @utakatakyosui/zenn-manuscript --repo UtakataKyosui/zenn-book-studio --file publish.yml --env npm --allow-publish
+   ```
+
+   `zenn-book-core`、`zenn-book-mcp`、`zenn-book-studio` も同じように登録します。登録内容は `npm trust list <パッケージ名>` で確認できます。
+
+2. GitHubリポジトリに `npm` environmentを作ります。必要に応じて承認者と公開可能なタグを設定します。
+3. リリース時は4つの `package.json` の `version` を同じ値に更新してコミットし、`v<version>` タグを付けてpushします。
+
+Trusted Publisherはnpmに存在するパッケージにしか登録できません。新しいパッケージを追加するときは、最初の版だけ手元から公開してから登録してください。
 
 CI/CDの定義を置くだけでは公開されません。タグのpushで公開が始まるため、公開対象の内容を確認してから操作してください。
 
-バージョン更新のコミットをmainにマージしたら、mainの最新コミットにタグを付けてpushします（例は `0.1.0` の場合）。
+バージョン更新のコミットをmainにマージしたら、mainの最新コミットにタグを付けてpushします（例は `0.2.0` の場合）。
 
 ```sh
 git checkout main && git pull
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 ### Actionsと依存関係の更新
