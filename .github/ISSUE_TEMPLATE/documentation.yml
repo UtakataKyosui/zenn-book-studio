@@ -1,0 +1,19 @@
+name: ドキュメントの指摘（docs）
+description: README や説明の誤り・不足を報告します
+title: "docs: "
+labels: ["documentation"]
+body:
+  - type: input
+    id: location
+    attributes:
+      label: 対象
+      description: ファイルのパスや URL、画面上の場所。
+      placeholder: README.md の「開発」
+    validations:
+      required: true
+  - type: textarea
+    id: issue
+    attributes:
+      label: 問題点と望ましい内容
+    validations:
+      required: true
