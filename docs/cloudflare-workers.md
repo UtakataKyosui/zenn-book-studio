@@ -116,11 +116,11 @@ Workerの例外と5xx応答は、次の形式のJSONを1行の `console.error` �
 
 `/api/*` に[Workers Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)のbindingで制限をかけます。上限を超えると `429` と `Retry-After`（秒）を返し、画面にはエラー文が出ます。
 
-| binding               | 数える単位                                         | 上限               |
-| --------------------- | -------------------------------------------------- | ------------------ |
-| `API_RATE_LIMIT_USER` | ログイン中のGitHubユーザーID                       | 30リクエスト/60秒  |
+| binding                          | 数える単位                                         | 上限               |
+| -------------------------------- | -------------------------------------------------- | ------------------ |
+| `API_RATE_LIMIT_USER`            | ログイン中のGitHubユーザーID                       | 30リクエスト/60秒  |
 | `API_RATE_LIMIT_USER_BACKGROUND` | ダッシュボードの起点ブランチ取得と検索用の原稿取得 | 120リクエスト/60秒 |
-| `API_RATE_LIMIT_IP`   | `CF-Connecting-IP`（未ログインの `/api/*` も対象） | 120リクエスト/60秒 |
+| `API_RATE_LIMIT_IP`              | `CF-Connecting-IP`（未ログインの `/api/*` も対象） | 120リクエスト/60秒 |
 
 値は `apps/studio/src/cloud/rate-limit.ts` の `apiRateLimits` が唯一の定義で、`cloudflare.config.ts` もこれを読みます。`namespace`（`134001`、`134002`、`134003`）はCloudflareアカウント内で一意にする必要があります。他のWorkerと重複する場合は変更してください。
 
