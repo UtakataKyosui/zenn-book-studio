@@ -587,7 +587,6 @@ test("未保存の原稿があっても切り替え後は新しいリポジト�
 
 test("Cloudflare にログインすると、アカウント ID とトークンを入力せずに Workers AI を使える", async ({
   page,
-  context,
 }) => {
   let connected = false;
   await page.route("**/api/session", (route) =>
@@ -619,12 +618,11 @@ test("Cloudflare にログインすると、アカウント ID とトークン�
   await page.route("**/api/style-guide", (route) =>
     route.fulfill({ json: { available: false, length: 0, truncated: false } }),
   );
-  // The login opens in a second tab, which only the context's routes reach.
-  await context.route("**/auth/cloudflare/login", (route) => {
+  await page.route(/\/auth\/cloudflare\/login/, (route) => {
     connected = true;
     return route.fulfill({
       body: "<title>Cloudflare にログインしました</title>",
-      contentType: "text/html",
+      contentType: "text/html; charset=utf-8",
     });
   });
   await page.route("**/auth/cloudflare/logout", (route) => {
@@ -646,19 +644,18 @@ test("Cloudflare にログインすると、アカウント ID とトークン�
   const generate = dialog.getByRole("button", { name: "提案を生成" });
   await expect(generate).toBeDisabled();
   const login = dialog.getByRole("link", { name: "Cloudflare にログイン" });
-  await expect(login).toHaveAttribute("href", "/auth/cloudflare/login");
-  await expect(login).toHaveAttribute("target", "_blank");
-  const opened = context.waitForEvent("page");
+  await expect(login).toHaveAttribute(
+    "href",
+    "/auth/cloudflare/login?returnTo=%2Fbooks%2Fdemo%2Fintro",
+  );
+  await expect(login).not.toHaveAttribute("target", "_blank");
   await login.click();
-  await (await opened).close();
-  await page.bringToFront();
-  await page.evaluate(() => {
-    const target = globalThis as unknown as {
-      dispatchEvent(event: unknown): void;
-      Event: new (type: string) => unknown;
-    };
-    for (const type of ["visibilitychange", "focus"]) target.dispatchEvent(new target.Event(type));
-  });
+  await expect(page).toHaveTitle("Cloudflare にログインしました");
+  // Signing in sends the writer back to where they were.
+  await page.goto("/books/demo/intro");
+  await page.getByRole("button", { name: "AI 執筆補助" }).click();
+  await dialog.getByLabel("モデル").selectOption("workers-ai/@cf/openai/gpt-oss-120b");
+  await dialog.getByLabel("依頼内容").selectOption("continue");
   await expect(dialog.getByText("Cloudflare にログイン済みです")).toBeVisible();
   await expect(generate).toBeEnabled();
   await generate.click();
