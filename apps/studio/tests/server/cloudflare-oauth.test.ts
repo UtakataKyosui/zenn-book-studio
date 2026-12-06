@@ -24,7 +24,7 @@ const accountB = "fedcba9876543210fedcba9876543210";
 
 interface Upstream {
   token?: (form: URLSearchParams) => Response | Promise<Response>;
-  accounts?: () => Response;
+  accounts?: () => Response | Promise<Response>;
 }
 
 function setup(
@@ -401,3 +401,40 @@ test("更新の最中にログアウトしても、ログインは復活しな�
   assert.equal(oauth.signedIn, false);
   assert.equal(existsSync(storePath), false);
 });
+
+test.each(["token", "accounts"] as const)(
+  "ログインの %s 応答を待つ間にログアウトしてもログインは復活しない",
+  async (stage) => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const pause = async () => {
+      started.resolve();
+      await release.promise;
+    };
+    const { oauth, storePath, calls } = setup({
+      token: async () => {
+        if (stage === "token") await pause();
+        return Response.json({ access_token: "late", refresh_token: "late-r" });
+      },
+      accounts: async () => {
+        if (stage === "accounts") await pause();
+        return Response.json({ result: [{ id: accountA }, { id: accountB }] });
+      },
+    });
+    const { state } = begin(oauth);
+    const pending = oauth.callback({ code: "code", state });
+    await started.promise;
+    await oauth.logout();
+    release.resolve();
+    await assert.rejects(pending, { status: 401 });
+    assert.equal(oauth.signedIn, false);
+    assert.equal(oauth.status().accounts, undefined);
+    assert.equal(existsSync(storePath), false);
+    assert.deepEqual(
+      calls
+        .filter(({ url }) => url.endsWith("/oauth2/revoke"))
+        .map(({ form }) => form.get("token")),
+      ["late-r"],
+    );
+  },
+);

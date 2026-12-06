@@ -367,6 +367,7 @@ export function createCloudflareOAuth(options: CloudflareOAuthOptions = {}) {
         );
       if (!params.code)
         throw new CloudflareLoginError("Cloudflare からの応答に認可コードがありません");
+      const started = generation;
       const exchanged = await token({
         grant_type: "authorization_code",
         code: params.code,
@@ -379,7 +380,20 @@ export function createCloudflareOAuth(options: CloudflareOAuthOptions = {}) {
           502,
         );
       }
-      const list = await accounts(exchanged.accessToken);
+      const refresh = exchanged.refreshToken;
+      const rejectCancelledLogin = async () => {
+        await revoke(refresh);
+        throw new CloudflareLoginError(loginRequiredMessage, 401);
+      };
+      if (started !== generation) return rejectCancelledLogin();
+      let list: CloudflareAccount[];
+      try {
+        list = await accounts(exchanged.accessToken);
+      } catch (error) {
+        await revoke(refresh);
+        throw error;
+      }
+      if (started !== generation) return rejectCancelledLogin();
       if (list.length === 0) {
         await revoke(exchanged.refreshToken);
         // An empty list also comes back when the token lacks a scope, so this does not say the writer has no account.
