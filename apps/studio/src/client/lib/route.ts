@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore, type MouseEvent } from "react";
 import { appRoutePath, parseAppRoute, type AppRoute } from "../../shared/app-route.ts";
 
 export type { AppRoute };
@@ -35,4 +35,22 @@ export function navigate(route: AppRoute, options: { replace?: boolean; state?: 
   if (options.replace) history.replaceState(options.state ?? null, "", path);
   else history.pushState(options.state ?? null, "", path);
   window.dispatchEvent(new Event(navigated));
+}
+
+/**
+ * Runs `go` for a plain click on a link. A click that opens a new tab or window is left to the
+ * browser, which follows the link's own address.
+ */
+export function followLink(event: MouseEvent<HTMLAnchorElement>, go: () => void) {
+  if (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
+  event.preventDefault();
+  go();
 }
