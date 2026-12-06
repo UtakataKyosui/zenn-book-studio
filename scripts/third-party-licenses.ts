@@ -6,10 +6,18 @@ export const thirdPartyLicensesFile = "THIRD_PARTY_LICENSES.txt";
 
 type Package = { name: string; version: string; license: string; text: string };
 
-const licenseFile = /^(licen[cs]e|copying|notice)(\.|-|$)/i;
+const licenseFile = /^(un)?(licen[cs]e|copying|notice)(\.|-|$)/i;
+const licenseText = (file: string) =>
+  readFileSync(new URL(`./licenses/${file}`, import.meta.url), "utf8").trim();
 // Apache-2.0 requires a copy of the license even when a package ships none.
-const fullTexts: Record<string, string> = {
-  "Apache-2.0": readFileSync(new URL("./licenses/Apache-2.0.txt", import.meta.url), "utf8").trim(),
+const fullTexts: Record<string, string> = { "Apache-2.0": licenseText("Apache-2.0.txt") };
+// Upstream license files for packages whose npm tarball ships none (sources in licenses/README.md).
+const upstreamTexts: Record<string, string[]> = {
+  boolbase: ["boolbase.txt"],
+  prh: ["prh.txt"],
+  regx: ["regx.txt"],
+  "onnxruntime-common": ["onnxruntime.txt"],
+  "onnxruntime-web": ["onnxruntime.txt", "onnxruntime-third-party-notices.txt"],
 };
 // Packages that web workers bundle, added to the client's notice file.
 const workerPackages = new Map<string, Package>();
@@ -27,12 +35,14 @@ function packageAt(dir: string): Package | undefined {
     .filter((file) => licenseFile.test(file))
     .sort()
     .map((file) => readFileSync(join(dir, file), "utf8").trim());
+  const name = pkg.name ?? dir;
   return {
-    name: pkg.name ?? dir,
+    name,
     version: pkg.version ?? "",
     license,
     text:
       texts.join("\n\n") ||
+      upstreamTexts[name]?.map(licenseText).join("\n\n") ||
       fullTexts[license] ||
       `(No license file in the package. License: ${license})`,
   };
