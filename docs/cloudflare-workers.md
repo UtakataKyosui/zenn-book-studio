@@ -82,6 +82,56 @@ AI 執筆補助の Workers AI のモデルは、Worker の `AI` バインディ�
 互換日付は `apps/studio/cloudflare.config.ts` で `2026-11-29` を指定しています。この日付では、Mastra の実行に必要な Node.js 互換機能が既定で有効になります。
 原稿・画像を配信するすべてのルートをWorkerが認証します。`cloudflare.config.ts` の `assets.runWorkerFirst: true` を外さないでください。外すと、静的ファイルとして一致したパスが認証なしで返ります。
 
+## エラー監視とレート制限
+
+どちらも `apps/studio/cloudflare.config.ts` に宣言してあり、デプロイで有効になります。外部のエラー監視サービスと追加のSecretは不要です。
+
+### エラー監視
+
+`observability.enabled` で[Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)を有効にしています。
+Workerの例外と5xx応答は、次の形式のJSONを1行の `console.error` で出力します。
+
+```json
+{
+  "event": "worker_error",
+  "method": "GET",
+  "path": "/api/library",
+  "status": 502,
+  "error": "Error",
+  "ray": "..."
+}
+```
+
+出力するのはメソッド・パス（クエリ文字列なし）・ステータス・エラー名・`CF-Ray` だけです。トークン・Cookie・原稿本文・APIキー・エラーメッセージは含めません。ここに項目を足すときも同じ方針を守ってください。
+
+5xxの確認方法は次のとおりです。
+
+1. Cloudflareダッシュボードの「Workers & Pages」から `zenn-book-studio` の「Observability」を開きます。
+2. Query Builderで `$workers.event.response.status` が `>= 500` のイベントを絞り込み、`$workers.event.request.path` でグループ化すると、影響を受けたパスと件数がわかります。
+3. 原因を調べるときは `event` が `worker_error` のログを見ます。`ray` は利用者から連絡を受けたときの突き合わせに使えます。
+
+障害時の連絡先として、APIエラーを表示する画面（ログイン直後のエラー、リポジトリ一覧、ワークスペース設定、編集画面の状態表示）に [GitHub Issues](https://github.com/UtakataKyosui/zenn-book-studio/issues) へのリンクを出します。URLは `apps/studio/src/shared/support.ts` です。
+
+### レート制限
+
+`/api/*` に[Workers Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)のbindingで制限をかけます。上限を超えると `429` と `Retry-After`（秒）を返し、画面にはエラー文が出ます。
+
+| binding               | 数える単位                                         | 上限               |
+| --------------------- | -------------------------------------------------- | ------------------ |
+| `API_RATE_LIMIT_USER` | ログイン中のGitHubユーザーID                       | 30リクエスト/60秒  |
+| `API_RATE_LIMIT_IP`   | `CF-Connecting-IP`（未ログインの `/api/*` も対象） | 120リクエスト/60秒 |
+
+値は `apps/studio/src/cloud/rate-limit.ts` の `apiRateLimits` が唯一の定義で、`cloudflare.config.ts` もこれを読みます。`namespace`（`134001`、`134002`）はCloudflareアカウント内で一意にする必要があります。他のWorkerと重複する場合は変更してください。
+
+- 上限の根拠: GitHub APIは1ユーザーあたり1時間5,000回です。`/api` の1リクエストはGitHubを3〜5回呼びます（リポジトリのスナップショットだけで3回）。1分30回なら、最大の頻度を1時間近く続けない限り上限に届きません。通常の編集は1分10回を下回ります。GitHubの上限へ近づく前に止めます。短時間の連打で起きるGitHub側の二次制限も避けられます。
+- IPの上限は、学校や職場のように1つのアドレスを複数人で使う場合を考えてユーザー単位の4倍にしています。未ログインの連打やアカウントの使い回しを止める役割です。
+- bindingの上限は、1つのCloudflareロケーション内でキーごとに数えます。複数のロケーションをまたぐ総量は保証しないため、厳密な利用量の管理ではなく、短時間の過剰な要求を止めるためのものです。期間は10秒か60秒しか選べません。
+- bindingが未設定の環境（ローカル開発、テスト）では制限しません。bindingの呼び出しに失敗したときも要求は止めず、`rate_limit_unavailable` をログに出します。
+- 制限に達した要求は `rate_limited` をログ（`console.warn`）に出し、`scope` が `user` か `ip` かを区別できます。
+- 上限を変えるときは `apiRateLimits` の値を変更してデプロイします。ダッシュボードの「Workers & Pages」から `zenn-book-studio` の「Settings」「Bindings」で、設定した値を確認できます。
+
+429の確認は、デプロイ後にログインしたブラウザの開発者ツールで、`/api/session` へ1分間に30回を超えて要求します。上限を超えた要求に `429` と `Retry-After: 60` が返り、1分ほどで戻ります。
+
 ## ビルドと配信
 
 Node.js 22.18以上とVite+を用意し、リポジトリルートから実行します。
