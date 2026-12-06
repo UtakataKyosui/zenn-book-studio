@@ -6,28 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { api, type LibraryIndex } from "@/lib/api";
 import type { SearchDocument } from "@/lib/semantic-search";
-import { TopicFilter } from "@/components/topic-filter";
+import { FilterFields, MobileFilterDialog } from "@/components/dashboard-filters";
+import { countActiveFilters } from "@/lib/dashboard-filter";
 import { collectTopics, matchesTopics, summarizeTopics } from "@/lib/topic-filter";
 import { coverUrl } from "../../shared/book-cover";
-
-const ALL = "__all__";
-const publicationOptions = {
-  all: "すべて",
-  published: "公開済み",
-  draft: "未公開",
-  unknown: "公開状態不明",
-};
-const articleTypeOptions = { [ALL]: "すべて", tech: "tech（技術記事）", idea: "idea（アイデア）" };
 
 /** Where a draft came from. Shows nothing while loading, or when GitHub cannot tell. */
 function OriginBranch({ id }: { id: string }) {
@@ -149,6 +133,37 @@ export function Dashboard({
     ? result.flatMap((id) => current.filter((entry) => entry.id === id))
     : current.filter((entry) => matches(`${entry.title} ${entry.label}`));
 
+  const activeFilters = countActiveFilters(kind, {
+    publication,
+    articleType,
+    topics: selectedTopics,
+  });
+  const resetFilters = () => {
+    cancel();
+    setPublication("all");
+    setArticleType("");
+    setSelectedTopics([]);
+  };
+  const filterFields = {
+    kind,
+    publication,
+    onPublicationChange: (next: string) => {
+      cancel();
+      setPublication(next);
+    },
+    articleType,
+    onArticleTypeChange: (next: string) => {
+      cancel();
+      setArticleType(next);
+    },
+    topics,
+    selectedTopics,
+    onTopicsChange: (next: string[]) => {
+      cancel();
+      setSelectedTopics(next);
+    },
+  };
+
   async function findSimilar() {
     cancel();
     if (!search.trim() || !current.length) return;
@@ -198,8 +213,8 @@ export function Dashboard({
     }
   }
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-10 sm:px-8">
-      <h1 className="text-3xl font-semibold">原稿一覧</h1>
+    <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-6 sm:px-8 sm:py-10">
+      <h1 className="text-2xl font-semibold sm:text-3xl">原稿一覧</h1>
       <p className="mt-2 text-muted-foreground">記事や本を選んで、執筆をつづけましょう。</p>
       <Tabs
         value={kind}
@@ -210,7 +225,7 @@ export function Dashboard({
           setSelectedTopics([]);
         }}
       >
-        <div className="mt-8 mb-2 flex flex-wrap items-center gap-x-6 gap-y-4">
+        <div className="mt-5 mb-2 flex flex-wrap items-center gap-x-6 gap-y-4 sm:mt-8">
           <TabsList aria-label="原稿の種類">
             <TabsTrigger value="本">
               <BookOpen />本 ({books.length})
@@ -220,60 +235,9 @@ export function Dashboard({
               記事 ({articles.length})
             </TabsTrigger>
           </TabsList>
-          <div className="flex items-center gap-2 text-sm">
-            <Label htmlFor="filter-publication">公開状態</Label>
-            <Select
-              value={publication}
-              items={publicationOptions}
-              onValueChange={(value) => {
-                cancel();
-                setPublication(value ?? "all");
-              }}
-            >
-              <SelectTrigger id="filter-publication">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(publicationOptions).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="hidden sm:contents">
+            <FilterFields idPrefix="filter" {...filterFields} />
           </div>
-          {kind === "記事" && (
-            <div className="flex items-center gap-2 text-sm">
-              <Label htmlFor="filter-type">記事の種類（type）</Label>
-              <Select
-                value={articleType || ALL}
-                items={articleTypeOptions}
-                onValueChange={(value) => {
-                  cancel();
-                  setArticleType(value === ALL ? "" : (value ?? ""));
-                }}
-              >
-                <SelectTrigger id="filter-type">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(articleTypeOptions).map(([value, label]) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-          <TopicFilter
-            topics={topics}
-            selected={selectedTopics}
-            onChange={(next) => {
-              cancel();
-              setSelectedTopics(next);
-            }}
-          />
           <form
             className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto"
             onSubmit={(event) => {
@@ -281,7 +245,7 @@ export function Dashboard({
               void findSimilar();
             }}
           >
-            <div className="relative flex-1 sm:w-80">
+            <div className="relative max-sm:basis-full sm:flex-1 sm:w-80">
               <Search
                 className="absolute left-3 top-3 size-4 text-muted-foreground"
                 aria-hidden="true"
@@ -299,18 +263,30 @@ export function Dashboard({
             </div>
             <Button
               type="submit"
+              className="max-sm:h-11 max-sm:flex-1"
               disabled={!library || !search.trim() || !current.length || !!progress}
             >
               意味検索
             </Button>
             {(progress || result) && (
-              <Button type="button" variant="outline" onClick={cancel}>
+              <Button
+                type="button"
+                variant="outline"
+                className="max-sm:h-11 max-sm:flex-1"
+                onClick={cancel}
+              >
                 {progress ? "キャンセル" : "通常の検索に戻る"}
               </Button>
             )}
+            <MobileFilterDialog
+              {...filterFields}
+              activeCount={activeFilters}
+              resultCount={visible.length}
+              onReset={resetFilters}
+            />
           </form>
         </div>
-        <p className="mb-6 text-xs text-muted-foreground sm:ml-auto sm:max-w-md sm:text-right">
+        <p className="mb-6 text-xs text-muted-foreground max-sm:order-last max-sm:mt-4 max-sm:mb-0 sm:ml-auto sm:max-w-md sm:text-right">
           入力中はタイトル・ファイル名で絞り込み。「意味検索」で本文も含めて探せます。初回はモデルをダウンロードします。原稿と検索語はブラウザ内で処理し、外部への送信やモデルの学習には使いません。
         </p>
         <p role="status" aria-live="polite" className="mb-3 text-sm text-muted-foreground">

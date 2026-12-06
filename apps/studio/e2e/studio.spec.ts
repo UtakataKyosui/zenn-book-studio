@@ -617,6 +617,85 @@ test("トピックの絞り込みは入力で候補を絞り、複数選択を�
   await expect(cards).toHaveText(["A", "B", "C"]);
 });
 
+const mobileLibrary = {
+  files: Array.from({ length: 8 }, (_, index) => `articles/post-${index + 1}.md`),
+  articleTitles: Object.fromEntries(
+    Array.from({ length: 8 }, (_, index) => [`articles/post-${index + 1}.md`, `記事 ${index + 1}`]),
+  ),
+  manuscriptMetadata: Object.fromEntries(
+    Array.from({ length: 8 }, (_, index) => [
+      `articles/post-${index + 1}.md`,
+      {
+        type: index % 2 ? "idea" : "tech",
+        topics: index < 4 ? ["react", "typescript", "vite", "playwright"] : ["zenn"],
+      },
+    ]),
+  ),
+  publicationStatus: Object.fromEntries(
+    Array.from({ length: 8 }, (_, index) => [`articles/post-${index + 1}.md`, index < 4]),
+  ),
+  zenn: "/preview",
+  online: false,
+  pdf: true,
+};
+
+test("スマホ幅では絞り込みをモーダルにまとめ、設定した条件を閉じても保持する", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.route("**/api/library", (route) => route.fulfill({ json: mobileLibrary }));
+  await page.goto("/");
+  await page.getByRole("tab", { name: /^記事/ }).click();
+  const rows = page.locator("[data-dashboard-id] h2");
+  await expect(rows).toHaveCount(8);
+
+  // Only the search box and the filter button stay on the page; the list is on the first screen.
+  await expect(page.getByRole("combobox", { name: "公開状態" })).toBeHidden();
+  await expect(page.getByRole("combobox", { name: "トピック" })).toBeHidden();
+  await expect(page.getByRole("textbox", { name: "記事・本を検索" })).toBeVisible();
+  const open = page.getByRole("button", { name: "絞り込み", exact: true });
+  await expect(open).toBeVisible();
+  const first = await page.locator("[data-dashboard-id]").first().boundingBox();
+  expect(first!.y + first!.height).toBeLessThanOrEqual(664);
+
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: "絞り込み" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "条件をリセット" })).toBeDisabled();
+  await dialog.getByRole("combobox", { name: "公開状態" }).click();
+  await page.getByRole("option", { name: "公開済み", exact: true }).click();
+  await expect(rows).toHaveCount(4);
+  await dialog.getByRole("combobox", { name: "トピック" }).fill("vi");
+  await page.getByRole("option", { name: "vite" }).click();
+  await expect(dialog.getByRole("button", { name: "4 件を表示" })).toBeVisible();
+  await dialog.getByRole("button", { name: "4 件を表示" }).click();
+  await expect(dialog).toBeHidden();
+
+  // The conditions stay applied and are counted on the button.
+  const applied = page.getByRole("button", { name: "絞り込み (2)" });
+  await expect(applied).toBeFocused();
+  await expect(rows).toHaveText(["記事 1", "記事 2", "記事 3", "記事 4"]);
+  await applied.click();
+  await expect(dialog.getByRole("combobox", { name: "公開状態" })).toContainText("公開済み");
+  await expect(dialog.getByRole("button", { name: "トピック vite を外す" })).toBeVisible();
+
+  await dialog.getByRole("button", { name: "条件をリセット" }).click();
+  await expect(rows).toHaveCount(8);
+  await expect(dialog.getByRole("combobox", { name: "公開状態" })).toContainText("すべて");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "絞り込み", exact: true })).toBeVisible();
+});
+
+test("デスクトップ幅では絞り込みを行内に並べ、絞り込みボタンを出さない", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route("**/api/library", (route) => route.fulfill({ json: mobileLibrary }));
+  await page.goto("/");
+  await page.getByRole("tab", { name: /^記事/ }).click();
+  await expect(page.getByRole("combobox", { name: "公開状態" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "記事の種類（type）" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "トピック" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^絞り込み/ })).toBeHidden();
+});
+
 test("公開状態のフィルターをキーボードで選択・閉じる", async ({ page }) => {
   await page.goto("/");
   const trigger = page.getByRole("combobox", { name: "公開状態" });
