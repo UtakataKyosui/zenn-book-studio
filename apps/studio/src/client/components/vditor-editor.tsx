@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import Vditor from "vditor";
 import "vditor/dist/index.css";
+import { SelectionFormatBubble } from "./selection-format-bubble";
 
 const TOOLBAR = [
   "headings",
@@ -152,5 +153,10 @@ export function VditorEditor({
     else editor.enable();
   }, [disabled]);
 
-  return <div ref={host} />;
+  return (
+    <>
+      <div ref={host} />
+      <SelectionFormatBubble host={host} disabled={disabled} />
+    </>
+  );
 }

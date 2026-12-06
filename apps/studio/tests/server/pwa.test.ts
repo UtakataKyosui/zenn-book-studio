@@ -4,6 +4,7 @@ import {
   isEditorAsset,
   isTypstAsset,
   privateNavigation,
+  staticPageNavigation,
 } from "../../src/server/pwa.ts";
 
 const origin = "https://studio.example";
@@ -30,8 +31,28 @@ const privatePaths = [
 
 test("ログイン・原稿リポジトリ・OAuthの経路へは保存済みの画面で遷移しない", () => {
   for (const path of privatePaths) expect(navigation(path), path).toBe(true);
-  for (const path of ["/", "/?repo=x", "/apiary", "/imagesfoo"])
+  for (const path of [
+    "/",
+    "/?repo=x",
+    "/apiary",
+    "/imagesfoo",
+    "/articles/hello",
+    "/books/demo/intro",
+    "/books/demo/config.yaml",
+    "/settings",
+  ])
     expect(navigation(path), path).toBe(false);
+});
+
+test("利用規約とプライバシーポリシーへは保存済みの画面で遷移しない", () => {
+  const isStaticPage = (path: string) => {
+    const url = new URL(path, origin);
+    return staticPageNavigation.test(url.pathname + url.search);
+  };
+  for (const path of ["/terms", "/privacy", "/terms.html", "/privacy.html", "/terms?x=1"])
+    expect(isStaticPage(path), path).toBe(true);
+  for (const path of ["/", "/termsfoo", "/privacy/x", "/manuscripts/terms"])
+    expect(isStaticPage(path), path).toBe(false);
 });
 
 test("非公開の経路と別オリジンの要求を実行時キャッシュに入れない", () => {
