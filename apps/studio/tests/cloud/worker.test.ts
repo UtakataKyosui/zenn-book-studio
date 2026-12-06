@@ -49,6 +49,28 @@ test("missing app assets return 404 instead of caching the SPA HTML as a module"
   );
 });
 
+test("画面のパスにはindex.htmlを返し、それ以外のパスは元のパスで探す", async () => {
+  const requested: string[] = [];
+  const assets = {
+    fetch: async (request: Request) => {
+      requested.push(new URL(request.url).pathname);
+      return new Response("app");
+    },
+  };
+  for (const path of [
+    "/articles/hello",
+    "/books/demo/intro",
+    "/books/demo/config.yaml",
+    "/settings",
+  ])
+    await worker.fetch(new Request(origin + path), { ...env, ASSETS: assets });
+  assert.deepEqual(requested, ["/", "/", "/", "/"]);
+  requested.length = 0;
+  for (const path of ["/", "/icon.svg", "/assets/index-abc.js", "/unknown"])
+    await worker.fetch(new Request(origin + path), { ...env, ASSETS: assets });
+  assert.deepEqual(requested, ["/", "/icon.svg", "/assets/index-abc.js", "/unknown"]);
+});
+
 test("執筆補助は同一オリジンの認証済みリクエストだけをモデル提供元へ送信する", async () => {
   const upstream = vi.fn(async () =>
     Response.json({ error: { message: "test" } }, { status: 401 }),
