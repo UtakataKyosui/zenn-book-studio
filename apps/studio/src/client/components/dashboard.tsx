@@ -16,7 +16,8 @@ import {
 } from "@/components/ui/select";
 import { api, type LibraryIndex } from "@/lib/api";
 import type { SearchDocument } from "@/lib/semantic-search";
-import { summarizeTopics } from "@/lib/topic-filter";
+import { TopicFilter } from "@/components/topic-filter";
+import { collectTopics, matchesTopics, summarizeTopics } from "@/lib/topic-filter";
 import { coverUrl } from "../../shared/book-cover";
 
 const ALL = "__all__";
@@ -80,7 +81,7 @@ export function Dashboard({
   const [kind, setKind] = useState("本");
   const [publication, setPublication] = useState("all");
   const [articleType, setArticleType] = useState("");
-  const [topic, setTopic] = useState("");
+  const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [result, setResult] = useState<string[] | null>(null);
   const [progress, setProgress] = useState("");
@@ -126,25 +127,16 @@ export function Dashboard({
       kind: "記事",
     })),
   ];
-  const topics = [
-    ...new Set(
-      entries
-        .filter((entry) => entry.kind === kind)
-        .flatMap((entry) => library?.manuscriptMetadata?.[entry.id]?.topics ?? []),
-    ),
-  ].sort((a, b) => a.localeCompare(b));
-  const topicOptions = [
-    { value: ALL, label: "すべて" },
-    ...topics.map((topic) => ({
-      value: topic,
-      label: topic,
-    })),
-  ];
+  const topics = collectTopics(
+    entries
+      .filter((entry) => entry.kind === kind)
+      .map((entry) => library?.manuscriptMetadata?.[entry.id]?.topics ?? []),
+  );
   const current = entries.filter((entry) => {
     if (entry.kind !== kind) return false;
     const metadata = library?.manuscriptMetadata?.[entry.id];
     if (kind === "記事" && articleType && metadata?.type !== articleType) return false;
-    if (topic && !metadata?.topics.includes(topic)) return false;
+    if (!matchesTopics(metadata?.topics, selectedTopics)) return false;
     const published = library?.publicationStatus?.[entry.id];
     return (
       publication === "all" ||
@@ -215,7 +207,7 @@ export function Dashboard({
           if (next !== "本" && next !== "記事") return;
           cancel();
           setKind(next);
-          setTopic("");
+          setSelectedTopics([]);
         }}
       >
         <div className="mt-8 mb-2 flex flex-wrap items-center gap-x-6 gap-y-4">
@@ -274,28 +266,14 @@ export function Dashboard({
               </Select>
             </div>
           )}
-          <div className="flex min-w-0 items-center gap-2 text-sm">
-            <Label htmlFor="filter-topic">トピック</Label>
-            <Select
-              value={topic || ALL}
-              items={topicOptions}
-              onValueChange={(value) => {
-                cancel();
-                setTopic(value === ALL ? "" : (value ?? ""));
-              }}
-            >
-              <SelectTrigger id="filter-topic" className="min-w-0 max-w-64">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {topicOptions.map(({ value, label }) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <TopicFilter
+            topics={topics}
+            selected={selectedTopics}
+            onChange={(next) => {
+              cancel();
+              setSelectedTopics(next);
+            }}
+          />
           <form
             className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto"
             onSubmit={(event) => {
@@ -349,7 +327,10 @@ export function Dashboard({
             <p role="status">原稿を読み込み中…</p>
           ) : visible.length === 0 ? (
             <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
-              {search.trim() || publication !== "all" || topic || (kind === "記事" && articleType)
+              {search.trim() ||
+              publication !== "all" ||
+              selectedTopics.length > 0 ||
+              (kind === "記事" && articleType)
                 ? "一致する記事・本がありません。"
                 : `${kind}がありません。「${kind}を作成」から執筆をはじめましょう。`}
             </p>
