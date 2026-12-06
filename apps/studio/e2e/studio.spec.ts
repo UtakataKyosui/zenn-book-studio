@@ -429,7 +429,7 @@ test("ローカル版は Cloudflare でログインすると、アカウント I
   await expect(dialog.getByRole("button", { name: "提案を生成" })).toBeDisabled();
   await login.click();
   await page.waitForURL("/cloudflare-authorize");
-  expect(logins).toEqual([{ returnTo: "/" }]);
+  expect(logins).toEqual([{ returnTo: "/books/demo/intro" }]);
 
   dialog = await openWorkersAi(page);
   await expect(dialog.getByText("Cloudflare にログイン済みです")).toBeVisible();
