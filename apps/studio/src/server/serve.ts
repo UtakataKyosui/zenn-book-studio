@@ -45,7 +45,7 @@ export function serve() {
       // npx runs Studio from a cache npm may prune; register npx itself so the command keeps working.
       mcpServer: (root) =>
         /[\\/]_npx[\\/]/.test(cliPath)
-          ? { command: "npx", args: ["-y", "@utakatakyosui/zenn-book-studio", "mcp", root] }
+          ? { command: "npx", args: ["-y", "@utakatakyosui/zenn-book-mcp", root] }
           : { command: process.execPath, args: [cliPath, "mcp", root] },
     },
   );

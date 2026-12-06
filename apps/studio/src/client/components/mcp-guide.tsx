@@ -33,7 +33,7 @@ import { api } from "@/lib/api";
 /** Shown when the server does not say how it was started, such as the online version. */
 const fallbackServer = {
   command: "npx",
-  args: ["-y", "@utakatakyosui/zenn-book-studio", "mcp", "/path/to/manuscripts"],
+  args: ["-y", "@utakatakyosui/zenn-book-mcp", "/path/to/manuscripts"],
 };
 
 type Icon = ComponentType<{ className?: string }>;
