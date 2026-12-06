@@ -1,0 +1,61 @@
+name: 不具合の報告（fix）
+description: 期待と違う動作やエラーを報告します
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        報告ありがとうございます。同じ内容の Issue がないか、先に検索してください。
+        原稿の本文、API キー、トークンなどの秘密情報は貼らないでください。
+  - type: dropdown
+    id: area
+    attributes:
+      label: 発生した場所
+      options:
+        - ローカル版（npx で起動）
+        - オンライン版（Cloudflare Workers）
+        - MCP サーバー
+        - PDF 出力
+        - Zenn プレビュー
+        - 保存前チェック・AI 校正
+        - その他・わからない
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: 何が起きたか
+      description: 期待した動作と、実際の動作を書いてください。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現手順
+      placeholder: |
+        1. 〜を開く
+        2. 〜を押す
+        3. 〜と表示される
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 環境
+      description: OS、ブラウザー、Node.js、`@utakatakyosui/zenn-book-studio` のバージョンなど。
+      placeholder: |
+        - OS: macOS 15
+        - ブラウザー: Chrome 130
+        - Node.js: 22.18
+        - バージョン: 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: ログ・スクリーンショット
+      description: エラーメッセージや画面の画像があれば貼ってください。
+      render: shell
+    validations:
+      required: false
