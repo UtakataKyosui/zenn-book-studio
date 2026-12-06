@@ -80,6 +80,8 @@ import {
   type Session,
 } from "./auth.ts";
 import { installationRepositories, installUrl } from "./github-app.ts";
+import { logWorkerError } from "./observability.ts";
+import { rateLimitApi } from "./rate-limit.ts";
 import {
   GithubLibrary,
   HttpError,
@@ -88,6 +90,7 @@ import {
   slugPattern,
   type Snapshot,
 } from "./github.ts";
+import { withOgp } from "./ogp.ts";
 
 export { GithubTokenRefresh } from "./auth.ts";
 
@@ -278,7 +281,11 @@ async function readStyleGuide(library: GithubLibrary, snapshot: Snapshot) {
   }
 }
 
-async function handle(request: Request, env: CloudEnv): Promise<Response> {
+async function handle(
+  request: Request,
+  env: CloudEnv,
+  fail: (error: unknown) => Response,
+): Promise<Response> {
   const url = new URL(request.url);
   if (
     !env.APP_ORIGIN ||
@@ -301,6 +308,10 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
   const session = await readSession(request, env);
   const cloudflare = await cloudflareRoute(request, env, session);
   if (cloudflare) return cloudflare;
+  const limited = await rateLimitApi(request, env, {
+    user: session && (session.userId ?? session.login),
+  });
+  if (limited) return limited;
   if (url.pathname === "/api/session")
     return json({
       online: true,
@@ -325,12 +336,14 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     ) {
       return text("アプリのファイルが更新されました。画面を開き直してください", 404);
     }
-    return asset;
+    return url.pathname === "/" || url.pathname === "/index.html"
+      ? withOgp(asset, env.APP_ORIGIN)
+      : asset;
   }
   if (!session) return text("GitHubにログインしてください", 401);
   const fresh = await refreshSession(session, env);
   if (!fresh) return text("GitHubの認証が切れています。再ログインしてください", 401);
-  const response = await privateApi(request, env, fresh.session).catch(errorResponse);
+  const response = await privateApi(request, env, fresh.session).catch(fail);
   if (
     !fresh.cookie ||
     response.headers.getSetCookie().some((value) => value.startsWith(sessionCookie + "="))
@@ -723,11 +736,17 @@ function errorResponse(error: unknown) {
 export default {
   async fetch(request: Request, env: CloudEnv) {
     let response: Response;
+    let failure: unknown;
+    const fail = (error: unknown) => {
+      failure = error;
+      return errorResponse(error);
+    };
     try {
-      response = await handle(request, env);
+      response = await handle(request, env, fail);
     } catch (error) {
-      response = errorResponse(error);
+      response = fail(error);
     }
+    logWorkerError(request, response.status, failure);
     const result = new Response(request.method === "HEAD" ? null : response.body, response);
     result.headers.set(
       "Cache-Control",

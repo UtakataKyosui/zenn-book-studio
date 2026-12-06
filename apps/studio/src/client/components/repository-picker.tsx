@@ -5,6 +5,7 @@ import { BookOpen, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SupportContact } from "@/components/support-contact";
 import { api } from "@/lib/api";
 
 export function RepositoryPicker({
@@ -53,6 +54,7 @@ export function RepositoryPicker({
       {query.error && (
         <Alert variant="destructive" className="grid gap-2 text-sm">
           <p>{query.error.message}</p>
+          <SupportContact />
           {local && (
             <p>
               GitHub CLIをインストールし、ターミナルで <code>gh auth login</code>{" "}

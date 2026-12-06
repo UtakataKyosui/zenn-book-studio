@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>プライバシーポリシー | 原稿スタジオ</title>
+    <meta
+      name="description"
+      content="原稿スタジオ（オンライン版）が取得する情報、保存場所と期間、外部への送信先を説明します"
+    />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/noto-sans-jp-5.3.1/index.css" />
+    <link rel="stylesheet" href="/legal.css" />
+  </head>
+  <body>
+    <header class="legal-header">
+      <a class="legal-brand" href="/">
+        <small>ZENN BOOK STUDIO</small>
+        <strong>原稿スタジオ</strong>
+      </a>
+      <nav class="legal-nav" aria-label="関連ページ">
+        <a href="/">原稿スタジオへ戻る</a>
+        <a href="/terms">利用規約</a>
+      </nav>
+    </header>
+    <main>
+      <h1>プライバシーポリシー</h1>
+      <p class="lead">
+        原稿スタジオのオンライン版（以下「本サービス」）が、どの情報を取得し、どこに保存し、どこへ送信するかを説明します。運営者は、GitHub
+        リポジトリ
+        <a href="https://github.com/UtakataKyosui/zenn-book-studio"
+          >UtakataKyosui/zenn-book-studio</a
+        >
+        の運営者（UtakataKyosui）です。
+      </p>
+
+      <h2>1. 取得する情報</h2>
+      <dl class="facts">
+        <div>
+          <dt>GitHub の情報</dt>
+          <dd>
+            GitHub でログインしたときに、アクセストークン、ユーザー名、ユーザー ID
+            を取得します。開いた原稿リポジトリとブランチの名前も、ログイン中の状態として扱います。
+          </dd>
+        </div>
+        <div>
+          <dt>原稿</dt>
+          <dd>
+            選んだ原稿リポジトリの Markdown と画像を、表示と保存のために GitHub
+            から取得します。保存すると、選んだブランチへコミットします。
+          </dd>
+        </div>
+        <div>
+          <dt>API キーなどの認証情報</dt>
+          <dd>
+            AI 執筆補助を使うときに入力する、Claude・OpenAI の API キー、Cloudflare のアカウント ID
+            と API トークン。Cloudflare のログインを使う場合は、そのアクセストークンです。
+          </dd>
+        </div>
+      </dl>
+      <p>
+        本サービスは、アクセス解析や広告のためのツールを組み込んでいません。配信基盤である
+        Cloudflare が、IP アドレスなどの通信記録を扱う場合があります。
+      </p>
+
+      <h2>2. 保存場所と期間</h2>
+      <p>
+        運営者のデータベースやストレージには、トークン・API キー・原稿を保存しません。Worker
+        はリクエストを処理する間だけ、これらを扱います。保存するのは、次のとおり利用者のブラウザです。
+      </p>
+      <dl class="facts">
+        <div>
+          <dt><code>__Host-studio</code>（GitHub のセッション）</dt>
+          <dd>
+            アクセストークン、ユーザー名、ユーザー ID、開いたリポジトリとブランチを暗号化して入れた
+            Cookie です。最長 8
+            時間で、ログアウトすると削除します。更新トークンは保持しないため、期限が切れたら再ログインが必要です。
+          </dd>
+        </div>
+        <div>
+          <dt><code>__Host-studio-oauth</code></dt>
+          <dd>ログイン中の照合に使う Cookie です。10 分で失効します。</dd>
+        </div>
+        <div>
+          <dt><code>__Host-studio-writing-&lt;提供元&gt;-&lt;ユーザー ID&gt;</code>（API キー）</dt>
+          <dd>
+            AI 執筆補助で「このブラウザに保存」を選んだときだけ、暗号化して 90
+            日間保存します。画面から更新・削除できます。保存しない場合、キーはその依頼の間だけ使い、保存しません。
+          </dd>
+        </div>
+        <div>
+          <dt>
+            <code>__Host-studio-cloudflare-&lt;ユーザー ID&gt;</code>（Cloudflare のログイン）
+          </dt>
+          <dd>
+            運営者が設定している場合に、Cloudflare
+            でログインすると保存する、暗号化したアクセストークンとアカウント ID です。最長 1
+            時間で失効します。画面で入力したアカウント ID と API トークンは保存しません。
+          </dd>
+        </div>
+        <div>
+          <dt>ブラウザのローカルストレージ</dt>
+          <dd>
+            プレビューの表示方法、選んだ AI モデル、「保存のたびに AI
+            校正を開く」の設定を保存します。原稿や認証情報は入れません。
+          </dd>
+        </div>
+        <div>
+          <dt>Service Worker のキャッシュ</dt>
+          <dd>
+            画面を構成するファイルだけを保存します。原稿や認証に関する API の応答は保存しません。
+          </dd>
+        </div>
+      </dl>
+      <p>
+        上の Cookie は、Secure・HttpOnly・SameSite=Lax で、AES-GCM で暗号化します。ブラウザの
+        JavaScript には GitHub
+        のアクセストークンを渡しません。ブラウザのサイトデータを消去すると、これらの Cookie
+        も削除されます。
+      </p>
+
+      <h2>3. 外部への送信先</h2>
+      <p>次の場合に、記載した情報を送信します。これ以外の送信先へ原稿や認証情報を送りません。</p>
+      <dl class="facts">
+        <div>
+          <dt>GitHub（<code>github.com</code>、<code>api.github.com</code>）</dt>
+          <dd>
+            ログイン、リポジトリとブランチの一覧、原稿と画像の取得、保存時のコミットに、アクセストークンと原稿を送ります。GitHub
+            での扱いは GitHub のプライバシーに関する声明に従います。
+          </dd>
+        </div>
+        <div>
+          <dt>AI の提供元（Anthropic、OpenAI）</dt>
+          <dd>
+            AI 執筆補助や AI 校正を実行したときだけ、未保存の編集を含む現在の本文（YAML
+            ヘッダーは除く）、追加の要望、API キーを、Worker
+            を通じて選んだ提供元へ送ります。リポジトリにスタイルガイド（<code>.zenn-studio/style.md</code>）があり、適用する設定のときは、その内容も送ります。提供元での扱いは、各社の規約とプライバシーポリシーに従います。
+          </dd>
+        </div>
+        <div>
+          <dt>
+            Cloudflare Workers
+            AI（<code>api.cloudflare.com</code>、<code>dash.cloudflare.com</code>）
+          </dt>
+          <dd>
+            Workers AI のモデルを選んで実行したときだけ、本文と追加の要望を、利用者自身の Cloudflare
+            アカウントの Workers AI へ AI Gateway 経由で送ります。AI Gateway
+            のリクエストログには原稿を記録しない設定で呼び出します。Cloudflare
+            でログインするときは、認可とアカウント ID の取得のために Cloudflare と通信します。
+          </dd>
+        </div>
+        <div>
+          <dt>本文中のリンク先</dt>
+          <dd>
+            AI 執筆補助で「リンク先を参照」をオンにしたときだけ、Worker が本文中のリンク先（最大 5
+            件）を取得します。
+          </dd>
+        </div>
+        <div>
+          <dt>Hugging Face、jsDelivr</dt>
+          <dd>
+            意味検索を初めて使うとき（ブラウザのキャッシュが消えたときも）、利用者のブラウザがモデルと実行用ファイルをダウンロードします。原稿と検索語は送りません。
+          </dd>
+        </div>
+        <div>
+          <dt>Zenn の埋め込み表示（<code>embed.zenn.studio</code>）、原稿内の外部画像</dt>
+          <dd>
+            プレビューに埋め込みカードや外部画像があるとき、利用者のブラウザがそれぞれの配信元から直接読み込みます。
+          </dd>
+        </div>
+      </dl>
+
+      <h2>4. ブラウザ内で処理するもの</h2>
+      <p>
+        意味検索、原稿チェック（Textlint・MarkdownLint）、Zenn のプレビュー、本の PDF
+        の組版、表紙の生成は、利用者のブラウザの中で処理します。原稿や検索語を外部の AI
+        へ送信せず、API キーも不要です。
+      </p>
+
+      <h2>5. 削除と取り消し</h2>
+      <ul>
+        <li>ログアウトすると、GitHub のセッションの Cookie を削除します。</li>
+        <li>保存した API キーは、AI 執筆補助の画面から削除できます。</li>
+        <li>GitHub 側の認可は、GitHub の Settings → Applications から取り消せます。</li>
+        <li>ブラウザのサイトデータを消去すると、Cookie とローカルストレージも削除されます。</li>
+        <li>GitHub に保存した原稿は、GitHub のリポジトリで利用者が管理します。</li>
+      </ul>
+
+      <h2>6. 変更</h2>
+      <p>
+        本ポリシーは、機能の追加や変更に合わせて改定することがあります。改定の履歴は、GitHub
+        リポジトリの変更履歴で確認できます。
+      </p>
+
+      <h2>7. 問い合わせ</h2>
+      <p>
+        本ポリシーに関する問い合わせは、GitHub の
+        <a href="https://github.com/UtakataKyosui/zenn-book-studio/issues">Issue</a>
+        で受け付けます。原稿や API キーなどの秘密情報は Issue に書かないでください。
+      </p>
+    </main>
+    <footer class="legal-footer">
+      <nav class="legal-nav" aria-label="関連ページ">
+        <a href="/">原稿スタジオへ戻る</a>
+        <a href="/terms">利用規約</a>
+        <a href="https://github.com/UtakataKyosui/zenn-book-studio">GitHub</a>
+      </nav>
+    </footer>
+  </body>
+</html>
