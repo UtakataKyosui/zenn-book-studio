@@ -18,6 +18,12 @@ import type { z } from "zod";
 import type { GenerateWritingSuggestionBody } from "../../shared/api.zod";
 import { writingProvider, type KeyedWritingProvider } from "../../shared/writing-assist";
 import { lineDiff } from "@/lib/line-diff";
+import {
+  defaultWritingModel,
+  modelReady,
+  resolveWritingModel,
+  workersAiUsable,
+} from "@/lib/writing-model";
 import type { WritingStage } from "../../shared/writing-progress";
 
 type WritingRequest = z.input<typeof GenerateWritingSuggestionBody>;
@@ -90,6 +96,8 @@ type Step = { stage: WritingStage; label: string };
 const researchStep: Step = { stage: "research", label: "リンク先を取得" };
 const validateStep: Step = { stage: "validate", label: "YAML・Zenn 記法を確認" };
 const rewriteSteps: Step[] = [{ stage: "draft", label: "推敲案を生成" }, validateStep];
+const localWorkersAi = { anthropic: false, openai: false, workersAi: true };
+
 const reviewSteps: Step[] = [
   { stage: "draft", label: "通常案を生成" },
   { stage: "review", label: "原文と照合して独立レビュー" },
@@ -175,7 +183,7 @@ export function WritingAssist({
     const remembered = rememberedModel();
     return remembered && writingProvider(remembered) !== "workers-ai"
       ? remembered
-      : "anthropic/claude-sonnet-5-5";
+      : defaultWritingModel;
   });
   const [apiKey, setApiKey] = useState("");
   const [accountId, setAccountId] = useState("");
@@ -213,13 +221,11 @@ export function WritingAssist({
   const keyProvider: KeyedWritingProvider | null = provider === "workers-ai" ? null : provider;
   const cloudflareCredentials = provider === "workers-ai";
   const accountIdValid = /^[0-9a-f]{32}$/.test(accountId.trim());
-  const saved = online && keyProvider !== null && keys.data?.[keyProvider] === true;
-  const workersAiAvailable = online && keys.data?.workersAi === true;
   // The local server's own Cloudflare sign-in; the online Worker reports its login through `keys`.
   const localCloudflare = useQuery({
     queryKey: ["local-cloudflare"],
     queryFn: api.localCloudflareStatus,
-    enabled: !online && cloudflareCredentials,
+    enabled: !online,
     retry: false,
   });
   const localLogin = online ? undefined : localCloudflare.data;
@@ -227,10 +233,13 @@ export function WritingAssist({
   /** Signed in and nothing typed: the server calls Workers AI as the signed-in account. */
   const usingLocalLogin = localSignedIn && !apiKey.trim() && !accountId.trim();
   const [chosenAccount, setChosenAccount] = useState("");
+  const available = online ? keys.data : usingLocalLogin ? localWorkersAi : undefined;
+  const saved = keyProvider !== null && available?.[keyProvider] === true;
+  const workersAiAvailable = online && workersAiUsable(available);
   const cloudflareLogin = online && keys.data?.cloudflareLogin === true;
   const cloudflareConnected = cloudflareLogin && workersAiAvailable;
   /** Whether a request could be sent without the writer entering anything. */
-  const ready = keyProvider ? saved : workersAiAvailable;
+  const ready = modelReady(model, available);
   const busy = pending || updatingKey || saving;
   const suggestion = comparison?.[variant].text ?? draftText;
   const activeStep = steps.findLastIndex((step) => step.stage === stage);
@@ -378,16 +387,14 @@ export function WritingAssist({
     }
   }
 
-  // The remembered model is only valid once the server has said whether Workers AI is offered.
+  // The starting model depends on which keys are saved and whether Workers AI is usable, so it waits for the server.
   useEffect(() => {
-    if (restored || (online && keys.isPending)) return;
-    const remembered = rememberedModel();
-    if (remembered && (writingProvider(remembered) !== "workers-ai" || workersAiAvailable)) {
-      if (writingProvider(remembered) !== provider) setApiKey("");
-      setModel(remembered);
-    }
+    if (restored || (online ? keys.isPending : localCloudflare.isPending)) return;
+    const start = resolveWritingModel(rememberedModel(), available);
+    if (writingProvider(start) !== provider) setApiKey("");
+    setModel(start);
     setRestored(true);
-  }, [restored, online, keys.isPending, workersAiAvailable, provider]);
+  }, [restored, online, keys.isPending, localCloudflare.isPending, available, provider]);
 
   useEffect(() => {
     if (

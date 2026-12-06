@@ -405,8 +405,15 @@ test("更新の最中にログアウトしても、ログインは復活しな�
 test.each(["token", "accounts"] as const)(
   "ログインの %s 応答を待つ間にログアウトしてもログインは復活しない",
   async (stage) => {
-    const started = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
+    const deferred = () => {
+      let resolve!: () => void;
+      const promise = new Promise<void>((done) => {
+        resolve = done;
+      });
+      return { promise, resolve };
+    };
+    const started = deferred();
+    const release = deferred();
     const pause = async () => {
       started.resolve();
       await release.promise;

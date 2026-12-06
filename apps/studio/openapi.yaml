@@ -818,6 +818,11 @@ components:
           type:
             - integer
             - "null"
+        installUrl:
+          type:
+            - string
+            - "null"
+          description: Where to choose the repositories the GitHub App may access, when it is configured.
     LibraryIndex:
       type: object
       required: [files, zenn]

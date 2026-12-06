@@ -224,6 +224,8 @@ export const apiEffect = {
       Effect.map(({ branch }) => branch),
     ),
   read: (id: string, signal?: AbortSignal) => text("/api/source" + query("id", id), { signal }),
+  readForSearch: (id: string, signal: AbortSignal) =>
+    text("/api/source" + query("id", id) + "&purpose=search", { signal }),
   write: (id: string, source: string, original: string | null) =>
     text("/api/source" + query("id", id), send("PUT", { source, original })),
   createBook: (slug: string, title: string) => text("/api/books", send("POST", { slug, title })),

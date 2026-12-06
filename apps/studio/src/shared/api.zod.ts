@@ -338,6 +338,10 @@ export const ListRepositoriesResponse = zod.object({
     }),
   ),
   nextPage: zod.int().nullable(),
+  installUrl: zod
+    .string()
+    .nullish()
+    .describe("Where to choose the repositories the GitHub App may access, when it is configured."),
 });
 
 /**
