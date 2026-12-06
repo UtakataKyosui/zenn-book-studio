@@ -361,6 +361,137 @@ test("ローカル版は Workers AI に Cloudflare のアカウント ID とト�
   });
 });
 
+async function openWorkersAi(page: Page) {
+  await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await page.locator('[data-id="books/demo/intro.md"]').click();
+  await page.locator("#source-mode").click();
+  await page.getByRole("button", { name: "AI 執筆補助" }).click();
+  const dialog = page.getByRole("dialog", { name: "AI 執筆補助" });
+  await dialog
+    .getByLabel("モデル", { exact: true })
+    .selectOption("workers-ai/@cf/openai/gpt-oss-20b");
+  await dialog.getByLabel("依頼内容").selectOption("continue");
+  return dialog;
+}
+
+test("ローカル版は Cloudflare のクライアントが未設定なら、ログインを無効にして理由を示し、手入力を残す", async ({
+  page,
+}) => {
+  const dialog = await openWorkersAi(page);
+  await expect(dialog.getByRole("button", { name: "Cloudflare でログイン" })).toBeDisabled();
+  await expect(dialog.getByText("クライアント未設定")).toBeVisible();
+  await expect(dialog.getByLabel("Cloudflare のアカウント ID")).toBeVisible();
+  await expect(dialog.getByLabel("Cloudflare の API トークン")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "提案を生成" })).toBeDisabled();
+});
+
+test("ローカル版は Cloudflare でログインすると、アカウント ID とトークンを入力せずに Workers AI を使える", async ({
+  page,
+}) => {
+  const accountId = "0123456789abcdef0123456789abcdef";
+  let signedIn = false;
+  const logins: Record<string, unknown>[] = [];
+  const sent: Record<string, unknown>[] = [];
+  await page.route("/api/cloudflare/status", (route) =>
+    route.fulfill({
+      json: {
+        configured: true,
+        signedIn,
+        ...(signedIn && { accountId }),
+        sessionOnly: false,
+      },
+    }),
+  );
+  await page.route("/api/cloudflare/login", async (route) => {
+    logins.push(route.request().postDataJSON());
+    await route.fulfill({ json: { url: "/cloudflare-authorize" } });
+  });
+  await page.route("/cloudflare-authorize", (route) => {
+    signedIn = true;
+    return route.fulfill({ contentType: "text/html", body: "<title>Cloudflare</title>" });
+  });
+  await page.route("/api/cloudflare/logout", (route) => {
+    signedIn = false;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("/api/writing-assist", async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ contentType: "text/plain", body: "続きの本文" });
+  });
+  let dialog = await openWorkersAi(page);
+  const login = dialog.getByRole("button", { name: "Cloudflare でログイン" });
+  await expect(login).toBeEnabled();
+  await expect(dialog.getByText("あなたのアカウントの Workers AI の枠を使えます")).toBeVisible();
+  // The API token fields stay available, folded away.
+  await expect(dialog.getByLabel("Cloudflare の API トークン")).toBeHidden();
+  await dialog.getByText("API トークンを入力する").click();
+  await expect(dialog.getByLabel("Cloudflare の API トークン")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "提案を生成" })).toBeDisabled();
+  await login.click();
+  await page.waitForURL("/cloudflare-authorize");
+  expect(logins).toEqual([{ returnTo: "/" }]);
+
+  dialog = await openWorkersAi(page);
+  await expect(dialog.getByText("Cloudflare にログイン済みです")).toBeVisible();
+  await expect(dialog.getByText(accountId)).toBeVisible();
+  await expect(dialog.getByText("あなたのアカウントの Workers AI の枠を使います")).toBeVisible();
+  const generate = dialog.getByRole("button", { name: "提案を生成" });
+  await expect(generate).toBeEnabled();
+  await generate.click();
+  await expect(dialog.getByLabel("提案", { exact: true })).toHaveValue("続きの本文");
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ model: "workers-ai/@cf/openai/gpt-oss-20b" });
+  expect(sent[0]).not.toHaveProperty("apiKey");
+  expect(sent[0]).not.toHaveProperty("accountId");
+
+  // Typing an API token by hand still works, and half of the pair does not.
+  await dialog.getByText("API トークンを入力する").click();
+  await dialog.getByLabel("Cloudflare の API トークン").fill("cf-token");
+  await expect(generate).toBeDisabled();
+  await dialog.getByLabel("Cloudflare のアカウント ID").fill(accountId);
+  await expect(generate).toBeEnabled();
+  await dialog.getByLabel("Cloudflare の API トークン").fill("");
+  await dialog.getByLabel("Cloudflare のアカウント ID").fill("");
+
+  await dialog.getByRole("button", { name: "Cloudflare からログアウト" }).click();
+  await expect(dialog.getByRole("button", { name: "Cloudflare でログイン" })).toBeVisible();
+  await expect(generate).toBeDisabled();
+});
+
+test("ローカル版は Cloudflare のアカウントが複数あるとき、ログイン後に選ばせる", async ({
+  page,
+}) => {
+  const first = "0123456789abcdef0123456789abcdef";
+  const second = "fedcba9876543210fedcba9876543210";
+  let chosen = "";
+  await page.route("/api/cloudflare/status", (route) =>
+    route.fulfill({
+      json: chosen
+        ? { configured: true, signedIn: true, accountId: chosen, sessionOnly: true }
+        : {
+            configured: true,
+            signedIn: false,
+            sessionOnly: true,
+            accounts: [
+              { id: first, name: "個人" },
+              { id: second, name: "仕事" },
+            ],
+          },
+    }),
+  );
+  await page.route("/api/cloudflare/account", async (route) => {
+    chosen = route.request().postDataJSON().accountId;
+    await route.fulfill({ status: 204 });
+  });
+  const dialog = await openWorkersAi(page);
+  await dialog.getByLabel("Cloudflare のアカウント", { exact: true }).selectOption(second);
+  await dialog.getByRole("button", { name: "このアカウントを使う" }).click();
+  await expect(dialog.getByText("Cloudflare にログイン済みです")).toBeVisible();
+  await expect(dialog.getByText(second)).toBeVisible();
+  await expect(dialog.getByText("保存しません")).toBeVisible();
+});
+
 test("画面から本と章を作成し章順を登録する", async ({ page, request }) => {
   await page.goto("/");
   await page.locator("#add-book").click();

@@ -27,6 +27,9 @@ library.save(
   original,
 );
 process.argv = [process.execPath, "dist/server/cli.mjs", root];
+// A developer's own Cloudflare sign-in must not leak into the run.
+delete process.env.ZENN_STUDIO_CF_CLIENT_ID;
+process.env.ZENN_STUDIO_CF_SESSION_ONLY = "1";
 process.env.PORT = "44310";
 process.env.ZENN_PORT = "44311";
 await copyTypstAssets(new URL("../dist/client", import.meta.url).pathname);
