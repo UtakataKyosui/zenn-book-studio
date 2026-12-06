@@ -55,7 +55,7 @@ export interface StudioMcpOptions {
 
 export function createStudioMcpServer({ library, fetchLinks = researchLinks }: StudioMcpOptions) {
   const server = new McpServer(
-    { name: mcpServerName, version: "0.1.0" },
+    { name: mcpServerName, version: "0.2.0" },
     { instructions: serverInstructions },
   );
 

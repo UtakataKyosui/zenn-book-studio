@@ -2,6 +2,7 @@
   "name": "zenn-book-studio-monorepo",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "ready": "vp run -r build && vp check && vp run -r test",

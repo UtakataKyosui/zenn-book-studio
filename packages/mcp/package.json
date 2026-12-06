@@ -1,7 +1,8 @@
 {
   "name": "@utakatakyosui/zenn-book-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server that lets Claude Code and other MCP clients read Zenn manuscripts and check their own suggestions without Studio calling a model",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/UtakataKyosui/zenn-book-studio.git",

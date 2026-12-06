@@ -1,7 +1,8 @@
 {
   "name": "@utakatakyosui/zenn-manuscript",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Isomorphic transforms and checks that keep Zenn Markdown intact through editing, AI suggestions and print conversion",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/UtakataKyosui/zenn-book-studio.git",

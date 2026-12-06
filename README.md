@@ -37,10 +37,6 @@ vp run dev        # CMSの開発サーバー http://127.0.0.1:5173
 
 `.claude/skills/` に、UI の設計・レビュー用のスキル（impeccable、hallmark、web-design-guidelines、GSAP）を同梱しています。Claude Code で `/impeccable critique apps/studio/src/client/components/...` や `/web-design-guidelines <ファイル>` のように使えます。出典とライセンスは [.claude/THIRD_PARTY_SKILLS.md](.claude/THIRD_PARTY_SKILLS.md) を参照してください。
 
-### UI デザイン用の Claude Code スキル
-
-`.claude/skills/` に、UI の設計・レビュー用のスキル（impeccable、hallmark、web-design-guidelines、GSAP）を同梱しています。Claude Code で `/impeccable critique apps/studio/src/client/components/...` や `/web-design-guidelines <ファイル>` のように使えます。出典とライセンスは [.claude/THIRD_PARTY_SKILLS.md](.claude/THIRD_PARTY_SKILLS.md) を参照してください。
-
 ### Markdown と日本語の校正
 
 変更した Markdown を保存すると（Ctrl+S / ⌘S でも保存できます）、導入済みの Lint があれば「保存前チェック」を開きます。指摘があってもそのまま「保存」できます。「AI で校正してから保存」を選ぶと、yomiyasu・tsuzuri の方針を組み込んだ AI 校正で確認してから保存します。「保存のたびに AI 校正を開く」をオンにすると、次からは保存のたびに AI 校正を開きます（ブラウザに記憶します）。Lint も AI 校正も使わない場合は、確認なしで保存します。AI 校正を実行すると API 利用料が発生します。
@@ -103,23 +99,31 @@ CIはmainへのpushとPull Requestで実行します。変更されたファイ�
 
 公開ワークフローは `.github/workflows/publish.yml` です。4パッケージは同じバージョンで同時に公開します。
 `v<version>` タグをpushすると、タグと4つの `package.json` のバージョンが一致する場合だけ、テストとパッケージ検証の後に `manuscript`、`core`、`mcp`、`studio` の順で公開します。
-`pnpm pack` で `workspace:*` を実際のバージョンに置き換えたtgzを、GitHubの `npm` environmentの `NPM_TOKEN` で公開します。公開時にはprovenanceも付与します。
+`pnpm pack` で `workspace:*` を実際のバージョンに置き換えたtgzを、npmの[Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)で公開します。GitHub ActionsのOIDCトークンで認証するため、npmのトークンは使いません。provenanceも自動で付与されます。
 
 次の外部設定が必要です。
 
-1. npmで `@utakatakyosui` スコープの4パッケージへの公開権限を持つトークンを用意します。CIから公開できるよう、トークンのBypass 2FAを有効にします。
-2. GitHubリポジトリの `npm` environmentに、environment secretとして `NPM_TOKEN` を登録します。必要に応じて承認者と公開可能なタグを設定します。
-3. 初回公開も同じCIで実行できます。npmのTrusted Publisherの登録は不要です。
-4. リリース時は4つの `package.json` の `version` を同じ値に更新してコミットし、`v<version>` タグを付けてpushします。
+1. npmの4パッケージそれぞれに、Trusted PublisherとしてこのリポジトリのGitHub Actionsを登録します。npmにログインした状態で、パッケージごとに次を実行します（初回は2FAの確認があります）。
+
+   ```sh
+   npm trust github @utakatakyosui/zenn-manuscript --repo UtakataKyosui/zenn-book-studio --file publish.yml --env npm --allow-publish
+   ```
+
+   `zenn-book-core`、`zenn-book-mcp`、`zenn-book-studio` も同じように登録します。登録内容は `npm trust list <パッケージ名>` で確認できます。
+
+2. GitHubリポジトリに `npm` environmentを作ります。必要に応じて承認者と公開可能なタグを設定します。
+3. リリース時は4つの `package.json` の `version` を同じ値に更新してコミットし、`v<version>` タグを付けてpushします。
+
+Trusted Publisherはnpmに存在するパッケージにしか登録できません。新しいパッケージを追加するときは、最初の版だけ手元から公開してから登録してください。
 
 CI/CDの定義を置くだけでは公開されません。タグのpushで公開が始まるため、公開対象の内容を確認してから操作してください。
 
-バージョン更新のコミットをmainにマージしたら、mainの最新コミットにタグを付けてpushします（例は `0.1.0` の場合）。
+バージョン更新のコミットをmainにマージしたら、mainの最新コミットにタグを付けてpushします（例は `0.2.0` の場合）。
 
 ```sh
 git checkout main && git pull
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 ### Actionsと依存関係の更新
@@ -133,3 +137,9 @@ Vite+本体のバージョンは `pnpm-workspace.yaml` の `catalog` で固定�
 
 [Zenn公式エディターのパッケージ](https://github.com/zenn-dev/zenn-editor)と[Typst](https://typst.app/)を利用しています。
 Typstは [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) で、商用で販売する本の組版にも使えます。日本語フォントの用意は [apps/studio/README.md](apps/studio/README.md#pdfの組版とライセンス) を参照してください。
+
+## ライセンス
+
+[MIT License](LICENSE) です。npmの各パッケージにも同じ `LICENSE` を同梱しています。
+
+ビルドすると、バンドルしたサードパーティのパッケージのライセンスを `THIRD_PARTY_LICENSES.txt` として出力します（Studioは `dist/client` と `dist/server`、ほかのパッケージは `dist`）。同梱した原典やフォントのライセンスは `apps/studio/third-party/`・`packages/manuscript/third-party/` と各ディレクトリの `LICENSE` にあります。

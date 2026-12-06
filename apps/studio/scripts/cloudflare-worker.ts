@@ -94,9 +94,10 @@ function workerAssets(): Plugin {
     applyToEnvironment: (environment) => environment.name === "client",
     async writeBundle(options) {
       const assets = options.dir!;
-      const vendor = resolve(dirname(require.resolve("vditor/package.json")), "dist");
+      const vditor = dirname(require.resolve("vditor/package.json"));
       mkdirSync(resolve(assets, "vendor/vditor"), { recursive: true });
-      cpSync(vendor, resolve(assets, "vendor/vditor/dist"), { recursive: true });
+      cpSync(resolve(vditor, "dist"), resolve(assets, "vendor/vditor/dist"), { recursive: true });
+      cpSync(resolve(vditor, "LICENSE"), resolve(assets, "vendor/vditor/LICENSE"));
       await copyTypstAssets(assets);
     },
   };
