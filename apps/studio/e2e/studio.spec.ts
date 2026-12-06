@@ -519,6 +519,104 @@ test("Dashboardのタブで本と記事の一覧を切り替える", async ({ pa
   await expect(page.locator('[data-dashboard-id="books/demo/config.yaml"]')).toBeVisible();
 });
 
+test("Dashboardの記事カードに topics を Badge で出し、多いときは +N にまとめる", async ({
+  page,
+}) => {
+  await page.route("**/api/library", (route) =>
+    route.fulfill({
+      json: {
+        files: ["articles/few.md", "articles/many.md", "articles/none.md"],
+        articleTitles: {
+          "articles/few.md": "少ない",
+          "articles/many.md": "多い",
+          "articles/none.md": "なし",
+        },
+        manuscriptMetadata: {
+          "articles/few.md": { type: "tech", topics: ["react"] },
+          "articles/many.md": {
+            type: "tech",
+            topics: ["react", "typescript", "vite", "playwright", "zenn"],
+          },
+          "articles/none.md": { type: "tech", topics: [] },
+        },
+        zenn: "/preview",
+        online: false,
+        pdf: true,
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("tab", { name: /^記事/ }).click();
+  const few = page.locator('[data-dashboard-id="articles/few.md"]');
+  const many = page.locator('[data-dashboard-id="articles/many.md"]');
+  const none = page.locator('[data-dashboard-id="articles/none.md"]');
+  await expect(few.locator('[data-slot="badge"]', { hasText: "react" })).toBeVisible();
+  await expect(many.locator('[data-slot="badge"]', { hasText: "vite" })).toBeVisible();
+  await expect(many.locator('[data-slot="badge"]', { hasText: "playwright" })).toHaveCount(0);
+  await expect(many.locator('[data-slot="badge"]', { hasText: "+2" })).toHaveAttribute(
+    "title",
+    "playwright, zenn",
+  );
+  await expect(few).not.toContainText("+");
+  await expect(none.locator('[data-slot="badge"]')).toHaveCount(1);
+  const heights = await Promise.all([few, many, none].map((card) => card.boundingBox()));
+  expect(new Set(heights.map((box) => Math.round(box!.height))).size).toBe(1);
+});
+
+test("トピックの絞り込みは入力で候補を絞り、複数選択をキーボードだけで切り替える", async ({
+  page,
+}) => {
+  await page.route("**/api/library", (route) =>
+    route.fulfill({
+      json: {
+        files: ["articles/a.md", "articles/b.md", "articles/c.md"],
+        articleTitles: { "articles/a.md": "A", "articles/b.md": "B", "articles/c.md": "C" },
+        manuscriptMetadata: {
+          "articles/a.md": { type: "tech", topics: ["react", "typescript"] },
+          "articles/b.md": { type: "tech", topics: ["react", "vite"] },
+          "articles/c.md": { type: "tech", topics: ["zenn"] },
+        },
+        zenn: "/preview",
+        online: false,
+        pdf: true,
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("tab", { name: /^記事/ }).click();
+  const cards = page.locator("[data-dashboard-id] h2");
+  await expect(cards).toHaveText(["A", "B", "C"]);
+  const input = page.getByRole("combobox", { name: "トピック" });
+  const options = page.getByRole("listbox").getByRole("option");
+
+  await input.focus();
+  await page.keyboard.type("t");
+  await expect(options).toHaveText(["react", "typescript", "vite"]);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(cards).toHaveText(["A"]);
+  await expect(page.getByRole("button", { name: "トピック typescript を外す" })).toBeVisible();
+
+  await page.keyboard.type("vi");
+  await expect(options).toHaveText(["vite"]);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "トピック vite を外す" })).toBeVisible();
+  await expect(cards).toHaveCount(0);
+  await expect(page.getByText("一致する記事・本がありません。")).toBeVisible();
+
+  await page.keyboard.type("zzz");
+  await expect(page.getByText("該当するトピックがありません。")).toBeVisible();
+  await input.fill("");
+  await input.press("Backspace");
+  await expect(page.getByRole("button", { name: "トピック vite を外す" })).toHaveCount(0);
+  await expect(cards).toHaveText(["A"]);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toBeHidden();
+  await page.getByRole("button", { name: "トピック typescript を外す" }).click();
+  await expect(cards).toHaveText(["A", "B", "C"]);
+});
+
 test("公開状態のフィルターをキーボードで選択・閉じる", async ({ page }) => {
   await page.goto("/");
   const trigger = page.getByRole("combobox", { name: "公開状態" });

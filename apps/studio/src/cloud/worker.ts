@@ -316,7 +316,9 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     ) {
       return text("アプリのファイルが更新されました。画面を開き直してください", 404);
     }
-    return withOgp(asset, env.APP_ORIGIN);
+    return url.pathname === "/" || url.pathname === "/index.html"
+      ? withOgp(asset, env.APP_ORIGIN)
+      : asset;
   }
   if (!session) return text("GitHubにログインしてください", 401);
   if (url.pathname === "/api/repositories" && request.method === "GET") {
