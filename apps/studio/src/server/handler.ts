@@ -116,7 +116,10 @@ export function createStudioHandler({
       const id = url.searchParams.get("id") ?? "";
       if (req.method === "GET" || req.method === "HEAD") {
         // A top-level navigation from Cloudflare has no Origin; the state it carries ties it to a sign-in this server started.
-        if (url.pathname === "/callback" || url.pathname === "/api/cloudflare/callback") {
+        if (
+          req.method === "GET" &&
+          (url.pathname === "/callback" || url.pathname === "/api/cloudflare/callback")
+        ) {
           try {
             const returnTo = await oauth.callback({
               code: url.searchParams.get("code"),

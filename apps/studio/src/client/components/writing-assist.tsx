@@ -298,6 +298,8 @@ export function WritingAssist({
       );
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      // Leaving the page may be cancelled at the unsaved-changes prompt.
       setUpdatingKey(false);
     }
   }

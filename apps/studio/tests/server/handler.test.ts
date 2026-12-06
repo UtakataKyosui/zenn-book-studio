@@ -17,7 +17,11 @@ import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { openLibrary } from "@utakatakyosui/zenn-book-core";
 import { createStudioHandler } from "../../src/server/handler.ts";
-import { createCloudflareOAuth, type CloudflareOAuth } from "../../src/server/cloudflare-oauth.ts";
+import {
+  createCloudflareOAuth,
+  loginRequiredMessage,
+  type CloudflareOAuth,
+} from "../../src/server/cloudflare-oauth.ts";
 import { writingProgressType } from "../../src/shared/writing-progress.ts";
 
 async function start(cloudflareOAuth?: CloudflareOAuth) {
@@ -547,6 +551,8 @@ test("ログインのコールバックは state を 1 回だけ受け付け、�
   assert.match(await reused.text(), /無効か、期限切れ/);
   const denied = await post("POST", "/api/cloudflare/login", {});
   const next = new URL(((await denied.json()) as { url: string }).url).searchParams.get("state");
+  // A prefetch with HEAD must not use up the state.
+  assert.equal((await call("/callback?code=x&state=" + next, { method: "HEAD" })).status, 418);
   const response = await call("/api/cloudflare/callback?error=access_denied&state=" + next);
   assert.equal(response.status, 400);
   assert.match(await response.text(), /許可されませんでした/);
@@ -576,7 +582,7 @@ test("Workers AI が 401 を返したら更新して 1 回だけ再試行し、�
   const failing = signedInUpstream(origin, new Set());
   const failed = await post("POST", "/api/writing-assist", input);
   assert.equal(failed.status, 401);
-  assert.match(await failed.text(), cloudflareLoginMessage);
+  assert.equal(await failed.text(), loginRequiredMessage);
   assert.equal(failing.refreshes.length, 1);
   assert.equal(failing.runs.length, 2);
   const review = await post(
@@ -586,7 +592,7 @@ test("Workers AI が 401 を返したら更新して 1 回だけ再試行し、�
     { Origin: origin, Accept: "application/json" },
   );
   assert.equal(review.status, 401);
-  assert.match(await review.text(), cloudflareLoginMessage);
+  assert.equal(await review.text(), loginRequiredMessage);
   const rewrite = await post(
     "POST",
     "/api/writing-assist",
@@ -598,5 +604,5 @@ test("Workers AI が 401 を返したら更新して 1 回だけ再試行し、�
     .split("\n")
     .map((line) => JSON.parse(line) as { type: string; message?: string });
   assert.equal(events.at(-1)?.type, "error");
-  assert.match(events.at(-1)?.message ?? "", cloudflareLoginMessage);
+  assert.equal(events.at(-1)?.message, loginRequiredMessage);
 });
