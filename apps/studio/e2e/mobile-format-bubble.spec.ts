@@ -10,7 +10,11 @@ const surface = (page: Page) => page.locator('.vditor-wysiwyg [contenteditable="
 async function openChapter(page: Page) {
   await page.goto("/");
   await page.locator('[data-dashboard-id="books/demo/config.yaml"]').tap();
-  await page.locator('[data-id="books/demo/intro.md"]').tap();
+  await page.getByRole("button", { name: /目次・本の設定/ }).tap();
+  await page
+    .getByRole("dialog", { name: "共通の本" })
+    .locator('[data-id="books/demo/intro.md"]')
+    .tap();
   await expect(surface(page)).toContainText("本文です。");
 }
 
