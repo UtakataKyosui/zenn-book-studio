@@ -90,7 +90,13 @@ export function isSelectionVisible(
   last: Box,
   viewport: { left: number; top: number; width: number; height: number },
 ) {
-  const top = viewport.top;
-  const bottom = viewport.top + viewport.height;
-  return last.bottom > top && first.top < bottom;
+  const { left, top, width, height } = viewport;
+  return (
+    width > 0 &&
+    height > 0 &&
+    last.bottom > top &&
+    first.top < top + height &&
+    Math.max(first.right, last.right) > left &&
+    Math.min(first.left, last.left) < left + width
+  );
 }

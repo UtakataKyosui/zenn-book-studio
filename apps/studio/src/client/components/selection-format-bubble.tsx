@@ -54,7 +54,8 @@ function readSelection(root: HTMLElement): Selected | null {
       : range.commonAncestorContainer.parentElement;
   // Code blocks (including preserved Zenn blocks) have no inline formatting.
   if (anchor?.closest('[data-type="code-block"]')) return null;
-  const rects = [...range.getClientRects()].filter((rect) => rect.width > 0 || rect.height > 0);
+  const area = selectionArea(surface);
+  const rects = [...range.getClientRects()].filter((rect) => isSelectionVisible(rect, rect, area));
   if (rects.length === 0) return null;
   return { first: toBox(rects[0]), last: toBox(rects[rects.length - 1]) };
 }
@@ -69,6 +70,34 @@ function visibleArea() {
         height: viewport.height,
       }
     : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+}
+
+/** Intersects the viewport with each ancestor that clips the editor. */
+function selectionArea(surface: HTMLElement) {
+  const viewport = visibleArea();
+  let { left, top } = viewport;
+  let right = left + viewport.width;
+  let bottom = top + viewport.height;
+  for (
+    let parent = surface.parentElement;
+    parent && parent !== document.body;
+    parent = parent.parentElement
+  ) {
+    const { overflowX, overflowY } = getComputedStyle(parent);
+    if (overflowX === "visible" && overflowY === "visible") continue;
+    const bounds = parent.getBoundingClientRect();
+    if (overflowX !== "visible") {
+      const clipLeft = bounds.left + parent.clientLeft;
+      left = Math.max(left, clipLeft);
+      right = Math.min(right, clipLeft + parent.clientWidth);
+    }
+    if (overflowY !== "visible") {
+      const clipTop = bounds.top + parent.clientTop;
+      top = Math.max(top, clipTop);
+      bottom = Math.min(bottom, clipTop + parent.clientHeight);
+    }
+  }
+  return { left, top, width: right - left, height: bottom - top };
 }
 
 /** Vditor listens for `touchstart` on iPhone and `click` elsewhere. */
@@ -107,20 +136,21 @@ export function SelectionFormatBubble({ host, disabled }: Props) {
     let frame = 0;
     const read = () => {
       const root = host.current;
-      const next = root ? readSelection(root) : null;
-      setSelected(next && isSelectionVisible(next.first, next.last, visibleArea()) ? next : null);
+      setSelected(root ? readSelection(root) : null);
     };
     const onSelectionChange = () => {
       clearTimeout(settle);
       setSelected(null);
-      settle = setTimeout(read, settleDelay);
+      cancelAnimationFrame(frame);
+      settle = setTimeout(() => {
+        settle = undefined;
+        read();
+      }, settleDelay);
     };
     // The text moves under a fixed bubble when the page scrolls or the keyboard resizes the view.
     const follow = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        if (host.current && readSelection(host.current)) read();
-      });
+      if (settle === undefined) frame = requestAnimationFrame(read);
     };
     document.addEventListener("selectionchange", onSelectionChange);
     window.addEventListener("scroll", follow, { capture: true, passive: true });

@@ -75,4 +75,8 @@ test("見えている範囲の外へ出た選択範囲では Tooltip を出さ�
   expect(isSelectionVisible(line(-300), line(-100), viewport)).toBe(false);
   expect(isSelectionVisible(line(800), line(900), viewport)).toBe(false);
   expect(isSelectionVisible(line(-50), line(300), viewport)).toBe(true);
+  const editor = { ...viewport, top: 160, height: 200 };
+  expect(isSelectionVisible(line(100), line(100), editor)).toBe(false);
+  expect(isSelectionVisible(line(200), line(200), editor)).toBe(true);
+  expect(isSelectionVisible(line(200), line(200), { ...editor, width: 0 })).toBe(false);
 });
