@@ -1,4 +1,6 @@
-export interface CloudEnv {
+import type { RateLimitEnv } from "./rate-limit.ts";
+
+export interface CloudEnv extends RateLimitEnv {
   APP_ORIGIN: string;
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;

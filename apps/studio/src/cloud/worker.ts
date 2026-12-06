@@ -72,6 +72,8 @@ import {
 import { browserBook } from "@utakatakyosui/zenn-book-core/browser";
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
 import { authRoute, readSession, writeSession, type CloudEnv, type Session } from "./auth.ts";
+import { logWorkerError } from "./observability.ts";
+import { rateLimitApi } from "./rate-limit.ts";
 import {
   GithubLibrary,
   HttpError,
@@ -291,6 +293,10 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
   const session = await readSession(request, env);
   const cloudflare = await cloudflareRoute(request, env, session);
   if (cloudflare) return cloudflare;
+  const limited = await rateLimitApi(request, env, {
+    user: session && (session.userId ?? session.login),
+  });
+  if (limited) return limited;
   if (url.pathname === "/api/session")
     return json({
       online: true,
@@ -706,9 +712,11 @@ async function createBranch(token: string, repo: string, branch: string, base: s
 export default {
   async fetch(request: Request, env: CloudEnv) {
     let response: Response;
+    let failure: unknown;
     try {
       response = await handle(request, env);
     } catch (error) {
+      failure = error;
       response = text(
         error instanceof HttpError || error instanceof WritingGenerationError
           ? error.message
@@ -716,6 +724,7 @@ export default {
         error instanceof HttpError || error instanceof WritingGenerationError ? error.status : 500,
       );
     }
+    logWorkerError(request, response.status, failure);
     const result = new Response(request.method === "HEAD" ? null : response.body, response);
     result.headers.set(
       "Cache-Control",
