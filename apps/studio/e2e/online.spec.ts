@@ -466,9 +466,23 @@ test("ユーザーが原稿リポジトリを選び、Markdownの変更を保存
   await expect(page.getByTestId("active-file")).toHaveText("articles/demo.md");
   // Articles get the same sidebar as books, listing the other articles.
   await expect(page.locator('.manuscript-sidebar [data-id="articles/demo.md"]')).toBeVisible();
+  const settings = page.getByRole("button", { name: "設定", exact: true });
+  await settings.press("Enter");
+  const workspace = page.getByRole("dialog", { name: "ワークスペース設定" });
+  await expect(workspace).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(workspace).toBeHidden();
+  await expect(settings).toBeFocused();
   await page.locator("#source-mode").click();
   await page.locator("#source").fill(source + "オンラインで追記\n");
   await expect(page.getByTestId("save-state")).toHaveText("未保存の変更");
+  const back = page.getByRole("button", { name: "原稿一覧に戻る" });
+  await back.press("Enter");
+  const confirmation = page.getByRole("alertdialog");
+  await expect(confirmation.getByRole("button", { name: "キャンセル" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirmation).toBeHidden();
+  await expect(back).toBeFocused();
   // Without Lint and without the AI review turned on, saving needs no dialog.
   await page.locator("#save").click();
   await expect(page.locator("#status")).toHaveText("GitHubに保存しました");
@@ -500,7 +514,14 @@ test("ローカル版の設定モーダルからリポジトリを選び直せ�
   });
   await page.goto("/");
   page.on("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "設定", exact: true }).click();
+  const settings = page.getByRole("button", { name: "設定", exact: true });
+  await settings.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "ワークスペース設定" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(settings).toBeFocused();
+  await settings.click();
   await expect(
     page.getByText("GitHubへの反映には別途コミット・pushが必要です。", { exact: false }),
   ).toBeVisible();

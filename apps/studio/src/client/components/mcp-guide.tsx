@@ -164,28 +164,23 @@ export function McpGuide({ online }: { online: boolean }) {
       id="mcp-guide"
       className="min-w-0 overflow-hidden rounded-lg border border-primary/25 bg-card"
     >
-      <CollapsibleTrigger asChild>
-        <button
-          type="button"
-          className="group flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-sm">
-            <Plug className="size-5" />
+      <CollapsibleTrigger className="group flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-sm">
+          <Plug className="size-5" />
+        </span>
+        <span className="grid flex-1 gap-0.5">
+          <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+            Claude のサブスクで使う（MCP 連携）
+            <Badge className="bg-emerald-700 text-white">API キー不要</Badge>
+            {online && <Badge className="bg-amber-100 text-amber-800">ローカルで利用</Badge>}
           </span>
-          <span className="grid flex-1 gap-0.5">
-            <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
-              Claude のサブスクで使う（MCP 連携）
-              <Badge className="bg-emerald-700 text-white">API キー不要</Badge>
-              {online && <Badge className="bg-amber-100 text-amber-800">ローカルで利用</Badge>}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {online
-                ? "原稿リポジトリを手元に置くと、Claude Code・Claude Desktop から AI 執筆補助と保存前チェックを実行できます"
-                : "Claude Code・Claude Desktop から、この AI 執筆補助と保存前チェックを実行できます"}
-            </span>
+          <span className="text-xs text-muted-foreground">
+            {online
+              ? "原稿リポジトリを手元に置くと、Claude Code・Claude Desktop から AI 執筆補助と保存前チェックを実行できます"
+              : "Claude Code・Claude Desktop から、この AI 執筆補助と保存前チェックを実行できます"}
           </span>
-          <ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
-        </button>
+        </span>
+        <ChevronDown className="size-4 text-muted-foreground transition-transform group-data-panel-open:rotate-180 motion-reduce:transition-none" />
       </CollapsibleTrigger>
       <CollapsibleContent className="grid min-w-0 gap-5 border-t border-primary/15 bg-background/80 px-3 py-4 text-sm">
         <div className="grid gap-2 rounded-md bg-accent/60 p-3">

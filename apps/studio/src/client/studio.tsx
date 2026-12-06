@@ -34,7 +34,7 @@ import type Vditor from "vditor";
 import { useDialogs } from "@/components/dialogs";
 import { FileTree } from "@/components/file-tree";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -735,12 +735,16 @@ export function Studio({
     </Button>
   );
   const pdfDownload = preview?.kind === "pdf" && (
-    <Button asChild>
-      <a id="download" href={preview.url} download={preview.name}>
-        <Download />
-        PDFをダウンロード
-      </a>
-    </Button>
+    <a
+      id="download"
+      data-slot="button"
+      href={preview.url}
+      download={preview.name}
+      className={buttonVariants()}
+    >
+      <Download />
+      PDFをダウンロード
+    </a>
   );
   const previewFrame = (preview?.kind === "zenn" || preview?.kind === "pdf") && (
     <iframe
@@ -978,11 +982,11 @@ export function Studio({
                 className="rounded-md border"
                 defaultOpen={active.endsWith("/config.yaml")}
               >
-                <CollapsibleTrigger asChild>
-                  <Button variant="ghost" size="sm" className="w-full justify-start">
-                    <Settings2 />
-                    本の設定・表紙
-                  </Button>
+                <CollapsibleTrigger
+                  render={<Button variant="ghost" size="sm" className="w-full justify-start" />}
+                >
+                  <Settings2 />
+                  本の設定・表紙
                 </CollapsibleTrigger>
                 <CollapsibleContent className="grid gap-2 px-2 pb-2">
                   {configFile && (
@@ -1067,11 +1071,11 @@ export function Studio({
                 open={printOpen}
                 onOpenChange={setPrintOpen}
               >
-                <CollapsibleTrigger asChild>
-                  <Button variant="ghost" className="w-full justify-start">
-                    <Settings2 />
-                    紙の本の設定（Zennの設定と分けて保存）
-                  </Button>
+                <CollapsibleTrigger
+                  render={<Button variant="ghost" className="w-full justify-start" />}
+                >
+                  <Settings2 />
+                  紙の本の設定（Zennの設定と分けて保存）
                 </CollapsibleTrigger>
                 <CollapsibleContent className="grid gap-2 px-3 pb-3">
                   <p className="text-sm text-muted-foreground">
@@ -1094,7 +1098,12 @@ export function Studio({
             )}
 
             <div className="editor-tools flex flex-wrap items-center gap-2">
-              <Tabs value={mode} onValueChange={(next) => run(() => show(next as EditMode))}>
+              <Tabs
+                value={mode}
+                onValueChange={(next) => {
+                  if (next === "visual" || next === "source") void run(() => show(next));
+                }}
+              >
                 <TabsList aria-label="編集モード">
                   <TabsTrigger
                     id="visual-mode"
@@ -1243,10 +1252,10 @@ export function Studio({
             >
               {markdown && (
                 <Collapsible className="rounded-lg border bg-background">
-                  <CollapsibleTrigger asChild>
-                    <Button variant="ghost" className="w-full justify-start">
-                      タイトル・公開設定（YAMLヘッダー）
-                    </Button>
+                  <CollapsibleTrigger
+                    render={<Button variant="ghost" className="w-full justify-start" />}
+                  >
+                    タイトル・公開設定（YAMLヘッダー）
                   </CollapsibleTrigger>
                   <CollapsibleContent className="grid gap-2 px-3 pb-3">
                     <Label htmlFor="metadata">先頭の --- から末尾の --- までを編集</Label>
@@ -1373,9 +1382,7 @@ export function Studio({
             <div className="ml-auto flex gap-2">
               {!pdfInSide && pdfSettings}
               {!pdfInSide && pdfDownload}
-              <DialogClose asChild>
-                <Button variant="outline">閉じて執筆に戻る</Button>
-              </DialogClose>
+              <DialogClose render={<Button variant="outline" />}>閉じて執筆に戻る</DialogClose>
             </div>
           </div>
         </DialogContent>

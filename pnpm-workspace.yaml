@@ -6,6 +6,7 @@ catalogMode: prefer
 
 catalog:
   "@ai-sdk/provider": ^4.0.40
+  "@base-ui/react": ^1.9.0
   "@cloudflare/vite-plugin": 2.0.0-rc.7
   "@huggingface/transformers": 3.8.1
   "@mastra/core": ^1.86.0
