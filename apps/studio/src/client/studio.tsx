@@ -49,6 +49,7 @@ import { loadPreviewModule } from "@/lib/preview-module";
 import { ManuscriptCheck } from "@/components/manuscript-check";
 import { api, bookOf, defaultPrintSettings, templateFor, type BookPreview } from "@/lib/api";
 import { savedLibraryChange } from "@/lib/library-refresh";
+import { navigate, useRoute } from "@/lib/route";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
 import {
   LiveZennPreview,
@@ -253,6 +254,7 @@ export function Studio({
     setManuscriptBase(next?.id ?? "");
     if (next) show("visual");
     clearPreview();
+    navigate(next ? { page: "manuscript", id: next.id } : { page: "dashboard" });
     rerender();
   }
 
@@ -459,6 +461,33 @@ export function Studio({
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, [dirty]);
+
+  const route = useRoute();
+  // The settings page opens over whichever screen is behind it, so it does not change the manuscript.
+  const routeId =
+    route.page === "manuscript" ? route.id : route.page === "dashboard" ? "" : undefined;
+  const navigation = useRef(0);
+  const routable = library.data !== undefined && editorState !== "loading";
+  useEffect(() => {
+    if (routeId === undefined || !routable || routeId === (session.current?.id ?? "")) return;
+    const turn = ++navigation.current;
+    const current = () =>
+      session.current ? { page: "manuscript" as const, id: session.current.id } : undefined;
+    const keep = (replace: boolean) => navigate(current() ?? { page: "dashboard" }, { replace });
+    void (async () => {
+      // The back and forward buttons have already changed the address, so a refusal restores it.
+      if (busyRef.current) return keep(false);
+      const files = library.data!.files;
+      if (routeId && !files.includes(routeId)) {
+        setStatus(`原稿が見つかりません: ${routeId}`);
+        return keep(true);
+      }
+      if (!(await switchable())) return keep(false);
+      if (turn !== navigation.current) return;
+      await run(() => select(routeId, files));
+      if (turn === navigation.current && (session.current?.id ?? "") !== routeId) keep(true);
+    })();
+  }, [routeId, routable]);
 
   const onSelect = (id: string) =>
     run(async () => {

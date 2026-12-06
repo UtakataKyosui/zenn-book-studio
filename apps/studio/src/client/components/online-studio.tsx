@@ -16,12 +16,20 @@ import { Label } from "@/components/ui/label";
 import type { PreviewLayout } from "@/components/live-zenn-preview";
 import { Studio } from "@/studio";
 import { api } from "@/lib/api";
+import { navigate, useRoute } from "@/lib/route";
 
 const previewLayoutKey = "zenn-studio.preview-layout";
+/** Marks a settings entry the app pushed, so closing it can go back to the screen behind. */
+const settingsState = { studio: "settings" };
 
 export function OnlineStudio() {
   const session = useQuery({ queryKey: ["session"], queryFn: api.session, retry: false });
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsOpen = useRoute().page === "settings";
+  const setSettingsOpen = (open: boolean) => {
+    if (open) navigate({ page: "settings" }, { state: settingsState });
+    else if (history.state?.studio === settingsState.studio) history.back();
+    else navigate({ page: "dashboard" }, { replace: true });
+  };
   const [resetting, setResetting] = useState(false);
   const [previewLayout, setPreviewLayout] = useState<PreviewLayout>(() => {
     try {
@@ -34,7 +42,8 @@ export function OnlineStudio() {
   async function onRepositorySelected() {
     // Unmount the old editor and its unload guard before loading the new workspace.
     setResetting(true);
-    setSettingsOpen(false);
+    // The open manuscript belongs to the previous repository.
+    navigate({ page: "dashboard" }, { replace: true });
     try {
       await queryClient.cancelQueries({ queryKey: ["library"] });
       queryClient.removeQueries({ queryKey: ["library"] });
