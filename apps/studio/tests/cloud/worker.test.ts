@@ -100,6 +100,7 @@ test("missing app assets return 404 instead of caching the SPA HTML as a module"
 });
 
 test("HTML・静的アセット・API・エラーのすべてにセキュリティヘッダーを付ける", async () => {
+  vi.stubGlobal("HTMLRewriter", FakeHTMLRewriter);
   const assets = {
     fetch: async (request: Request) =>
       new Response(

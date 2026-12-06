@@ -9,7 +9,12 @@ const violation = /Content[- ]Security[- ]Policy|violates the following|Refused 
 export const test = base.extend({
   page: async ({ page, context }, use) => {
     const violations: string[] = [];
-    // The context also reports Web Workers, which the page's own events do not.
+    // Runs in every frame, including the srcdoc preview. Violations inside a Web Worker are not
+    // visible here; the tests' own assertions catch a worker that stops working.
+    await page.addInitScript({
+      content:
+        "document.addEventListener('securitypolicyviolation', (event) => console.error('Content-Security-Policy violation: ' + event.violatedDirective + ' ' + event.blockedURI + ' ' + event.sourceFile + ':' + event.lineNumber));",
+    });
     context.on("console", (message) => {
       if (violation.test(message.text()))
         violations.push(message.text() + " (" + message.location().url + ")");
