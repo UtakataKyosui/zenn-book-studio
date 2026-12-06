@@ -37,10 +37,6 @@ vp run dev        # CMSの開発サーバー http://127.0.0.1:5173
 
 `.claude/skills/` に、UI の設計・レビュー用のスキル（impeccable、hallmark、web-design-guidelines、GSAP）を同梱しています。Claude Code で `/impeccable critique apps/studio/src/client/components/...` や `/web-design-guidelines <ファイル>` のように使えます。出典とライセンスは [.claude/THIRD_PARTY_SKILLS.md](.claude/THIRD_PARTY_SKILLS.md) を参照してください。
 
-### UI デザイン用の Claude Code スキル
-
-`.claude/skills/` に、UI の設計・レビュー用のスキル（impeccable、hallmark、web-design-guidelines、GSAP）を同梱しています。Claude Code で `/impeccable critique apps/studio/src/client/components/...` や `/web-design-guidelines <ファイル>` のように使えます。出典とライセンスは [.claude/THIRD_PARTY_SKILLS.md](.claude/THIRD_PARTY_SKILLS.md) を参照してください。
-
 ### Markdown と日本語の校正
 
 変更した Markdown を保存すると（Ctrl+S / ⌘S でも保存できます）、導入済みの Lint があれば「保存前チェック」を開きます。指摘があってもそのまま「保存」できます。「AI で校正してから保存」を選ぶと、yomiyasu・tsuzuri の方針を組み込んだ AI 校正で確認してから保存します。「保存のたびに AI 校正を開く」をオンにすると、次からは保存のたびに AI 校正を開きます（ブラウザに記憶します）。Lint も AI 校正も使わない場合は、確認なしで保存します。AI 校正を実行すると API 利用料が発生します。
@@ -133,3 +129,9 @@ Vite+本体のバージョンは `pnpm-workspace.yaml` の `catalog` で固定�
 
 [Zenn公式エディターのパッケージ](https://github.com/zenn-dev/zenn-editor)と[Typst](https://typst.app/)を利用しています。
 Typstは [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) で、商用で販売する本の組版にも使えます。日本語フォントの用意は [apps/studio/README.md](apps/studio/README.md#pdfの組版とライセンス) を参照してください。
+
+## ライセンス
+
+[MIT License](LICENSE) です。npmの各パッケージにも同じ `LICENSE` を同梱しています。
+
+ビルドすると、バンドルしたサードパーティのパッケージのライセンスを `THIRD_PARTY_LICENSES.txt` として出力します（Studioは `dist/client` と `dist/server`、ほかのパッケージは `dist`）。同梱した原典やフォントのライセンスは `apps/studio/third-party/`・`packages/manuscript/third-party/` と各ディレクトリの `LICENSE` にあります。

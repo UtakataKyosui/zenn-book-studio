@@ -7,6 +7,10 @@ import { nodePolyfills } from "vite-plugin-node-polyfills";
 import { studioDevServer } from "./src/server/dev-plugin.ts";
 import { cloudflareWorker } from "./scripts/cloudflare-worker.ts";
 import { pwa } from "./src/server/pwa.ts";
+import {
+  thirdPartyLicenses,
+  workerThirdPartyLicenses,
+} from "../../scripts/third-party-licenses.ts";
 
 const dir = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -87,6 +91,7 @@ export default defineConfig({
     studioDevServer(devManuscripts),
     pwa(),
     ...cloudflareWorker(),
+    thirdPartyLicenses(),
   ]),
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
   worker: {
@@ -98,6 +103,7 @@ export default defineConfig({
         include: ["path", "os", "process", "buffer", "assert", "util", "events"],
         globals: { process: true, Buffer: true, global: true },
       }),
+      workerThirdPartyLicenses(),
     ],
   },
   build: { outDir: "dist/client", emptyOutDir: true },
@@ -106,6 +112,7 @@ export default defineConfig({
     outDir: "dist/server",
     platform: "node",
     dts: false,
+    plugins: [thirdPartyLicenses()],
   },
   test: {
     include: ["tests/**/*.test.ts"],
