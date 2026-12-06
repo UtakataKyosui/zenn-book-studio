@@ -1757,7 +1757,11 @@ test("Cloudflare ログインは OAuth の設定があるときだけ使え、�
   });
   assert.equal((await get(oauthEnv, "/auth/cloudflare/login", "")).status, 401);
 
-  const login = await get(oauthEnv, "/auth/cloudflare/login", signedIn);
+  const login = await get(
+    oauthEnv,
+    "/auth/cloudflare/login?returnTo=" + encodeURIComponent("/books/a?x=1"),
+    signedIn,
+  );
   assert.equal(login.status, 302);
   const target = new URL(login.headers.get("Location")!);
   assert.equal(target.origin + target.pathname, "https://dash.cloudflare.com/oauth2/auth");
@@ -1792,7 +1796,8 @@ test("Cloudflare ログインは OAuth の設定があるときだけ使え、�
   assert.equal(upstream.mock.calls.length, 0);
 
   const done = await callback(signedIn + "; " + stateCookie);
-  assert.equal(done.status, 200);
+  assert.equal(done.status, 302);
+  assert.equal(done.headers.get("Location"), "/books/a?x=1");
   const cookies = done.headers.getSetCookie();
   const saved = cookies.find((value) => value.startsWith("__Host-studio-cloudflare-123="))!;
   assert.match(saved, /Secure; HttpOnly; SameSite=Lax/);

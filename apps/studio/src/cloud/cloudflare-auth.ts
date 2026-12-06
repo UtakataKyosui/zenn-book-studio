@@ -1,3 +1,4 @@
+import { safeReturnTo } from "../shared/return-to.ts";
 import { cookie, cookieValue, encode, seal, unseal, type CloudEnv, type Session } from "./auth.ts";
 
 const authorizeUrl = "https://dash.cloudflare.com/oauth2/auth";
@@ -6,8 +7,6 @@ const accountsUrl = "https://api.cloudflare.com/client/v4/accounts?per_page=50";
 const stateCookie = "__Host-studio-cloudflare-oauth";
 const maxTokenSeconds = 3600;
 const encoder = new TextEncoder();
-
-const doneHtml = `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cloudflare にログインしました</title><body style="font:16px/1.8 system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem"><h1 style="font-size:1.25rem">Cloudflare にログインしました</h1><p>このタブを閉じて、元の画面に戻ってください。</p></body></html>`;
 
 export const cloudflareCookie = (userId: number) => "__Host-studio-cloudflare-" + userId;
 
@@ -71,7 +70,13 @@ export async function cloudflareRoute(
       code_challenge_method: "S256",
     }).toString();
     const value = await seal(
-      { state, verifier, userId: session.userId, expires: Date.now() + 600_000 },
+      {
+        state,
+        verifier,
+        userId: session.userId,
+        returnTo: safeReturnTo(url.searchParams.get("returnTo")),
+        expires: Date.now() + 600_000,
+      },
       env.SESSION_SECRET,
       stateCookie,
     );
@@ -81,11 +86,12 @@ export async function cloudflareRoute(
     });
   }
   if (url.pathname === "/auth/cloudflare/callback" && request.method === "GET") {
-    const state = await unseal<{ state: string; verifier: string; userId: number }>(
-      cookieValue(request, stateCookie),
-      env.SESSION_SECRET,
-      stateCookie,
-    );
+    const state = await unseal<{
+      state: string;
+      verifier: string;
+      userId: number;
+      returnTo?: string;
+    }>(cookieValue(request, stateCookie), env.SESSION_SECRET, stateCookie);
     const code = url.searchParams.get("code");
     if (
       !state ||
@@ -130,8 +136,10 @@ export async function cloudflareRoute(
     if (!accountId) throw Error("Cloudflareのアカウントを取得できませんでした");
     const seconds = Math.min(data.expires_in ?? maxTokenSeconds, maxTokenSeconds);
     const name = cloudflareCookie(session.userId);
-    // The login runs in a second tab so the manuscript being edited is not lost.
-    const headers = new Headers({ "Content-Type": "text/html; charset=utf-8" });
+    const headers = new Headers({
+      Location: safeReturnTo(state.returnTo),
+      "Cache-Control": "no-store",
+    });
     headers.append(
       "Set-Cookie",
       cookie(
@@ -145,7 +153,7 @@ export async function cloudflareRoute(
       ),
     );
     headers.append("Set-Cookie", cookie(stateCookie, "", 0));
-    return new Response(doneHtml, { headers });
+    return new Response(null, { status: 302, headers });
   }
   if (url.pathname === "/auth/cloudflare/logout" && request.method === "POST")
     return new Response(null, {

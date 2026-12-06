@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { safeReturnTo } from "../shared/return-to.ts";
 
 const authorizeUrl = "https://dash.cloudflare.com/oauth2/auth";
 const tokenUrl = "https://dash.cloudflare.com/oauth2/token";
@@ -81,12 +82,7 @@ export function defaultStorePath() {
   return join(config, "zenn-book-studio", "cloudflare.json");
 }
 
-/** A path on the studio origin; anything that could lead elsewhere falls back to the top page. */
-export function safeReturnTo(value: unknown) {
-  if (typeof value !== "string" || value.length > 512) return "/";
-  const escapes = value.includes("\\") || value.split("").some((char) => char.charCodeAt(0) < 32);
-  return value.startsWith("/") && !value.startsWith("//") && !escapes ? value : "/";
-}
+export { safeReturnTo };
 
 function readSaved(path: string, clientId: string): Saved | null {
   try {

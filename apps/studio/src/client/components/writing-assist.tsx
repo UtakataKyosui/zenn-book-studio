@@ -232,7 +232,7 @@ export function WritingAssist({
     }
   }
 
-  // The login finishes in another tab and expires after an hour; the writer coming back to this one is the cue to recheck it.
+  // The login expires after an hour; the writer coming back to this tab is the cue to recheck it.
   useEffect(() => {
     if (!cloudflareLogin) return;
     const check = () => void keys.refetch();
@@ -693,19 +693,18 @@ export function WritingAssist({
                     <>
                       <p>
                         Cloudflare にログインすると、アカウント ID と API トークンを入力せずに
-                        Workers AI を使えます。ログインは別のタブで開きます。
+                        Workers AI を使えます。ログインが終わると、この画面に戻ります。
                       </p>
                       <a
                         className={buttonVariants({ variant: "outline", className: "w-fit" })}
-                        href="/auth/cloudflare/login"
-                        target="_blank"
-                        rel="noreferrer"
+                        href={
+                          "/auth/cloudflare/login?returnTo=" +
+                          encodeURIComponent(window.location.pathname + window.location.search)
+                        }
                       >
                         Cloudflare にログイン
                       </a>
-                      <p className="text-xs text-muted-foreground">
-                        ログインが終わったら、このタブに戻ってください。ログインは1時間で切れます。
-                      </p>
+                      <p className="text-xs text-muted-foreground">ログインは1時間で切れます。</p>
                     </>
                   )}
                 </div>

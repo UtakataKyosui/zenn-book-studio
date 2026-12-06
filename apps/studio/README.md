@@ -49,7 +49,7 @@ Markdown の編集画面で「AI 執筆補助」を開くと、校正・改善�
 
 ローカル版とオンライン版で、Claude と OpenAI のモデルを提供元ごとに選択できます。Claude は [Claude Console](https://platform.claude.com/)、GPT は [OpenAI Platform](https://platform.openai.com/api-keys) で発行した API キーを入力し、「提案を生成」を押します。Studio のサーバーが Mastra のモデルルーターを使って選択した提供元に直接リクエストします。API 利用料は各提供元でサブスクと別に計算されます。
 
-オンライン版では、[Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/) のモデルも選べます。Cloudflare のアカウント ID と、「Workers AI」の Read と「AI Gateway」の Run の権限を持つ API トークンを入力すると、本文と追加の要望は入力したアカウントの Workers AI へ送信されます。利用料は Studio の運用者ではなく、そのアカウントに課金されます。アカウント ID とトークンは保存せず、画面を閉じると破棄されます。運用者が Cloudflare の OAuth を設定している環境では、「Cloudflare にログイン」で別タブからログインすると、入力なしで使えます（ログインは最長1時間、設定は `docs/cloudflare-workers.md`）。選べるモデルは Cloudflare の Zero data retention の対象で、Studio は AI Gateway のリクエストログに記録しない設定（`collectLog: false`）で呼び出します。
+オンライン版では、[Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/) のモデルも選べます。Cloudflare のアカウント ID と、「Workers AI」の Read と「AI Gateway」の Run の権限を持つ API トークンを入力すると、本文と追加の要望は入力したアカウントの Workers AI へ送信されます。利用料は Studio の運用者ではなく、そのアカウントに課金されます。アカウント ID とトークンは保存せず、画面を閉じると破棄されます。運用者が Cloudflare の OAuth を設定している環境では、「Cloudflare にログイン」からログインすると、元の画面に戻って入力なしで使えます（ログインは最長1時間、設定は `docs/cloudflare-workers.md`）。選べるモデルは Cloudflare の Zero data retention の対象で、Studio は AI Gateway のリクエストログに記録しない設定（`collectLog: false`）で呼び出します。
 
 ローカル版でも同じ入力で使えます。Studio のサーバーが入力された資格情報で Cloudflare の REST API（`api.cloudflare.com`）を呼び、トークンは `api.cloudflare.com` と `gateway.ai.cloudflare.com` にだけ送ります。
 
