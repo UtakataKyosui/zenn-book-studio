@@ -44,6 +44,7 @@ import { WritingAssist } from "@/components/writing-assist";
 import { SaveCheck, aiCheckOnSave } from "@/components/save-check";
 import { preservedLabel } from "@/lib/preserved-label";
 import { BookCover } from "@/components/book-cover";
+import { BookPreviewNavigation, tocDepthOptions } from "@/components/book-preview-navigation";
 import { loadPreviewModule } from "@/lib/preview-module";
 import { ManuscriptCheck } from "@/components/manuscript-check";
 import { api, bookOf, defaultPrintSettings, templateFor, type BookPreview } from "@/lib/api";
@@ -58,11 +59,12 @@ import {
 type Preview =
   | { kind: "zenn"; url: string; html?: string; book?: BookPreview; chapter?: number }
   | { kind: "pdf"; url: string; name: string }
+  | { kind: "pdf-loading" }
   | { kind: "error"; message: string; font: boolean }
   | null;
 
 /** Turns a typesetting failure into a message that leads with what to do. */
-function pdfFailure(error: unknown): Preview {
+function pdfFailure(error: unknown): Extract<Preview, { kind: "error" }> {
   const raw = error instanceof Error ? error.message : String(error);
   const message = raw
     .replace(/^Typstで組版できません:\s*/, "")
@@ -73,12 +75,6 @@ function pdfFailure(error: unknown): Preview {
 }
 
 const timeFormat = new Intl.DateTimeFormat("ja-JP", { hour: "2-digit", minute: "2-digit" });
-const tocDepthOptions: { value: TocDepth; label: string }[] = [
-  { value: 0, label: "非表示 (0)" },
-  { value: 1, label: "h1まで (1)" },
-  { value: 2, label: "h2まで (2)" },
-  { value: 3, label: "h3まで (3)" },
-];
 interface PrintSettings {
   original: string | null;
   baseline: string;
@@ -160,7 +156,10 @@ export function Studio({
   const book = bookOf(active);
   const markdown = active.endsWith(".md");
   const desktopLayout = useSyncExternalStore(subscribeDesktop, () => desktop.matches);
-  const sidePreview = !dashboard && markdown && previewLayout === "side" && desktopLayout;
+  const sidePreview =
+    !dashboard && (markdown || !!book) && previewLayout === "side" && desktopLayout;
+  const pdfInSide = sidePreview && preview !== null && preview.kind !== "zenn";
+  const modalOpen = preview !== null && preview.kind !== "pdf-loading" && !pdfInSide;
   const lint = library.data?.lint ?? { markdownlint: false, textlint: false };
   const lintAvailable = lint.markdownlint || lint.textlint;
 
@@ -219,11 +218,13 @@ export function Studio({
   }
 
   function clearPreview() {
-    setPreview((previous) => {
-      if (previous?.kind === "pdf") URL.revokeObjectURL(previous.url);
-      return null;
-    });
+    setPreview(null);
   }
+
+  const pdfUrl = preview?.kind === "pdf" ? preview.url : undefined;
+  useEffect(() => {
+    if (pdfUrl) return () => URL.revokeObjectURL(pdfUrl);
+  }, [pdfUrl]);
 
   function show(next: EditMode) {
     const s = session.current;
@@ -362,17 +363,16 @@ export function Studio({
   async function renderPreview(pdf: boolean) {
     const s = session.current!;
     if (pdf) {
+      if (sidePreview) setPreview({ kind: "pdf-loading" });
       setStatus("組版中…");
       let blob: Blob;
       try {
         blob = await api.bookPdf(bookOf(s.id), !!library.data?.online);
       } catch (error) {
-        clearPreview();
         setPreview(pdfFailure(error));
         setStatus("PDF を作成できませんでした");
         return;
       }
-      clearPreview();
       setPreview({ kind: "pdf", url: URL.createObjectURL(blob), name: bookOf(s.id) + ".pdf" });
       setStatus("技術書典向け 本文PDF");
     } else {
@@ -393,7 +393,6 @@ export function Studio({
           input.source,
           bookPreview ? bookPreview.tocDepth : 0,
         );
-        clearPreview();
         setPreview({
           kind: "zenn",
           url: "about:blank",
@@ -407,7 +406,6 @@ export function Studio({
       const path = s.id.endsWith(".yaml")
         ? s.id.split("/").slice(0, 2).join("/")
         : s.id.slice(0, -3);
-      clearPreview();
       setPreview({ kind: "zenn", url: library.data!.zenn + "/" + path });
       setStatus(library.data!.online ? "Zenn記法プレビュー（オンライン版）" : "Zenn公式プレビュー");
     }
@@ -707,6 +705,53 @@ export function Studio({
   const sidebarFiles = (library.data?.files ?? []).filter((id) =>
     book ? bookOf(id) === book : article && id.startsWith("articles/"),
   );
+  const pdfError = preview?.kind === "error" && (
+    <div
+      role="alert"
+      className="grid gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm"
+    >
+      <p className="font-semibold">PDF を作成できませんでした</p>
+      {preview.font ? (
+        <p>
+          日本語フォントが見つかりません。Noto Serif CJK JP や Source Han Serif JP
+          などをインストールするか、紙の本の設定（print.yaml）の fontDir
+          にフォントのフォルダを指定してから、もう一度お試しください。
+        </p>
+      ) : (
+        <p>{preview.message}</p>
+      )}
+    </div>
+  );
+  const pdfSettings = preview?.kind === "error" && print.current.visible && (
+    <Button
+      variant="outline"
+      onClick={() => {
+        clearPreview();
+        setPrintOpen(true);
+      }}
+    >
+      <Settings2 />
+      紙の本の設定を開く
+    </Button>
+  );
+  const pdfDownload = preview?.kind === "pdf" && (
+    <Button asChild>
+      <a id="download" href={preview.url} download={preview.name}>
+        <Download />
+        PDFをダウンロード
+      </a>
+    </Button>
+  );
+  const previewFrame = (preview?.kind === "zenn" || preview?.kind === "pdf") && (
+    <iframe
+      id={pdfInSide ? "side-preview" : "preview"}
+      title={preview.kind === "pdf" ? "技術同人誌のPDFプレビュー" : "Zennプレビュー"}
+      src={preview.url}
+      srcDoc={preview.kind === "zenn" ? preview.html : undefined}
+      sandbox={preview.kind === "zenn" && preview.html ? zennPreviewSandbox : undefined}
+      className="min-h-0 w-full flex-1 rounded-md border bg-white"
+    />
+  );
   return (
     <div className="studio-shell flex min-h-svh flex-col">
       <header
@@ -795,12 +840,20 @@ export function Studio({
               <Save />
               保存
             </Button>
-            {!sidePreview && (
+            {(!sidePreview || book) && (
               <Button
                 id="web"
-                variant="outline"
-                onClick={() => showPreview(false)}
+                variant={sidePreview && !pdfInSide ? "secondary" : "outline"}
+                onClick={() => {
+                  if (!sidePreview) {
+                    void showPreview(false);
+                  } else if (pdfInSide) {
+                    clearPreview();
+                    setStatus("");
+                  }
+                }}
                 disabled={busy || !active}
+                aria-pressed={sidePreview ? !pdfInSide : undefined}
               >
                 <Eye />
                 <span className="sm:hidden">確認</span>
@@ -810,9 +863,10 @@ export function Studio({
             {book && (
               <Button
                 id="print"
-                variant="outline"
+                variant={pdfInSide ? "secondary" : "outline"}
                 onClick={() => showPreview(true)}
                 disabled={busy || !book || library.data?.pdf === false}
+                aria-pressed={sidePreview ? pdfInSide : undefined}
               >
                 <Printer />
                 <span className="sm:hidden">PDF</span>
@@ -1245,16 +1299,46 @@ export function Studio({
           </div>
         </main>
         {sidePreview && (
-          <LiveZennPreview
-            key={active}
-            id={active}
-            source={previewSource}
-            sourceError={previewSourceError}
-          />
+          <section className="flex min-w-0 flex-col gap-3" aria-labelledby="side-preview-heading">
+            <div className="pane-heading">
+              <h2 id="side-preview-heading">
+                {pdfInSide ? "技術書典向け 本文PDF" : "Zennプレビュー"}
+              </h2>
+            </div>
+            <div className="side-preview-surface flex flex-col overflow-hidden rounded-lg border bg-card">
+              {pdfInSide ? (
+                <>
+                  {preview?.kind === "pdf-loading" ? (
+                    <p role="status" className="px-4 py-3 text-sm text-muted-foreground">
+                      組版中…
+                    </p>
+                  ) : (
+                    <>
+                      {previewFrame}
+                      {pdfError}
+                      <div className="shrink-0 p-3">
+                        {pdfDownload}
+                        {pdfSettings}
+                      </div>
+                    </>
+                  )}
+                </>
+              ) : (
+                <LiveZennPreview
+                  key={active}
+                  id={active}
+                  source={previewSource}
+                  sourceError={previewSourceError}
+                  online={!!library.data?.online}
+                  zennUrl={library.data?.zenn ?? ""}
+                />
+              )}
+            </div>
+          </section>
         )}
       </div>
       <Dialog
-        open={preview !== null}
+        open={modalOpen}
         onOpenChange={(open) => {
           if (!open) clearPreview();
         }}
@@ -1267,91 +1351,17 @@ export function Studio({
             <DialogDescription>{active} の仕上がりを確認します。</DialogDescription>
           </DialogHeader>
           {preview?.kind === "zenn" && preview.book && (
-            <nav aria-label="本の目次" className="grid gap-2">
-              <p className="font-semibold">{preview.book.title}</p>
-              {preview.book.summary && (
-                <p className="whitespace-pre-wrap text-sm text-muted-foreground">
-                  {preview.book.summary}
-                </p>
-              )}
-              <div className="flex flex-wrap items-center gap-2">
-                <Label htmlFor="preview-chapter">目次</Label>
-                <select
-                  id="preview-chapter"
-                  className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1"
-                  value={preview.chapter ?? 0}
-                  disabled={busy}
-                  onChange={(event) => run(() => previewChapter(Number(event.target.value)))}
-                >
-                  {preview.book.chapters.map((chapter, index) => (
-                    <option key={chapter.id} value={index}>
-                      {index + 1}. {chapter.title}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  variant="outline"
-                  disabled={busy || (preview.chapter ?? 0) <= 0}
-                  onClick={() => run(() => previewChapter((preview.chapter ?? 0) - 1))}
-                >
-                  前の章
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={busy || (preview.chapter ?? 0) >= preview.book.chapters.length - 1}
-                  onClick={() => run(() => previewChapter((preview.chapter ?? 0) + 1))}
-                >
-                  次の章
-                </Button>
-                <Label htmlFor="preview-toc-depth">章内目次</Label>
-                <select
-                  id="preview-toc-depth"
-                  className="rounded-md border bg-background px-2 py-1"
-                  value={preview.book.tocDepth ?? 2}
-                  disabled={busy}
-                  onChange={(event) => {
-                    const next = Number(event.target.value);
-                    if (isTocDepth(next)) void run(() => previewTocDepth(next));
-                  }}
-                >
-                  {tocDepthOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </nav>
+            <BookPreviewNavigation
+              book={preview.book}
+              chapter={preview.chapter ?? 0}
+              depth={preview.book.tocDepth ?? 2}
+              busy={busy}
+              onChapter={(index) => void run(() => previewChapter(index))}
+              onDepth={(depth) => void run(() => previewTocDepth(depth))}
+            />
           )}
-          {preview?.kind === "error" && (
-            <div
-              role="alert"
-              className="grid gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm"
-            >
-              <p className="font-semibold">PDF を作成できませんでした</p>
-              {preview.font ? (
-                <p>
-                  日本語フォントが見つかりません。Noto Serif CJK JP や Source Han Serif JP
-                  などをインストールするか、紙の本の設定（print.yaml）の fontDir
-                  にフォントのフォルダを指定してから、もう一度お試しください。
-                </p>
-              ) : (
-                <p>{preview.message}</p>
-              )}
-            </div>
-          )}
-          <iframe
-            id="preview"
-            title="Zennまたは本のPDFプレビュー"
-            src={preview && preview.kind !== "error" ? preview.url : "about:blank"}
-            srcDoc={preview?.kind === "zenn" ? preview.html : undefined}
-            sandbox={preview?.kind === "zenn" && preview.html ? zennPreviewSandbox : undefined}
-            className={
-              preview?.kind === "error"
-                ? "hidden"
-                : "min-h-0 w-full flex-1 rounded-md border bg-white"
-            }
-          />
+          {!pdfInSide && pdfError}
+          {!pdfInSide && previewFrame}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-3xl text-sm text-muted-foreground">
               {preview?.kind === "pdf"
@@ -1361,26 +1371,8 @@ export function Studio({
                   : "表示を確認したら、閉じて執筆に戻れます。"}
             </p>
             <div className="ml-auto flex gap-2">
-              {preview?.kind === "error" && print.current.visible && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    clearPreview();
-                    setPrintOpen(true);
-                  }}
-                >
-                  <Settings2 />
-                  紙の本の設定を開く
-                </Button>
-              )}
-              {preview?.kind === "pdf" && (
-                <Button asChild>
-                  <a id="download" href={preview.url} download={preview.name}>
-                    <Download />
-                    PDFをダウンロード
-                  </a>
-                </Button>
-              )}
+              {!pdfInSide && pdfSettings}
+              {!pdfInSide && pdfDownload}
               <DialogClose asChild>
                 <Button variant="outline">閉じて執筆に戻る</Button>
               </DialogClose>
