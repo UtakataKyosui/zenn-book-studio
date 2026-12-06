@@ -13,6 +13,28 @@ import {
 } from "../../src/cloud/auth.ts";
 
 afterEach(() => vi.unstubAllGlobals());
+
+/** Stands in for the Workers runtime HTMLRewriter: appends to the end of <head>. */
+class FakeHTMLRewriter {
+  private appended = "";
+  on(selector: string, handlers: { element(element: { append(content: string): void }): void }) {
+    assert.equal(selector, "head");
+    handlers.element({ append: (content) => (this.appended += content) });
+    return this;
+  }
+  transform(response: Response) {
+    const html = response.text().then((body) => body.replace("</head>", this.appended + "</head>"));
+    return new Response(
+      new ReadableStream({
+        async start(controller) {
+          controller.enqueue(new TextEncoder().encode(await html));
+          controller.close();
+        },
+      }),
+      response,
+    );
+  }
+}
 const origin = "https://studio.example";
 const env: CloudEnv = {
   APP_ORIGIN: origin,
@@ -22,7 +44,35 @@ const env: CloudEnv = {
   ASSETS: { fetch: async () => new Response("app") },
 };
 
+test("the app HTML gets og:url and og:image from APP_ORIGIN", async () => {
+  vi.stubGlobal("HTMLRewriter", FakeHTMLRewriter);
+  const html = {
+    fetch: async () =>
+      new Response("<html><head><title>t</title></head></html>", {
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      }),
+  };
+  const body = await (
+    await worker.fetch(new Request(origin + "/"), { ...env, ASSETS: html })
+  ).text();
+  assert.match(body, /<meta property="og:url" content="https:\/\/studio\.example\/" \/>/);
+  assert.match(
+    body,
+    /<meta property="og:image" content="https:\/\/studio\.example\/og-image\.png" \/><\/head>/,
+  );
+  const image = {
+    fetch: async () => new Response("png", { headers: { "Content-Type": "image/png" } }),
+  };
+  assert.equal(
+    await (
+      await worker.fetch(new Request(origin + "/og-image.png"), { ...env, ASSETS: image })
+    ).text(),
+    "png",
+  );
+});
+
 test("missing app assets return 404 instead of caching the SPA HTML as a module", async () => {
+  vi.stubGlobal("HTMLRewriter", FakeHTMLRewriter);
   const assets = {
     fetch: async () =>
       new Response("<!doctype html>", { headers: { "Content-Type": "text/html; charset=utf-8" } }),
