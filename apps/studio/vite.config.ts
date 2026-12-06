@@ -24,6 +24,44 @@ function workerEntityDecoders() {
   };
 }
 
+// The online version's Content-Security-Policy forbids eval, and typst.ts reaches it twice:
+// a dynamic importer used only by the Node.js font cache, and the wasm-bindgen glue, which builds
+// the compiler's file-access callbacks with `new Function`. Those callbacks are a fixed set of
+// one-line bodies, so they are written out instead of evaluated.
+const typstCallbacksSource = `
+const typstCallbacks = {
+  "return this": () => globalThis,
+  "return 0": () => 0,
+  "return true": () => true,
+  "return path": (path) => path,
+};
+function typstFunction(...parts) {
+  const body = parts.at(-1);
+  if (Object.hasOwn(typstCallbacks, body)) return typstCallbacks[body];
+  const failure = /^throw new Error\\('(.*)'\\)$/.exec(body);
+  if (failure) return () => { throw new Error(failure[1]); };
+  return new Function(...parts);
+}
+`;
+
+function typstWithoutEval() {
+  return {
+    name: "typst-without-eval",
+    transform(code: string, id: string) {
+      if (id.endsWith("/@myriaddreamin/typst.ts/dist/esm/init.mjs"))
+        return code.replace(
+          "new Function('m', 'return import(m)')",
+          "(() => Promise.reject(Error('node-fetch-cache is only available in Node.js')))",
+        );
+      if (id.endsWith("/@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler.mjs"))
+        return (
+          code.replaceAll("new Function(getStringFromWasm0(", "typstFunction(getStringFromWasm0(") +
+          typstCallbacksSource
+        );
+    },
+  };
+}
+
 // Dev edits go to an ignored copy so the fixtures stay clean.
 function devManuscripts() {
   const root = dir("./.dev-manuscripts");
@@ -49,6 +87,7 @@ export default defineConfig({
     format: "es",
     plugins: () => [
       workerEntityDecoders(),
+      typstWithoutEval(),
       nodePolyfills({
         include: ["path", "os", "process", "buffer", "assert", "util", "events"],
         globals: { process: true, Buffer: true, global: true },

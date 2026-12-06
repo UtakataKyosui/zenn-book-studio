@@ -1,7 +1,7 @@
 import { renderZenn } from "@utakatakyosui/zenn-book-core/render";
 import mathCss from "katex/dist/katex.min.css?inline";
 import previewCss from "./browser-preview.css?inline";
-import embedBridge from "./browser-preview-embed.js?raw";
+import embedBridgeUrl from "./zenn-embed-bridge.js?worker&url";
 import mathScriptUrl from "./zenn-math-frame.ts?worker&url";
 
 const embedOrigin = "https://embed.zenn.studio";
@@ -51,7 +51,7 @@ export async function browserPreview(id: string, source: string, tocDepth = 0) {
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; font-src 'self' data:; frame-src ${embedOrigin}; script-src ${scriptNonce ? `'nonce-${scriptNonce}'` : "'none'"}">
   <base href="${base}">
   <style>${previewCss}</style>
-  ${hasZennEmbed ? `<script nonce="${scriptNonce}">${embedBridge}</script>` : ""}
+  ${hasZennEmbed ? `<script nonce="${scriptNonce}" src="${embedBridgeUrl}"></script>` : ""}
   ${hasMath ? `<style id="katex-css">${mathCss}</style><script type="module" nonce="${scriptNonce}" src="${mathScriptUrl}"></script>` : ""}
 </head>
 <body>
