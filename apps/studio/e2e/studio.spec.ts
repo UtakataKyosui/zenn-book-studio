@@ -37,6 +37,21 @@ test("Dashboardから本を検索して編集し、未保存の変更を確認�
   await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
 });
 
+test("ヘルプから使い方を読み、Issue とリポジトリへのリンクを開ける", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "ヘルプ" }).click();
+  const dialog = page.getByRole("dialog", { name: "ヘルプ" });
+  await expect(dialog.getByRole("heading", { name: "AI の提案を本文に反映する" })).toBeVisible();
+  const repository = "https://github.com/UtakataKyosui/zenn-book-studio";
+  await expect(dialog.getByRole("link", { name: /Issue を立てる/ })).toHaveAttribute(
+    "href",
+    repository + "/issues/new",
+  );
+  await expect(dialog.getByRole("link", { name: repository })).toHaveAttribute("href", repository);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
 test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const errors: string[] = [];
@@ -277,6 +292,13 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   await expect(source).toHaveValue(metadata + "未保存の本文\n");
   // The replacement is previewed as a diff before it is applied.
   await expect(dialog.getByText(/変更点を確認（\+1 行 \/ −1 行）/)).toBeVisible();
+  // Each change is taken or left on its own; with none taken there is nothing to apply.
+  const choice = dialog.getByRole("group", { name: "変更 1 の扱い" });
+  await choice.getByRole("button", { name: "取り込まない" }).click();
+  await expect(
+    dialog.getByRole("button", { name: /選んだ 0 件の変更だけを本文に反映/ }),
+  ).toBeDisabled();
+  await choice.getByRole("button", { name: "取り込む", exact: true }).click();
   await dialog.getByRole("button", { name: "提案で本文を置き換える" }).click();
   await expect(source).toHaveValue(metadata + "レビュー済みの本文\n");
   // Undo would discard later writing, so it disappears once the writer edits.

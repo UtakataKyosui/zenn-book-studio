@@ -52,3 +52,40 @@ export function lineDiff(before: string, after: string): DiffLine[] {
   }
   return [...head, ...middle, ...tail];
 }
+
+/** Unchanged lines, or one run of changed lines the writer can take or leave as a whole. */
+export type DiffSegment =
+  | { kind: "same"; lines: string[] }
+  | { kind: "change"; removed: string[]; added: string[] };
+
+/** The line diff grouped into unchanged stretches and changes, in document order. */
+export function diffSegments(before: string, after: string): DiffSegment[] {
+  const segments: DiffSegment[] = [];
+  for (const line of lineDiff(before, after)) {
+    const last = segments.at(-1);
+    if (line.kind === "same") {
+      if (last?.kind === "same") last.lines.push(line.text);
+      else segments.push({ kind: "same", lines: [line.text] });
+    } else {
+      const change: DiffSegment & { kind: "change" } =
+        last?.kind === "change" ? last : { kind: "change", removed: [], added: [] };
+      if (change !== last) segments.push(change);
+      (line.kind === "added" ? change.added : change.removed).push(line.text);
+    }
+  }
+  return segments;
+}
+
+/** The text with each change taken (its added lines) or left (its removed lines). */
+export function mergeSegments(segments: DiffSegment[], accepted: readonly boolean[]): string {
+  let change = 0;
+  return segments
+    .flatMap((segment) =>
+      segment.kind === "same"
+        ? segment.lines
+        : accepted[change++]
+          ? segment.added
+          : segment.removed,
+    )
+    .join("\n");
+}
