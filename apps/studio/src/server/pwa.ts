@@ -7,6 +7,12 @@ import { VitePWA } from "vite-plugin-pwa";
  */
 export const privateNavigation = /^\/(api|auth|preview|images|manuscripts)(\/|\?|$)/;
 
+/**
+ * Static HTML pages the server answers itself (/terms, /privacy). They are not precached, so a
+ * navigation to them must not fall back to the app shell.
+ */
+export const staticPageNavigation = /^\/(terms|privacy)(\.html)?(\?|$)/;
+
 interface RouteMatch {
   url: URL;
   sameOrigin: boolean;
@@ -60,7 +66,7 @@ export function pwa() {
         }),
       ],
       navigateFallback: "/",
-      navigateFallbackDenylist: [privateNavigation],
+      navigateFallbackDenylist: [privateNavigation, staticPageNavigation],
       clientsClaim: true,
       skipWaiting: false,
       cleanupOutdatedCaches: true,
