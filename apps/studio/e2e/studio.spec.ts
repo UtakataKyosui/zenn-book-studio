@@ -101,10 +101,9 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
   await expect(page.locator("#status")).toHaveText("保存しました");
   expect(await (await request.get(sourceUrl)).text()).toContain("/images/sample.png");
 
-  await page.getByRole("button", { name: "設定", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "ワークスペース設定" });
-  await settings.getByLabel("PCでのプレビュー").selectOption("side");
-  await settings.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("link", { name: "設定", exact: true }).click();
+  await page.getByLabel("PCでのプレビュー").selectOption("side");
+  await page.getByRole("link", { name: "編集に戻る" }).click();
   const zennSide = page.getByRole("region", { name: "Zennプレビュー" });
   const rendered = zennSide.frameLocator("#side-preview");
   await expect(rendered.getByText("追記しました。")).toBeVisible();
@@ -845,21 +844,78 @@ test("未保存の変更があるとき、戻る操作でも確認を出し、�
   await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
 });
 
-test("設定のURLで設定を開き、閉じると元の画面に戻る", async ({ page }) => {
+test("設定ボタンは設定ページへのリンクで、編集に戻ると未保存の編集が残っている", async ({
+  page,
+}) => {
+  let unloads = 0;
+  page.on("dialog", async (dialog) => {
+    if (dialog.type() === "beforeunload") unloads++;
+    await dialog.dismiss();
+  });
+  await page.goto("/books/demo/config.yaml");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  await page.locator("#source").fill("未保存の編集");
+
+  const link = page.getByRole("link", { name: "設定", exact: true });
+  await expect(link).toHaveAttribute("href", "/settings");
+  await link.click();
+  await expect(page).toHaveURL("/settings");
+  await expect(page.getByRole("heading", { name: "ワークスペース設定" })).toBeVisible();
+  await expect(page.getByTestId("active-file")).toBeHidden();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+  await page.getByRole("link", { name: "編集に戻る" }).click();
+  await expect(page).toHaveURL("/books/demo/config.yaml");
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  await expect(page.locator("#source")).toHaveValue("未保存の編集");
+  expect(unloads).toBe(0);
+
+  await link.click();
+  await page.goBack();
+  await expect(page).toHaveURL("/books/demo/config.yaml");
+  await expect(page.locator("#source")).toHaveValue("未保存の編集");
+});
+
+test("設定ページを直接開いて再読み込みでき、設定は再読み込み後も残る", async ({ page }) => {
+  await page.goto("/settings");
+  const layout = page.getByLabel("PCでのプレビュー");
+  await expect(page.getByRole("heading", { name: "ワークスペース設定" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "表示" })).toBeVisible();
+  await layout.selectOption("side");
+  await page.reload();
+  await expect(page).toHaveURL("/settings");
+  await expect(layout).toHaveValue("side");
+  await layout.selectOption("modal");
+
+  await page.getByRole("link", { name: "編集に戻る" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
+});
+
+test("設定リンクを修飾キーつきでクリックすると、新しいタブで設定ページを開く", async ({
+  page,
+  context,
+}) => {
   await page.goto("/books/demo/intro");
   await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
-  await page.getByRole("button", { name: "設定", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "ワークスペース設定" });
-  await expect(settings).toBeVisible();
-  await expect(page).toHaveURL("/settings");
-  await page.keyboard.press("Escape");
-  await expect(settings).toBeHidden();
+  const opened = context.waitForEvent("page");
+  await page.getByRole("link", { name: "設定", exact: true }).click({ modifiers: ["Shift"] });
+  const other = await opened;
+  await other.waitForLoadState();
+  expect(new URL(other.url()).pathname).toBe("/settings");
+  await expect(other.getByRole("heading", { name: "ワークスペース設定" })).toBeVisible();
   await expect(page).toHaveURL("/books/demo/intro");
-  await expect(page.getByTestId("active-file")).toHaveText("books/demo/intro.md");
+  await other.close();
+});
 
+test("スマホ幅でも設定ページを横にはみ出さず操作できる", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
   await page.goto("/settings");
-  await expect(settings).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(settings).toBeHidden();
+  await expect(page.getByRole("heading", { name: "ワークスペース設定" })).toBeVisible();
+  await page.getByLabel("PCでのプレビュー").selectOption("side");
+  await expect(page.getByLabel("PCでのプレビュー")).toHaveValue("side");
+  expect(await page.locator("html").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.getByLabel("PCでのプレビュー").selectOption("modal");
+  await page.getByRole("link", { name: "編集に戻る" }).click();
   await expect(page).toHaveURL("/");
 });

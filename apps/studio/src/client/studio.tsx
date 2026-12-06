@@ -50,7 +50,7 @@ import { loadPreviewModule } from "@/lib/preview-module";
 import { ManuscriptCheck } from "@/components/manuscript-check";
 import { api, bookOf, defaultPrintSettings, templateFor, type BookPreview } from "@/lib/api";
 import { savedLibraryChange } from "@/lib/library-refresh";
-import { navigate, useRoute } from "@/lib/route";
+import { followLink, navigate, useRoute } from "@/lib/route";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
 import {
   LiveZennPreview,
@@ -1020,10 +1020,15 @@ export function Studio({
                 記事を作成
               </Button>
               {onOpenSettings && (
-                <Button variant="ghost" onClick={onOpenSettings}>
+                <a
+                  data-slot="button"
+                  href="/settings"
+                  className={buttonVariants({ variant: "ghost" })}
+                  onClick={(event) => followLink(event, onOpenSettings)}
+                >
                   <Settings2 />
                   設定
-                </Button>
+                </a>
               )}
             </>
           )}
@@ -1073,10 +1078,16 @@ export function Studio({
             )}
           </div>
           {!dashboard && onOpenSettings && (
-            <Button variant="ghost" onClick={onOpenSettings} title="設定">
+            <a
+              data-slot="button"
+              href="/settings"
+              className={buttonVariants({ variant: "ghost" })}
+              title="設定"
+              onClick={(event) => followLink(event, onOpenSettings)}
+            >
               <Settings2 />
               <span className="max-sm:sr-only">設定</span>
-            </Button>
+            </a>
           )}
         </div>
       </header>
