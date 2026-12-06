@@ -29,6 +29,7 @@ test("Dashboardから本を検索して編集し、未保存の変更を確認�
 });
 
 test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
@@ -92,6 +93,14 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
   await expect(page.locator("#status")).toHaveText("保存しました");
   expect(await (await request.get(sourceUrl)).text()).toContain("/images/sample.png");
 
+  await page.getByRole("button", { name: "設定", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "ワークスペース設定" });
+  await settings.getByLabel("PCでのプレビュー").selectOption("side");
+  await settings.getByRole("button", { name: "Close", exact: true }).click();
+  const zennSide = page.getByRole("region", { name: "Zennプレビュー" });
+  const rendered = zennSide.frameLocator("#side-preview");
+  await expect(rendered.getByText("追記しました。")).toBeVisible();
+
   await page
     .locator("#print-options")
     .getByRole("button", { name: /紙の本の設定/ })
@@ -101,12 +110,20 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
     .fill("size: A5\nauthor: テスト著者\nedition: 初版\ncolophon: テスト発行元\n");
   await page.locator("#print").click();
   await page.getByRole("alertdialog").getByRole("button", { name: "保存して表示" }).click();
-  await expect(page.locator("#download")).toBeVisible({ timeout: 30000 });
+  const pdfSide = page.getByRole("region", { name: "技術書典向け 本文PDF" });
+  await expect(pdfSide.locator("#download")).toBeVisible({ timeout: 30000 });
+  await expect(pdfSide.locator("#side-preview")).toHaveAttribute("src", /^blob:/);
+  await expect(page.getByRole("dialog", { name: "技術書典向け 本文PDF" })).toHaveCount(0);
+  await page.locator("#web").click();
+  await expect(rendered.getByText("追記しました。")).toBeVisible();
   expect(await (await request.get("/api/source?id=books/demo/print.yaml")).text()).toContain(
     "size: A5",
   );
   const pdf = await request.get("/api/book.pdf?book=demo");
   expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
+  await page.locator('[data-id="books/demo/config.yaml"]').click();
+  await expect(zennSide.locator("#side-preview")).toHaveAttribute("src", /\/books\/demo$/);
+  await expect(rendered.getByRole("heading", { name: "共通の本", exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

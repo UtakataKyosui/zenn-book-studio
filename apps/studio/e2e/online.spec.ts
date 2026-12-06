@@ -160,6 +160,7 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   page,
 }, testInfo) => {
   test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const files: Record<string, string> = {
@@ -281,10 +282,16 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   await toc.getByLabel("章内目次", { exact: true }).selectOption("2");
   await expect(headings.getByRole("link")).toHaveText(["執筆テスト", "補足"]);
   await page.getByRole("button", { name: "閉じて執筆に戻る" }).click();
+  await page.getByRole("button", { name: "設定", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "ワークスペース設定" });
+  await settings.getByLabel("PCでのプレビュー").selectOption("side");
+  await settings.getByRole("button", { name: "Close", exact: true }).click();
   await page.locator("#print").click();
   await expect(page.locator("#status")).toHaveText("技術書典向け 本文PDF", { timeout: 60_000 });
+  const pdfSide = page.getByRole("region", { name: "技術書典向け 本文PDF" });
+  await expect(pdfSide.locator("#side-preview")).toHaveAttribute("src", /^blob:/);
   const downloadPromise = page.waitForEvent("download");
-  await page.locator("#download").click();
+  await pdfSide.locator("#download").click();
   const download = await downloadPromise;
   const path = testInfo.outputPath("online.pdf");
   await download.saveAs(path);
@@ -295,14 +302,16 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   expect([...new Set(external)]).toEqual([embedOrigin + "/card"]);
 });
 
-test("PCの右横プレビューに未保存の編集を表示し、スマホではモーダルを使う", async ({ page }) => {
+test("PCの右横で記事と本をプレビューし、スマホではモーダルを使う", async ({ page }) => {
   const article = "articles/sample.md";
   const config = "books/demo/config.yaml";
   const chapter = "books/demo/intro.md";
+  const next = "books/demo/next.md";
   const files: Record<string, string> = {
     [article]: "---\ntitle: 記事\n---\n\n# 最初の記事\n",
-    [config]: "title: 本\nchapters: [intro]\n",
+    [config]: "title: 本\nchapters: [intro, next]\ntoc_depth: 1\n",
     [chapter]: "---\ntitle: はじめに\n---\n\n# 本の章\n",
+    [next]: "---\ntitle: 続き\n---\n\n# 次の章の本文\n",
   };
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.route("**/api/session", (route) =>
@@ -318,14 +327,30 @@ test("PCの右横プレビューに未保存の編集を表示し、スマホで
   );
   await page.route("**/api/preview?*", (route) => {
     const id = new URL(route.request().url()).searchParams.get("id")!;
-    return route.fulfill({ json: { id, source: files[id] } });
+    if (id === article) return route.fulfill({ json: { id, source: files[id] } });
+    const selected = id === config ? chapter : id;
+    return route.fulfill({
+      json: {
+        id: selected,
+        source: files[selected],
+        book: {
+          title: "本",
+          summary: "",
+          tocDepth: 1,
+          chapters: [
+            { id: chapter, title: "はじめに", source: files[chapter] },
+            { id: next, title: "続き", source: files[next] },
+          ],
+        },
+      },
+    });
   });
   await page.goto("/");
   await page.getByRole("tab", { name: /^記事/ }).click();
   await page.locator(`[data-dashboard-id="${article}"]`).click();
 
   const settings = page.getByRole("dialog", { name: "ワークスペース設定" });
-  const layout = settings.getByLabel("PCでのZennプレビュー");
+  const layout = settings.getByLabel("PCでのプレビュー");
   const modal = page.getByRole("dialog", { name: "Zennプレビュー", exact: true });
   await page.locator("#web").click();
   await expect(modal).toBeVisible();
@@ -358,8 +383,14 @@ test("PCの右横プレビューに未保存の編集を表示し、スマホで
 
   await page.reload();
   await page.locator(`[data-dashboard-id="${config}"]`).click();
+  await expect(rendered.getByRole("heading", { name: "本の章" })).toBeVisible();
+  const toc = side.getByRole("navigation", { name: "本の目次" });
+  await toc.getByRole("button", { name: "次の章", exact: true }).click();
+  await expect(rendered.getByRole("heading", { name: "次の章の本文" })).toBeVisible();
+  await expect(page.getByTestId("active-file")).toHaveText(config);
   await page.locator(`[data-id="${chapter}"]`).click();
   await expect(rendered.getByRole("heading", { name: "本の章" })).toBeVisible();
+  await expect(toc.getByLabel("章内目次")).toHaveValue("1");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(side).toHaveCount(0);

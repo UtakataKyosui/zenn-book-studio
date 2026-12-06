@@ -66,7 +66,7 @@ export function OnlineStudio() {
           <DialogDescription>プレビューの表示方法や原稿の保存先を設定します。</DialogDescription>
         </DialogHeader>
         <div className="hidden gap-2 border-b pb-4 lg:grid">
-          <Label htmlFor="preview-layout">PCでのZennプレビュー</Label>
+          <Label htmlFor="preview-layout">PCでのプレビュー</Label>
           <select
             id="preview-layout"
             className="native-select w-full"
