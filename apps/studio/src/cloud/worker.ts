@@ -80,6 +80,7 @@ import {
   slugPattern,
   type Snapshot,
 } from "./github.ts";
+import { withOgp } from "./ogp.ts";
 
 const maxBody = 8 * 1024 * 1024;
 
@@ -315,7 +316,7 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
     ) {
       return text("アプリのファイルが更新されました。画面を開き直してください", 404);
     }
-    return asset;
+    return withOgp(asset, env.APP_ORIGIN);
   }
   if (!session) return text("GitHubにログインしてください", 401);
   if (url.pathname === "/api/repositories" && request.method === "GET") {
