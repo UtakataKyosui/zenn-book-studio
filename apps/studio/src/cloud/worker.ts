@@ -74,6 +74,7 @@ import {
   authRoute,
   readSession,
   refreshSession,
+  sessionCookie,
   writeSession,
   type CloudEnv,
   type Session,
@@ -87,6 +88,8 @@ import {
   slugPattern,
   type Snapshot,
 } from "./github.ts";
+
+export { GithubTokenRefresh } from "./auth.ts";
 
 const maxBody = 8 * 1024 * 1024;
 
@@ -327,8 +330,12 @@ async function handle(request: Request, env: CloudEnv): Promise<Response> {
   if (!session) return text("GitHubにログインしてください", 401);
   const fresh = await refreshSession(session, env);
   if (!fresh) return text("GitHubの認証が切れています。再ログインしてください", 401);
-  const response = await privateApi(request, env, fresh.session);
-  if (!fresh.cookie) return response;
+  const response = await privateApi(request, env, fresh.session).catch(errorResponse);
+  if (
+    !fresh.cookie ||
+    response.headers.getSetCookie().some((value) => value.startsWith(sessionCookie + "="))
+  )
+    return response;
   const renewed = new Response(response.body, response);
   renewed.headers.append("Set-Cookie", fresh.cookie);
   return renewed;
@@ -707,18 +714,19 @@ async function createBranch(token: string, repo: string, branch: string, base: s
   await github.api("/git/refs", "POST", { ref: "refs/heads/" + branch, sha: from.object.sha });
 }
 
+function errorResponse(error: unknown) {
+  if (error instanceof HttpError || error instanceof WritingGenerationError)
+    return text(error.message, error.status);
+  return text("サーバー内部でエラーが発生しました。時間をおいて再試行してください", 500);
+}
+
 export default {
   async fetch(request: Request, env: CloudEnv) {
     let response: Response;
     try {
       response = await handle(request, env);
     } catch (error) {
-      response = text(
-        error instanceof HttpError || error instanceof WritingGenerationError
-          ? error.message
-          : "サーバー内部でエラーが発生しました。時間をおいて再試行してください",
-        error instanceof HttpError || error instanceof WritingGenerationError ? error.status : 500,
-      );
+      response = errorResponse(error);
     }
     const result = new Response(request.method === "HEAD" ? null : response.body, response);
     result.headers.set(

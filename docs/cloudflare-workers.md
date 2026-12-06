@@ -49,8 +49,8 @@ PDF用の原稿と画像は同じGitコミットのスナップショットか�
 4. リポジトリ一覧は `GET /user/installations` と `GET /user/installations/{installation_id}/repositories` で取得します。GitHub Appをインストールしたリポジトリのうち、書き込み可能でアーカイブされていないものだけを出します。直接入力した `owner/repo` も、この一覧にあるときだけ開けます。
 5. 一覧が空のとき、または対象を変えたいときは、`https://github.com/apps/<GITHUB_APP_SLUG>/installations/new` へのリンクを画面に出します。
 
-セッションは最長7日で、更新後も延長しません。更新できなくなったアクセストークンが切れると、再ログインが必要になります。
-複数のリクエストが同時に更新を試みると、更新トークンを使えなかった側は、アクセストークンの期限まで元のトークンで処理を続けます。このため期限の5分前に更新します。
+セッションは最長7日で、更新後も延長しません。更新トークンが失効していれば、再ログインが必要になります。
+複数のリクエストが同じ更新トークンを使うときは、Durable ObjectがGitHubへの更新を1回にまとめます。更新結果は暗号化して最長10分間保持し、同時に届いたリクエストにも新しいトークンを渡します。
 App側で「Expire user authorization tokens」を無効にしていると、更新トークンは発行されず、セッションは最長8時間になります。
 
 ログアウトはブラウザのセッションCookieを削除します。GitHub側の認可を取り消す場合は、GitHubのSettings → Applications → Authorized GitHub Appsからアプリの認可を取り消します。リポジトリへのアクセス自体をやめるときは、Installed GitHub Appsからアンインストールします。

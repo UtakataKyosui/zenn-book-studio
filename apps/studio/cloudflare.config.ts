@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, exports } from "cf/config";
 
 export default defineConfig({
   worker: {
@@ -10,7 +10,12 @@ export default defineConfig({
       notFoundHandling: "single-page-application",
       runWorkerFirst: true,
     },
+    exports: { GithubTokenRefresh: exports.durableObject({ storage: "sqlite" }) },
     env: {
+      GITHUB_TOKEN_REFRESH: bindings.durableObject({
+        worker: "zenn-book-studio",
+        exportName: "GithubTokenRefresh",
+      }),
       ASSETS: bindings.assets(),
       APP_ORIGIN: bindings.secret(),
       GITHUB_CLIENT_ID: bindings.secret(),

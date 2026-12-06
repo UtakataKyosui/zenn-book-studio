@@ -4,6 +4,7 @@ import { test, vi, afterEach } from "vite-plus/test";
 import worker from "../../src/cloud/worker.ts";
 import { writingProgressType } from "../../src/shared/writing-progress.ts";
 import {
+  GithubTokenRefresh,
   readSession,
   seal,
   sessionCookie,
@@ -1069,7 +1070,7 @@ test("期限が近いアクセストークンは更新トークンで入れ替�
   assert.equal(requested.length, 2);
 });
 
-test("更新トークンの失効は、アクセストークンが切れていれば再ログインを求める", async () => {
+test("更新トークンが失効していれば再ログインを求める", async () => {
   const base = {
     token: "ghu_old",
     refreshToken: "ghr_used",
@@ -1090,13 +1091,120 @@ test("更新トークンの失効は、アクセストークンが切れてい�
   );
   assert.equal(gone.status, 401);
   assert.equal(gone.headers.getSetCookie().length, 0);
-  // A request that lost the refresh race keeps working until the token really expires.
+  // The prior access token may already have been invalidated by rotation.
   const racing = await worker.fetch(
     new Request(origin + "/api/repositories", { headers: await headers(Date.now() + 60_000) }),
     env,
   );
-  assert.equal(racing.status, 200);
+  assert.equal(racing.status, 401);
   assert.equal(racing.headers.getSetCookie().length, 0);
+});
+
+test("並行リクエストは同じ更新結果を使い、リポジトリ変更とエラーの応答にも保存する", async () => {
+  let stored: string | undefined;
+  const coordinator = new GithubTokenRefresh(
+    {
+      storage: {
+        get: async () => stored,
+        put: async (_key, value) => {
+          stored = value;
+        },
+        setAlarm: async () => {},
+        deleteAll: async () => {
+          stored = undefined;
+        },
+      },
+    },
+    env,
+  );
+  const keys: string[] = [];
+  const coordinated = {
+    ...env,
+    GITHUB_TOKEN_REFRESH: {
+      getByName(name: string) {
+        keys.push(name);
+        return coordinator;
+      },
+    },
+  };
+  const cookie = (
+    await writeSession(
+      {
+        token: "old-token",
+        refreshToken: "single-use",
+        tokenExpires: Date.now() + 60_000,
+        login: "author",
+        repo: "author/old",
+        branch: "main",
+        expires: Date.now() + 600_000,
+      },
+      env,
+    )
+  ).split(";")[0]!;
+  let refreshes = 0;
+  const release = Promise.withResolvers<void>();
+  vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+    const path = new URL(input).pathname;
+    if (path === "/login/oauth/access_token") {
+      refreshes++;
+      await release.promise;
+      return Response.json({
+        access_token: "new-token",
+        refresh_token: "new-refresh",
+        expires_in: 28800,
+      });
+    }
+    assert.equal(new Headers(init.headers).get("Authorization"), "Bearer new-token");
+    if (path === "/user/installations")
+      return Response.json({ total_count: 1, installations: [{ id: 1 }] });
+    if (path === "/user/installations/1/repositories")
+      return Response.json({ total_count: 1, repositories: [installed("author/new")] });
+    if (path === "/repos/author/new") return Response.json(installed("author/new"));
+    if (path.endsWith("/git/ref/heads/draft")) return Response.json({ object: { sha: "head" } });
+    if (path.endsWith("/git/commits/head")) return Response.json({ tree: { sha: "tree" } });
+    if (path.endsWith("/git/trees/tree")) return Response.json({ tree: [], truncated: false });
+    return new Response(null, { status: 502 });
+  });
+  const change = worker.fetch(
+    new Request(origin + "/api/repository", {
+      method: "PUT",
+      headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ repo: "author/new", branch: "draft" }),
+    }),
+    coordinated,
+  );
+  const error = worker.fetch(
+    new Request(origin + "/api/library", { headers: { Cookie: cookie } }),
+    coordinated,
+  );
+  try {
+    await vi.waitFor(() => assert.equal(keys.length, 2));
+  } finally {
+    release.resolve();
+  }
+  const [changed, failed] = await Promise.all([change, error]);
+  assert.equal(refreshes, 1);
+  assert.equal(keys[0], keys[1]);
+  assert.notEqual(keys[0], "single-use");
+  assert.equal(changed.status, 200);
+  assert.equal(failed.status, 502);
+  for (const [response, repo, branch] of [
+    [changed, "author/new", "draft"],
+    [failed, "author/old", "main"],
+  ] as const) {
+    const cookies = response.headers.getSetCookie();
+    assert.equal(cookies.length, 1);
+    const saved = await readSession(
+      new Request(origin, {
+        headers: { Cookie: cookies[0]!.split(";")[0]! },
+      }),
+      env,
+    );
+    assert.equal(saved?.token, "new-token");
+    assert.equal(saved?.refreshToken, "new-refresh");
+    assert.equal(saved?.repo, repo);
+    assert.equal(saved?.branch, branch);
+  }
 });
 
 test("インストールしていないリポジトリは、公開リポジトリでも開けない", async () => {

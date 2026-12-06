@@ -6,6 +6,9 @@ export interface CloudEnv {
   /** Slug of the GitHub App; the install link is shown only when it is set. */
   GITHUB_APP_SLUG?: string;
   SESSION_SECRET: string;
+  GITHUB_TOKEN_REFRESH?: {
+    getByName(name: string): { fetch(request: Request): Promise<Response> };
+  };
   /** Sign in with Cloudflare is offered only when both are set. */
   CLOUDFLARE_CLIENT_ID?: string;
   CLOUDFLARE_CLIENT_SECRET?: string;
@@ -30,7 +33,7 @@ export interface Session {
 const encoder = new TextEncoder();
 const tokenUrl = "https://github.com/login/oauth/access_token";
 const maxSessionSeconds = 7 * 24 * 3600;
-/** The access token is renewed this early, so one lost refresh race does not end the session. */
+/** Renew before expiry so ordinary API calls have enough time to finish. */
 const refreshMarginMs = 5 * 60_000;
 export const sessionCookie = "__Host-studio";
 const stateCookie = "__Host-studio-oauth";
@@ -156,10 +159,82 @@ async function requestToken(env: CloudEnv, params: Record<string, string>): Prom
   };
 }
 
+const refreshGrantKey = "github-refresh-grant";
+const refreshGrantTtl = 10 * 60_000;
+
+/** Coordinates requests for the same single-use refresh token across Worker instances. */
+export class GithubTokenRefresh {
+  private pending?: Promise<TokenGrant>;
+  private readonly state: {
+    storage: {
+      get(key: string): Promise<string | undefined>;
+      put(key: string, value: string): Promise<void>;
+      setAlarm(time: number): Promise<void>;
+      deleteAll(): Promise<void>;
+    };
+  };
+  private readonly env: CloudEnv;
+
+  constructor(state: GithubTokenRefresh["state"], env: CloudEnv) {
+    this.state = state;
+    this.env = env;
+  }
+
+  async fetch(request: Request) {
+    const refreshToken = await request.text();
+    this.pending ??= this.rotate(refreshToken).finally(() => {
+      this.pending = undefined;
+    });
+    try {
+      return Response.json(await this.pending);
+    } catch {
+      return new Response(null, { status: 401 });
+    }
+  }
+
+  async alarm() {
+    await this.state.storage.deleteAll();
+  }
+
+  private async rotate(refreshToken: string) {
+    const { storage } = this.state;
+    const { SESSION_SECRET: secret } = this.env;
+    const encrypted = await storage.get(refreshGrantKey);
+    const saved = encrypted && (await unseal<TokenGrant>(encrypted, secret, refreshGrantKey));
+    if (saved) return saved;
+    const grant = await requestRefresh(this.env, refreshToken);
+    const expires = Math.min(
+      grant.expires,
+      grant.tokenExpires ?? Infinity,
+      Date.now() + refreshGrantTtl,
+    );
+    const value = await seal({ ...grant, expires }, secret, refreshGrantKey);
+    await storage.setAlarm(expires);
+    await storage.put(refreshGrantKey, value);
+    return grant;
+  }
+}
+
+function requestRefresh(env: CloudEnv, refreshToken: string) {
+  return requestToken(env, { grant_type: "refresh_token", refresh_token: refreshToken });
+}
+
+async function coordinatedRefresh(env: CloudEnv, refreshToken: string): Promise<TokenGrant> {
+  if (!env.GITHUB_TOKEN_REFRESH) return requestRefresh(env, refreshToken);
+  const key = encode(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(refreshToken))),
+  );
+  const response = await env.GITHUB_TOKEN_REFRESH.getByName(key).fetch(
+    new Request("https://github-token-refresh.internal/", { method: "POST", body: refreshToken }),
+  );
+  if (!response.ok) throw Error("GitHubの認証に失敗しました");
+  return (await response.json()) as TokenGrant;
+}
+
 /**
  * Renews the user access token shortly before it expires.
  * Returns null when no usable token is left, and `cookie` when the session changed.
- * Refresh tokens are single use, so a request that loses a race keeps the old token until it expires.
+ * Concurrent requests using a single-use refresh token receive the same rotated credentials.
  */
 export async function refreshSession(
   session: Session,
@@ -168,10 +243,7 @@ export async function refreshSession(
   if (!session.refreshToken || !session.tokenExpires) return { session };
   if (session.tokenExpires - Date.now() > refreshMarginMs) return { session };
   try {
-    const grant = await requestToken(env, {
-      grant_type: "refresh_token",
-      refresh_token: session.refreshToken,
-    });
+    const grant = await coordinatedRefresh(env, session.refreshToken);
     const renewed = {
       ...session,
       token: grant.token,
@@ -182,7 +254,7 @@ export async function refreshSession(
     };
     return { session: renewed, cookie: await writeSession(renewed, env) };
   } catch {
-    return session.tokenExpires > Date.now() ? { session } : null;
+    return null;
   }
 }
 
