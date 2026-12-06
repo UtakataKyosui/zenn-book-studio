@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { api, type LibraryIndex } from "@/lib/api";
 import type { SearchDocument } from "@/lib/semantic-search";
+import { summarizeTopics } from "@/lib/topic-filter";
 import { coverUrl } from "../../shared/book-cover";
 
 const ALL = "__all__";
@@ -42,6 +43,28 @@ function OriginBranch({ id }: { id: string }) {
         {origin.data}
       </span>
     </p>
+  );
+}
+
+const CARD_TOPIC_LIMIT = 3;
+
+/** Topics on a card: a single row of the first few, with the rest folded into "+N". */
+function TopicBadges({ topics }: { topics: string[] | undefined }) {
+  const { shown, hidden } = summarizeTopics(topics, CARD_TOPIC_LIMIT);
+  if (shown.length === 0) return null;
+  return (
+    <div className="mt-3 flex h-5 w-full min-w-0 items-center gap-1 overflow-hidden">
+      {shown.map((topic) => (
+        <Badge key={topic} variant="outline" className="min-w-0 max-w-32 shrink">
+          <span className="truncate">{topic}</span>
+        </Badge>
+      ))}
+      {hidden.length > 0 && (
+        <Badge variant="secondary" title={hidden.join(", ")}>
+          +{hidden.length}
+        </Badge>
+      )}
+    </div>
   );
 }
 
@@ -377,6 +400,7 @@ export function Dashboard({
                     {library.publicationStatus?.[entry.id] === false && (
                       <OriginBranch id={entry.id} />
                     )}
+                    <TopicBadges topics={library.manuscriptMetadata?.[entry.id]?.topics} />
                     <p className="mt-6 text-xs text-muted-foreground">{entry.detail} · 編集する</p>
                   </Button>
                 );

@@ -519,6 +519,50 @@ test("Dashboardのタブで本と記事の一覧を切り替える", async ({ pa
   await expect(page.locator('[data-dashboard-id="books/demo/config.yaml"]')).toBeVisible();
 });
 
+test("Dashboardの記事カードに topics を Badge で出し、多いときは +N にまとめる", async ({
+  page,
+}) => {
+  await page.route("**/api/library", (route) =>
+    route.fulfill({
+      json: {
+        files: ["articles/few.md", "articles/many.md", "articles/none.md"],
+        articleTitles: {
+          "articles/few.md": "少ない",
+          "articles/many.md": "多い",
+          "articles/none.md": "なし",
+        },
+        manuscriptMetadata: {
+          "articles/few.md": { type: "tech", topics: ["react"] },
+          "articles/many.md": {
+            type: "tech",
+            topics: ["react", "typescript", "vite", "playwright", "zenn"],
+          },
+          "articles/none.md": { type: "tech", topics: [] },
+        },
+        zenn: "/preview",
+        online: false,
+        pdf: true,
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("tab", { name: /^記事/ }).click();
+  const few = page.locator('[data-dashboard-id="articles/few.md"]');
+  const many = page.locator('[data-dashboard-id="articles/many.md"]');
+  const none = page.locator('[data-dashboard-id="articles/none.md"]');
+  await expect(few.locator('[data-slot="badge"]', { hasText: "react" })).toBeVisible();
+  await expect(many.locator('[data-slot="badge"]', { hasText: "vite" })).toBeVisible();
+  await expect(many.locator('[data-slot="badge"]', { hasText: "playwright" })).toHaveCount(0);
+  await expect(many.locator('[data-slot="badge"]', { hasText: "+2" })).toHaveAttribute(
+    "title",
+    "playwright, zenn",
+  );
+  await expect(few).not.toContainText("+");
+  await expect(none.locator('[data-slot="badge"]')).toHaveCount(1);
+  const heights = await Promise.all([few, many, none].map((card) => card.boundingBox()));
+  expect(new Set(heights.map((box) => Math.round(box!.height))).size).toBe(1);
+});
+
 test("公開状態のフィルターをキーボードで選択・閉じる", async ({ page }) => {
   await page.goto("/");
   const trigger = page.getByRole("combobox", { name: "公開状態" });
