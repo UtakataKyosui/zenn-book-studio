@@ -99,6 +99,80 @@ test("missing app assets return 404 instead of caching the SPA HTML as a module"
   );
 });
 
+test("HTML・静的アセット・API・エラーのすべてにセキュリティヘッダーを付ける", async () => {
+  const assets = {
+    fetch: async (request: Request) =>
+      new Response(
+        new URL(request.url).pathname.startsWith("/assets/") ? "export {}" : "<!doctype html>",
+        {
+          headers: {
+            "Content-Type": new URL(request.url).pathname.startsWith("/assets/")
+              ? "text/javascript"
+              : "text/html; charset=utf-8",
+          },
+        },
+      ),
+  };
+  const csp = (
+    await worker.fetch(new Request(origin + "/"), { ...env, ASSETS: assets })
+  ).headers.get("Content-Security-Policy")!;
+  assert.match(csp, /(^|; )frame-ancestors 'none'(;|$)/);
+  assert.match(csp, /(^|; )script-src 'self' [^;]*'wasm-unsafe-eval'/);
+  assert.ok(!csp.includes("'unsafe-eval'"));
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
+  for (const [path, status] of [
+    ["/", 200],
+    ["/assets/index.js", 200],
+    ["/vendor/typst/v0.7.0-noto2.003/compiler.0.bin", 200],
+    ["/api/session", 200],
+    ["/api/library", 401],
+    ["/images/a.png", 401],
+  ] as const) {
+    const response = await worker.fetch(new Request(origin + path), { ...env, ASSETS: assets });
+    assert.equal(response.status, status, path);
+    assert.equal(response.headers.get("Content-Security-Policy"), csp, path);
+    assert.equal(response.headers.get("Content-Security-Policy-Report-Only"), null, path);
+    assert.equal(response.headers.get("Strict-Transport-Security"), "max-age=31536000", path);
+    assert.match(response.headers.get("Permissions-Policy")!, /camera=\(\).*microphone=\(\)/, path);
+    assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff", path);
+    assert.equal(response.headers.get("Referrer-Policy"), "same-origin", path);
+  }
+  // A rejected host and a failed request are plain responses and carry the headers as well.
+  const foreign = await worker.fetch(new Request("https://preview.example/"), env);
+  assert.equal(foreign.status, 403);
+  assert.equal(foreign.headers.get("Content-Security-Policy"), csp);
+});
+
+test("CSP_MODE=report-only は違反を報告するだけで、frame-ancestors は強制したままにする", async () => {
+  const response = await worker.fetch(new Request(origin + "/"), {
+    ...env,
+    CSP_MODE: "report-only",
+  });
+  assert.equal(response.headers.get("Content-Security-Policy"), "frame-ancestors 'none'");
+  assert.match(
+    response.headers.get("Content-Security-Policy-Report-Only")!,
+    /^default-src 'self'; .*frame-ancestors 'none'$/,
+  );
+  const enforced = await worker.fetch(new Request(origin + "/"), { ...env, CSP_MODE: "typo" });
+  assert.match(enforced.headers.get("Content-Security-Policy")!, /^default-src 'self'; /);
+  assert.equal(enforced.headers.get("Content-Security-Policy-Report-Only"), null);
+});
+
+test("自前の Content-Security-Policy を持つレスポンスは上書きしない", async () => {
+  const own =
+    "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'";
+  const response = await worker.fetch(new Request(origin + "/"), {
+    ...env,
+    ASSETS: {
+      fetch: async () =>
+        new Response("<p>preview</p>", { headers: { "Content-Security-Policy": own } }),
+    },
+  });
+  assert.equal(response.headers.get("Content-Security-Policy"), own);
+  assert.equal(response.headers.get("Content-Security-Policy-Report-Only"), null);
+  assert.equal(response.headers.get("Strict-Transport-Security"), "max-age=31536000");
+});
+
 test("執筆補助は同一オリジンの認証済みリクエストだけをモデル提供元へ送信する", async () => {
   const upstream = vi.fn(async () =>
     Response.json({ error: { message: "test" } }, { status: 401 }),

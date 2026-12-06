@@ -18,6 +18,7 @@ export default defineConfig({
       SESSION_SECRET: bindings.secret(),
       CLOUDFLARE_CLIENT_ID: bindings.secret(),
       CLOUDFLARE_CLIENT_SECRET: bindings.secret(),
+      CSP_MODE: bindings.secret(),
     },
   },
 });
