@@ -17,15 +17,19 @@ export function TopicFilter({
   topics,
   selected,
   onChange,
+  id = "filter-topic",
 }: {
   topics: string[];
   selected: string[];
   onChange: (next: string[]) => void;
+  id?: string;
 }) {
   const anchor = useRef<HTMLDivElement | null>(null);
   return (
     <div className="flex min-w-0 max-w-full items-center gap-2 text-sm">
-      <Label htmlFor="filter-topic">トピック</Label>
+      <Label htmlFor={id} className="shrink-0">
+        トピック
+      </Label>
       <Combobox multiple autoHighlight items={topics} value={selected} onValueChange={onChange}>
         <ComboboxChips ref={anchor} className="w-72 max-w-full">
           <ComboboxValue>
@@ -36,10 +40,7 @@ export function TopicFilter({
                     {topic}
                   </ComboboxChip>
                 ))}
-                <ComboboxChipsInput
-                  id="filter-topic"
-                  placeholder={value.length ? "" : "入力して絞り込み"}
-                />
+                <ComboboxChipsInput id={id} placeholder={value.length ? "" : "入力して絞り込み"} />
               </>
             )}
           </ComboboxValue>
