@@ -563,6 +563,8 @@ paths:
       summary: Renders a book on the local CLI.
       parameters:
         - $ref: "#/components/parameters/Book"
+        - $ref: "#/components/parameters/Preview"
+        - $ref: "#/components/parameters/DraftPrint"
       responses:
         "200":
           description: PDF
@@ -604,6 +606,8 @@ paths:
       summary: Typst source and images for rendering a book in the browser (online Worker only).
       parameters:
         - $ref: "#/components/parameters/Book"
+        - $ref: "#/components/parameters/Preview"
+        - $ref: "#/components/parameters/DraftPrint"
       responses:
         "200":
           description: Book snapshot
@@ -683,6 +687,22 @@ components:
       description: Book slug
       schema:
         type: string
+    Preview:
+      name: preview
+      in: query
+      required: false
+      description: Set to 1 to typeset only the start of the first chapter, to check the design.
+      schema:
+        type: string
+        enum: ["1"]
+    DraftPrint:
+      name: print
+      in: query
+      required: false
+      description: Unsaved print.yaml text to typeset instead of the saved file.
+      schema:
+        type: string
+        maxLength: 20000
   responses:
     Message:
       description: Message to show the user

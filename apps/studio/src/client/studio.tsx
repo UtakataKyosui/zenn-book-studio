@@ -47,6 +47,7 @@ import { WritingAssist } from "@/components/writing-assist";
 import { SaveCheck, aiCheckOnSave } from "@/components/save-check";
 import { preservedLabel } from "@/lib/preserved-label";
 import { BookCover } from "@/components/book-cover";
+import { PrintDesign } from "@/components/print-design";
 import { BookPreviewNavigation, tocDepthOptions } from "@/components/book-preview-navigation";
 import { loadPreviewModule } from "@/lib/preview-module";
 import { ManuscriptCheck } from "@/components/manuscript-check";
@@ -128,6 +129,9 @@ export function Studio({
   const [metadata, setMetadata] = useState("");
   const [status, setStatus] = useState("");
   const [preview, setPreview] = useState<Preview>(null);
+  // Remount the raw print.yaml editor after the design form rewrites it, and the form after the raw editor changes it.
+  const [printRev, setPrintRev] = useState(0);
+  const [designRev, setDesignRev] = useState(0);
   const [dashboard, setDashboard] = useState(true);
   const [writing, setWriting] = useState<{ session: ManuscriptSession; source: string } | null>(
     null,
@@ -1208,9 +1212,21 @@ export function Studio({
                     className="h-56 font-mono"
                     disabled={busy}
                     defaultValue={print.current.value}
-                    key={active + ":print"}
+                    key={active + ":print:" + printRev}
                     onChange={(event) => {
                       print.current.value = event.target.value;
+                    }}
+                    onBlur={() => setDesignRev((rev) => rev + 1)}
+                  />
+                  <PrintDesign
+                    key={active + ":design:" + designRev}
+                    slug={bookOf(active)}
+                    online={!!library.data?.online}
+                    disabled={busy || library.data?.pdf === false}
+                    getSource={() => print.current.value}
+                    setSource={(value) => {
+                      print.current.value = value;
+                      setPrintRev((rev) => rev + 1);
                     }}
                   />
                 </CollapsibleContent>

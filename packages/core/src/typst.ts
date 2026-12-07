@@ -34,6 +34,8 @@ export interface PrintBook {
   /** Absolute directory of extra fonts, already checked to be inside the library. */
   fontDir?: string;
   design?: PrintDesign;
+  /** Typeset only the start of the first chapter (no cover, contents or colophon) to check the design quickly. */
+  preview?: boolean;
   chapters: { title: string; markdown: string }[];
   /** Absolute path of a local image, or null for an external URL. Throws outside the library. */
   image(src: string): string | null;
@@ -54,7 +56,7 @@ export function typstSource(book: PrintBook, image: (src: string) => string | nu
   const accent = design.accentColor ? color(design.accentColor) : null;
   const heading = (size: string) => `size: ${size}${accent ? ", fill: " + accent : ""}`;
   const numbering = design.pageNumbering === "none" ? "none" : string(design.pageNumbering ?? "1");
-  const cover = book.cover ? image(book.cover) : null;
+  const cover = book.cover && !book.preview ? image(book.cover) : null;
   const lines = [
     `#set document(title: ${string(book.title)}${book.author ? ", author: " + string(book.author) : ""})`,
     `#set page(width: ${width}mm, height: ${height}mm, margin: (x: ${design.margin?.x ?? "18mm"}, y: ${design.margin?.y ?? "20mm"}), numbering: ${numbering})`,
@@ -74,19 +76,25 @@ export function typstSource(book: PrintBook, image: (src: string) => string | nu
       : []),
     `#set image(fit: "contain")`,
     `#context if measure(text(font: ${fontList}, fallback: false, "あ")).width == 0pt { panic("日本語フォントが見つかりません。Source Han Serif JPなどをインストールするか、print.yamlのfontDirにフォントのディレクトリを指定してください") }`,
-    cover
-      ? `#page(margin: 0pt, numbering: none)[#set par(first-line-indent: 0pt)\n#image(${string(cover)}, width: 100%, height: 100%, fit: "contain")]`
-      : `#page(numbering: none)[#v(30%)#align(center)[#text(size: 24pt, ${string(book.title)})#v(1em)#text(size: 12pt, ${string(book.author)})]#v(2em)${text(book.summary)}]`,
-    `#outline(title: "目次", depth: 1)`,
+    ...(book.preview
+      ? []
+      : [
+          cover
+            ? `#page(margin: 0pt, numbering: none)[#set par(first-line-indent: 0pt)\n#image(${string(cover)}, width: 100%, height: 100%, fit: "contain")]`
+            : `#page(numbering: none)[#v(30%)#align(center)[#text(size: 24pt, ${string(book.title)})#v(1em)#text(size: 12pt, ${string(book.author)})]#v(2em)${text(book.summary)}]`,
+          `#outline(title: "目次", depth: 1)`,
+        ]),
   ];
-  for (const chapter of book.chapters) {
+  for (const chapter of book.preview ? book.chapters.slice(0, 1) : book.chapters) {
     lines.push(
-      "#pagebreak()",
+      ...(book.preview ? [] : ["#pagebreak()"]),
       `#heading(level: 1)[${text(chapter.title)}]`,
-      writer.chapter(parseChapter(chapter.markdown).children),
+      writer.chapter(
+        parseChapter(book.preview ? previewMarkdown(chapter.markdown) : chapter.markdown).children,
+      ),
     );
   }
-  if (book.author || book.edition || book.colophon) {
+  if (!book.preview && (book.author || book.edition || book.colophon)) {
     lines.push(
       "#pagebreak()",
       `#text(size: 18pt, "奥付")`,
@@ -96,6 +104,25 @@ export function typstSource(book: PrintBook, image: (src: string) => string | nu
     );
   }
   return lines.join("\n\n");
+}
+
+const previewLength = 2500;
+
+/** The start of a chapter, cut at a blank line outside code fences so the cut never splits a block. */
+export function previewMarkdown(markdown: string): string {
+  if (markdown.length <= previewLength) return markdown;
+  let fenced = false;
+  let end = 0;
+  let offset = 0;
+  for (const line of markdown.split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    else if (!fenced && !line.trim() && offset > 0) {
+      if (offset > previewLength) break;
+      end = offset;
+    }
+    offset += line.length + 1;
+  }
+  return markdown.slice(0, end || previewLength);
 }
 
 /** A Typst string literal. */

@@ -236,9 +236,13 @@ export const apiEffect = {
     json(CreateChapterResponse, "/api/chapters", send("POST", { slug, chapter, title })).pipe(
       Effect.map(({ id }) => id),
     ),
-  bookPdf: (slug: string, online = false) =>
-    online
-      ? json(GetBookSnapshotResponse, "/api/book-snapshot" + query("book", slug)).pipe(
+  /** `preview` typesets only the start of the first chapter from the given unsaved print.yaml text. */
+  bookPdf: (slug: string, online = false, preview?: { print: string }) => {
+    const target =
+      query("book", slug) +
+      (preview ? "&preview=1&print=" + encodeURIComponent(preview.print) : "");
+    return online
+      ? json(GetBookSnapshotResponse, "/api/book-snapshot" + target).pipe(
           Effect.flatMap((input) =>
             Effect.tryPromise({
               try: async () => (await import("./browser-pdf.ts")).browserPdf(input),
@@ -247,11 +251,12 @@ export const apiEffect = {
             }),
           ),
         )
-      : request("/api/book.pdf" + query("book", slug)).pipe(
+      : request("/api/book.pdf" + target).pipe(
           Effect.flatMap((response) =>
             Effect.tryPromise({ try: () => response.blob(), catch: payloadError }),
           ),
-        ),
+        );
+  },
   preview: (id: string) => json(GetPreviewResponse, "/api/preview" + query("id", id)),
 };
 

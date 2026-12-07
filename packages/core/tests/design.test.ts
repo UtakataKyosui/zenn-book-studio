@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { test } from "vite-plus/test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { onTestFinished, test } from "vite-plus/test";
+import { openLibrary, renderBookPdf } from "../src/index.ts";
 import { browserBook, designThemes } from "../src/browser.ts";
 import { parseDesign } from "../src/config.ts";
 import { typstSource, type PrintBook, type PrintDesign } from "../src/typst.ts";
@@ -107,6 +111,11 @@ test("ブラウザ組版はdesignを検証して反映する", () => {
   });
   const result = browserBook(files("design:\n  fontSize: 10pt\n"), "demo");
   assert.match(result.source, /size: 10pt\)/);
+  // An unquoted `1` is a YAML number; it must reach Typst as the "1" pattern.
+  assert.match(
+    browserBook(files("design:\n  pageNumbering: 1\n"), "demo").source,
+    /numbering: "1"\)/,
+  );
   assert.throws(
     () => browserBook(files('design:\n  fontSize: "9px"\n'), "demo"),
     /design\.fontSize/,
@@ -164,5 +173,46 @@ test("未知のテーマ名と不正な装飾指定は日本語のエラーで�
         "demo",
       ),
     /design\.theme/,
+  );
+});
+
+test("previewは最初の章の冒頭だけを組み、表紙・目次・奥付を含めない", () => {
+  const long = Array.from({ length: 400 }, (_, i) => `段落${i}の本文です。`).join("\n\n");
+  const preview = {
+    ...book({ fontSize: "10pt" }),
+    author: "著者",
+    colophon: "発行元",
+    chapters: [
+      { title: "最初", markdown: long },
+      { title: "次の章", markdown: "二章目\n" },
+    ],
+    preview: true,
+  };
+  const source = typstSource(preview, () => null);
+  assert.match(source, /size: 10pt\)/);
+  assert.match(source, /最初/);
+  assert.doesNotMatch(source, /outline|奥付|発行元|次の章|pagebreak/);
+  assert.match(source, /段落0の本文です/);
+  assert.doesNotMatch(source, /段落399の本文です/);
+  assert.match(
+    typstSource({ ...preview, preview: false }, () => null),
+    /outline/,
+  );
+});
+
+test("renderBookPdfは未保存のprint.yamlでプレビューを組版し、不正な設定を拒否する", async () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-design-preview-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const library = openLibrary(root);
+  library.save("books/demo/config.yaml", "title: 本\nchapters:\n  - a\n", null);
+  library.save("books/demo/a.md", "---\ntitle: 章\n---\n\n本文\n", null);
+  const pdf = await renderBookPdf(library, "demo", {
+    preview: true,
+    printSource: "design:\n  theme: compact\n",
+  });
+  assert.equal(Buffer.from(pdf).subarray(0, 5).toString(), "%PDF-");
+  await assert.rejects(
+    renderBookPdf(library, "demo", { preview: true, printSource: "design:\n  fontSize: 9px\n" }),
+    /design\.fontSize/,
   );
 });

@@ -691,6 +691,23 @@ test("認証済みの本をブラウザ組版用のスナップショットと�
   });
   assert.ok(calls.every((c) => c.url.startsWith("https://api.github.com/")));
   assert.equal(pdf.headers.get("Cache-Control"), "no-store");
+  const draft = await call(
+    "/api/book-snapshot?book=demo&preview=1&print=" +
+      encodeURIComponent("design:\n  fontSize: 11pt\n"),
+  );
+  assert.equal(draft.status, 200);
+  const draftInput = (await draft.json()) as { source: string };
+  assert.match(draftInput.source, /size: 11pt\)/);
+  assert.doesNotMatch(draftInput.source, /outline/);
+  assert.equal(
+    (
+      await call(
+        "/api/book-snapshot?book=demo&preview=1&print=" +
+          encodeURIComponent("design:\n  fontSize: 9px\n"),
+      )
+    ).status,
+    400,
+  );
   assert.equal(
     (await worker.fetch(new Request(origin + "/api/book-snapshot?book=demo"), env)).status,
     401,
