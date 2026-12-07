@@ -150,6 +150,72 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
   expect(errors).toEqual([]);
 });
 
+test("PDFデザインを設定して、保存せずに冒頭だけプレビューし、保存するとdesignだけを書き換える", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const printUrl = "/api/source?id=books/demo/print.yaml";
+  const existing = await request.get(printUrl);
+  const before = existing.ok() ? await existing.text() : null;
+  const commented = "# 判型は変えない\nsize: A5 # 本文\ndesign:\n  indent: 1.5em\n";
+  expect(
+    (
+      await request.put(printUrl, {
+        headers: { Origin: "http://127.0.0.1:44310" },
+        data: { source: commented, original: before },
+      })
+    ).ok(),
+  ).toBe(true);
+  await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await expect(page.getByTestId("active-file")).toHaveText("books/demo/config.yaml");
+  await page
+    .locator("#print-options")
+    .getByRole("button", { name: /紙の本の設定/ })
+    .click();
+  const design = page.locator("#print-design");
+  await expect(page.getByRole("group", { name: "PDFデザイン" })).toBeVisible();
+  await expect(design.locator("#design-theme option")).toHaveText([
+    "指定しない",
+    "default（標準）",
+    "compact（ページ数を抑える）",
+    "readable（ゆったり読みやすく）",
+    "technical（技術書向け）",
+  ]);
+
+  await design.locator("#design-fontSize").fill("9px");
+  await expect(design.getByText("長さ（mm / pt / em）")).toBeVisible();
+  await expect(design.locator("#design-preview")).toBeDisabled();
+  await design.locator("#design-fontSize").fill("10pt");
+  await expect(design.locator("#design-preview")).toBeEnabled();
+  await design.locator("#design-theme").selectOption("compact");
+  await design.locator("#design-marginX").fill("15mm");
+  await design.locator("#design-accentColor-text").fill("#336699");
+  await expect(page.locator("#print-settings")).toHaveValue(/^# 判型は変えない\n/);
+  await expect(page.locator("#print-settings")).toHaveValue(/theme: compact/);
+  await expect(page.locator("#print-settings")).toHaveValue(/indent: 1\.5em/);
+
+  await design.locator("#design-preview").click();
+  await expect(design.locator("#design-preview-frame")).toHaveAttribute("src", /^blob:/, {
+    timeout: 30_000,
+  });
+  // The preview does not save: the file on disk is unchanged.
+  expect(await (await request.get(printUrl)).text()).toBe(commented);
+
+  await page.locator("#save").click();
+  await expect(page.locator("#status")).toHaveText("保存しました");
+  const saved = await (await request.get(printUrl)).text();
+  expect(saved).toMatch(/^# 判型は変えない\n/);
+  expect(saved).toContain("theme: compact");
+  expect(saved).toContain("fontSize: 10pt");
+  expect(saved).toContain("x: 15mm");
+  expect(saved).toContain('accentColor: "#336699"');
+  expect(saved).toContain("indent: 1.5em");
+  expect(saved).toContain("size: A5 # 本文\n");
+});
+
 test("執筆補助は未保存の本文を使い、確認した提案だけをエディターに反映する", async ({
   page,
   request,
