@@ -24,6 +24,7 @@ import {
 } from "./config.ts";
 export type { BookConfig } from "./config.ts";
 export { renderZenn } from "./render.ts";
+export { designThemes, type DesignTheme } from "./design.ts";
 import { printMarkdown, splitManuscript } from "@utakatakyosui/zenn-manuscript";
 import type { PrintBook, PrintDesign } from "./pdf.ts";
 

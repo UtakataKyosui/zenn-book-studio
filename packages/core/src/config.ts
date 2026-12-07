@@ -1,5 +1,6 @@
 import { parse, parseDocument, stringify } from "yaml";
 import zennModel from "zenn-model";
+import { designThemes, isDesignTheme } from "./design.ts";
 import type { PrintDesign } from "./typst.ts";
 
 export { parseDocument, stringify };
@@ -133,15 +134,16 @@ export function parseDesign(value: unknown): PrintDesign | undefined {
     "indent",
     "headings",
     "accentColor",
+    "headingUnderline",
     "pageNumbering",
     "code",
   ]);
   if (
     design.theme !== undefined &&
-    (typeof design.theme !== "string" || !/^[\w-]{1,64}$/.test(design.theme))
+    (typeof design.theme !== "string" || !isDesignTheme(design.theme))
   )
     throw Error(
-      "print.yaml の design.theme は英数字・ハイフン・アンダースコアの名前で指定してください",
+      `print.yaml の design.theme は ${designThemes.join(" / ")} のいずれかで指定してください`,
     );
   if (design.margin !== undefined) {
     const margin = object(design.margin, "design.margin", ["x", "y"]);
@@ -156,6 +158,8 @@ export function parseDesign(value: unknown): PrintDesign | undefined {
     for (const key of ["h1", "h2", "h3"]) length(headings[key], "design.headings." + key);
   }
   color(design.accentColor, "design.accentColor");
+  if (design.headingUnderline !== undefined && typeof design.headingUnderline !== "boolean")
+    throw Error("print.yaml の design.headingUnderline は true / false で指定してください");
   if (design.pageNumbering === 1) design.pageNumbering = "1";
   if (
     design.pageNumbering !== undefined &&
@@ -164,8 +168,12 @@ export function parseDesign(value: unknown): PrintDesign | undefined {
     throw Error(
       'print.yaml の design.pageNumbering は "1"・"- 1 -"・none のいずれかで指定してください',
     );
-  if (design.code !== undefined)
-    color(object(design.code, "design.code", ["background"]).background, "design.code.background");
+  if (design.code !== undefined) {
+    const code = object(design.code, "design.code", ["background", "leftBorder"]);
+    color(code.background, "design.code.background");
+    if (code.leftBorder !== undefined && typeof code.leftBorder !== "boolean")
+      throw Error("print.yaml の design.code.leftBorder は true / false で指定してください");
+  }
   return design as PrintDesign;
 }
 
