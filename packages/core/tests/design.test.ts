@@ -111,6 +111,11 @@ test("ブラウザ組版はdesignを検証して反映する", () => {
   });
   const result = browserBook(files("design:\n  fontSize: 10pt\n"), "demo");
   assert.match(result.source, /size: 10pt\)/);
+  // An unquoted `1` is a YAML number; it must reach Typst as the "1" pattern.
+  assert.match(
+    browserBook(files("design:\n  pageNumbering: 1\n"), "demo").source,
+    /numbering: "1"\)/,
+  );
   assert.throws(
     () => browserBook(files('design:\n  fontSize: "9px"\n'), "demo"),
     /design\.fontSize/,
