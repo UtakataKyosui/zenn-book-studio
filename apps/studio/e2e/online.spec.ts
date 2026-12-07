@@ -74,12 +74,15 @@ test("オンライン版でキーを保存し、入力なしで提案を生成�
   await chapter.click();
   await page.getByRole("button", { name: "AI 執筆補助" }).click();
   const dialog = page.getByRole("dialog", { name: "AI 執筆補助" });
-  // The online version points to the remote MCP endpoint and to a local clone for the stdio server.
+  // The online version leads with the remote MCP endpoint and keeps the stdio server as a fallback.
   const guide = dialog.locator("#mcp-guide");
-  await expect(guide.getByText("ローカルで利用")).toBeVisible();
+  await expect(guide.getByText("リモート MCP", { exact: true })).toBeVisible();
   await guide.getByRole("button", { name: /MCP 連携/ }).click();
-  await expect(guide.getByText("オンライン版は、リモート MCP")).toBeVisible();
-  await expect(guide.locator("pre")).toHaveText(
+  await expect(guide.locator("pre").first()).toHaveText(
+    `claude mcp add --transport http zenn-book-studio ${new URL(page.url()).origin}/mcp`,
+  );
+  await guide.getByText("手元の原稿をローカルで使う場合").click();
+  await expect(guide.locator("pre").last()).toHaveText(
     "claude mcp add zenn-book-studio -- npx -y @utakatakyosui/zenn-book-mcp /path/to/manuscripts",
   );
   await guide.getByRole("button", { name: /MCP 連携/ }).click();
