@@ -21,6 +21,9 @@ export const mcpBranchPrefix = "zenn-studio/mcp/";
 const permissionMessage =
   "GitHub App の Pull requests の権限（Read and write）を承認してください。GitHub の Settings → Applications → Installed GitHub Apps で承認できます";
 
+const branchForbiddenMessage =
+  "ブランチを作れませんでした。GitHub App の Contents の権限（Read and write）が承認されていないか、リポジトリの ruleset が zenn-studio/mcp/ から始まるブランチの作成を禁じています。GitHub の Settings → Applications → Installed GitHub Apps の権限と、リポジトリの Settings → Rules を確認してください";
+
 const maxTitleLength = 256;
 const maxBodyLength = 65_536;
 const maxChanges = 100;
@@ -151,7 +154,7 @@ async function createCommit(
  * PR の作成に失敗してもブランチは削除せず、エラー文にブランチ名を含める
  * （通信エラーで実は PR が作られていた場合に、削除すると PR が閉じられてしまうため）。
  *
- * @throws HttpError 400 入力が正しくない / 403 Pull requests の権限がない / 409 競合
+ * @throws HttpError 400 入力が正しくない / 403 ブランチを作れない（Contents の権限か ruleset）か Pull requests の権限がない / 409 競合
  */
 export async function createManuscriptPullRequest(
   token: string,
@@ -177,11 +180,11 @@ export async function createManuscriptPullRequest(
   for (let attempt = 1; ; attempt++) {
     branch = mcpBranchPrefix + branchId();
     try {
-      await pullRequestCall(() =>
-        base.api("/git/refs", "POST", { ref: "refs/heads/" + branch, sha: commit }),
-      );
+      await base.api("/git/refs", "POST", { ref: "refs/heads/" + branch, sha: commit });
       break;
     } catch (error) {
+      if (error instanceof HttpError && error.status === 403)
+        throw new HttpError(403, branchForbiddenMessage);
       // 既存の ref と衝突すると GitHub は 422（GithubLibrary では 409）を返す。
       if (!(error instanceof HttpError && error.status === 409) || attempt >= branchAttempts)
         throw error;

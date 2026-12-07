@@ -336,6 +336,24 @@ test("PR に追記する: baseBranch を渡すと、base が違う PR は拒否�
   assert.equal(call(github.calls, "PATCH", "/git/refs/heads/zenn-studio/mcp/exist1234").length, 1);
 });
 
+test("PR を作る: ブランチの作成が 403 なら Pull requests ではなく Contents の権限と ruleset を案内する", async () => {
+  const github = stubGithub({ forbid: ["POST /git/refs"] });
+  const error = await createManuscriptPullRequest("user-token", repo, "main", {
+    changes: [{ path: "articles/a.md", source: "new", original: "old" }],
+    title: "t",
+  }).then(
+    () => assert.fail("must reject"),
+    (e: unknown) => e,
+  );
+  assert.ok(error instanceof HttpError);
+  assert.equal(error.status, 403);
+  assert.ok(error.message.includes("ブランチを作れませんでした"));
+  assert.ok(error.message.includes("Contents の権限"));
+  assert.ok(error.message.includes("ruleset"));
+  assert.ok(!error.message.includes("Pull requests"));
+  assert.equal(call(github.calls, "POST", "/pulls").length, 0);
+});
+
 test("PR に追記する: PR の読み取りが 403 なら権限の承認を促す", async () => {
   stubGithub({ pulls: { 7: {} }, forbid: ["GET /pulls/7"] });
   await rejects(
