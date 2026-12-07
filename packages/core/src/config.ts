@@ -1,5 +1,6 @@
 import { parse, parseDocument, stringify } from "yaml";
 import zennModel from "zenn-model";
+import type { PrintDesign } from "./typst.ts";
 
 export { parseDocument, stringify };
 export const chapterFileStem = /^[a-z0-9_-][a-z0-9._-]*$/;
@@ -99,6 +100,75 @@ export function configAfterChapterDeletion(source: string, chapter: string) {
   return document.toString();
 }
 
+const designLength = /^\d+(\.\d+)?(mm|pt|em)$/;
+const designColor = /^#[0-9a-fA-F]{6}$/;
+
+/** Checks print.yaml's `design` and returns it. Lengths and colours are restricted so they cannot inject Typst. */
+export function parseDesign(value: unknown): PrintDesign | undefined {
+  if (value === undefined || value === null) return undefined;
+  const object = (v: unknown, name: string, keys: string[]) => {
+    if (!v || typeof v !== "object" || Array.isArray(v))
+      throw Error(`print.yaml の ${name} はオブジェクトで指定してください`);
+    const unknown = Object.keys(v).find((key) => !keys.includes(key));
+    if (unknown) throw Error(`print.yaml の ${name}.${unknown} は指定できません`);
+    return v as Record<string, unknown>;
+  };
+  const length = (v: unknown, name: string) => {
+    if (v === undefined) return;
+    if (typeof v !== "string" || !designLength.test(v))
+      throw Error(
+        `print.yaml の ${name} は 18mm・9pt・0.9em のような長さ（mm / pt / em）で指定してください`,
+      );
+  };
+  const color = (v: unknown, name: string) => {
+    if (v === undefined) return;
+    if (typeof v !== "string" || !designColor.test(v))
+      throw Error(`print.yaml の ${name} は #rrggbb 形式の色で指定してください`);
+  };
+  const design = object(value, "design", [
+    "theme",
+    "margin",
+    "fontSize",
+    "leading",
+    "indent",
+    "headings",
+    "accentColor",
+    "pageNumbering",
+    "code",
+  ]);
+  if (
+    design.theme !== undefined &&
+    (typeof design.theme !== "string" || !/^[\w-]{1,64}$/.test(design.theme))
+  )
+    throw Error(
+      "print.yaml の design.theme は英数字・ハイフン・アンダースコアの名前で指定してください",
+    );
+  if (design.margin !== undefined) {
+    const margin = object(design.margin, "design.margin", ["x", "y"]);
+    length(margin.x, "design.margin.x");
+    length(margin.y, "design.margin.y");
+  }
+  length(design.fontSize, "design.fontSize");
+  length(design.leading, "design.leading");
+  length(design.indent, "design.indent");
+  if (design.headings !== undefined) {
+    const headings = object(design.headings, "design.headings", ["h1", "h2", "h3"]);
+    for (const key of ["h1", "h2", "h3"]) length(headings[key], "design.headings." + key);
+  }
+  color(design.accentColor, "design.accentColor");
+  if (design.pageNumbering === 1) design.pageNumbering = "1";
+  if (
+    design.pageNumbering !== undefined &&
+    !["1", "- 1 -", "none"].includes(design.pageNumbering as string)
+  )
+    throw Error(
+      'print.yaml の design.pageNumbering は "1"・"- 1 -"・none のいずれかで指定してください',
+    );
+  if (design.code !== undefined)
+    color(object(design.code, "design.code", ["background"]).background, "design.code.background");
+  return design as PrintDesign;
+}
+
 export function validateSource(id: string, source: string) {
   if (id.endsWith("/config.yaml")) {
     parseBookConfig(source);
@@ -116,6 +186,7 @@ export function validateSource(id: string, source: string) {
       )
     )
       throw Error("print.yaml の判型・文字列設定を確認してください");
+    parseDesign(config.design);
     if (config.fontDir)
       throw Error("オンライン版では同梱の日本語フォントを使用します。fontDirを削除してください");
   }

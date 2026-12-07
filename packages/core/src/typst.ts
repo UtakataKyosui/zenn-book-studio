@@ -3,6 +3,21 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfm } from "micromark-extension-gfm";
 
+/** Typesetting options from print.yaml's `design`. Every field is optional and defaults to the built-in look. */
+export interface PrintDesign {
+  /** Preset name, reserved for theme presets. Accepted and passed through; it has no effect yet. */
+  theme?: string;
+  margin?: { x?: string; y?: string };
+  fontSize?: string;
+  leading?: string;
+  indent?: string;
+  headings?: { h1?: string; h2?: string; h3?: string };
+  /** `#rrggbb`. Colours headings and outlines code blocks. Unset leaves both unchanged. */
+  accentColor?: string;
+  pageNumbering?: "1" | "- 1 -" | "none";
+  code?: { background?: string };
+}
+
 export interface PrintBook {
   size: "B5" | "A5";
   title: string;
@@ -14,6 +29,7 @@ export interface PrintBook {
   cover?: string;
   /** Absolute directory of extra fonts, already checked to be inside the library. */
   fontDir?: string;
+  design?: PrintDesign;
   chapters: { title: string; markdown: string }[];
   /** Absolute path of a local image, or null for an external URL. Throws outside the library. */
   image(src: string): string | null;
@@ -29,17 +45,22 @@ export function typstSource(book: PrintBook, image: (src: string) => string | nu
   const writer = new TypstWriter(image);
   const [width, height] = pageSizes[book.size];
   const fontList = "(" + fonts.map(string).join(", ") + ",)";
+  const design = book.design ?? {};
+  const color = (value: string) => `rgb(${string(value)})`;
+  const accent = design.accentColor ? color(design.accentColor) : null;
+  const heading = (size: string) => `size: ${size}${accent ? ", fill: " + accent : ""}`;
+  const numbering = design.pageNumbering === "none" ? "none" : string(design.pageNumbering ?? "1");
   const cover = book.cover ? image(book.cover) : null;
   const lines = [
     `#set document(title: ${string(book.title)}${book.author ? ", author: " + string(book.author) : ""})`,
-    `#set page(width: ${width}mm, height: ${height}mm, margin: (x: 18mm, y: 20mm), numbering: "1")`,
-    `#set text(lang: "ja", font: ${fontList}, size: 9pt)`,
-    `#set par(justify: true, leading: 0.9em, first-line-indent: (amount: 1em, all: true))`,
+    `#set page(width: ${width}mm, height: ${height}mm, margin: (x: ${design.margin?.x ?? "18mm"}, y: ${design.margin?.y ?? "20mm"}), numbering: ${numbering})`,
+    `#set text(lang: "ja", font: ${fontList}, size: ${design.fontSize ?? "9pt"})`,
+    `#set par(justify: true, leading: ${design.leading ?? "0.9em"}, first-line-indent: (amount: ${design.indent ?? "1em"}, all: true))`,
     `#show raw: set text(font: ("DejaVu Sans Mono", ..${fontList}))`,
-    `#show raw.where(block: true): block.with(width: 100%, fill: luma(245), inset: 8pt, radius: 2pt)`,
-    `#show heading.where(level: 1): set text(size: 18pt)`,
-    `#show heading.where(level: 2): set text(size: 13pt)`,
-    `#show heading.where(level: 3): set text(size: 11pt)`,
+    `#show raw.where(block: true): block.with(width: 100%, fill: ${design.code?.background ? color(design.code.background) : "luma(245)"}, inset: 8pt, radius: 2pt${accent ? ", stroke: 0.5pt + " + accent : ""})`,
+    `#show heading.where(level: 1): set text(${heading(design.headings?.h1 ?? "18pt")})`,
+    `#show heading.where(level: 2): set text(${heading(design.headings?.h2 ?? "13pt")})`,
+    `#show heading.where(level: 3): set text(${heading(design.headings?.h3 ?? "11pt")})`,
     `#show heading: set block(above: 1.6em, below: 1em)`,
     `#set image(fit: "contain")`,
     `#context if measure(text(font: ${fontList}, fallback: false, "あ")).width == 0pt { panic("日本語フォントが見つかりません。Source Han Serif JPなどをインストールするか、print.yamlのfontDirにフォントのディレクトリを指定してください") }`,

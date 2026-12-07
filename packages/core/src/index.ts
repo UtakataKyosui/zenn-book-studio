@@ -19,12 +19,13 @@ import {
   hasJpegSignature,
   orderedBookChapters,
   parseBookConfig,
+  parseDesign,
   planChapterCreation,
 } from "./config.ts";
 export type { BookConfig } from "./config.ts";
 export { renderZenn } from "./render.ts";
 import { printMarkdown, splitManuscript } from "@utakatakyosui/zenn-manuscript";
-import type { PrintBook } from "./pdf.ts";
+import type { PrintBook, PrintDesign } from "./pdf.ts";
 
 const name = "[a-z0-9][a-z0-9._-]*";
 const manuscript = new RegExp(
@@ -42,6 +43,7 @@ export interface PrintConfig {
   author?: string;
   edition?: string;
   colophon?: string;
+  design?: PrintDesign;
 }
 export interface Library {
   root: string;
@@ -203,6 +205,7 @@ function printConfig(source: string): PrintConfig {
       "print.yaml はsize（B5 / A5）とtitle・author・edition・colophon・fontDir（文字列）で指定してください",
     );
   }
+  parseDesign(config.design);
   return config;
 }
 
@@ -253,6 +256,7 @@ export async function renderBookPdf(
     summary: config.summary || "",
     edition: settings.edition || "",
     colophon: settings.colophon || "",
+    design: settings.design,
     fontDir: settings.fontDir
       ? inside(library.root, join(library.root, dir), settings.fontDir, "フォントのディレクトリ")
       : undefined,
