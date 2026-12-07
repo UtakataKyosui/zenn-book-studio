@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { extname } from "node:path";
 import { typstSource, type PrintBook } from "./typst.ts";
-export { typstSource, type PrintBook } from "./typst.ts";
+export { typstSource, type PrintBook, type PrintDesign } from "./typst.ts";
 
 const workspace = "/zenn-book-studio";
 

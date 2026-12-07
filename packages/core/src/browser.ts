@@ -39,6 +39,7 @@ export function browserBook(
     summary: config.summary || "",
     edition: settings.edition || "",
     colophon: settings.colophon || "",
+    design: settings.design,
     chapters: orderedBookChapters(dir, config.chapters, Object.keys(files)).map(({ id, slug }) => {
       const { metadata, body } = splitManuscript(printMarkdown(read(id)));
       const title = metadata
