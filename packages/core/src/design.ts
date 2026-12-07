@@ -120,6 +120,11 @@ export const printPresetsId = ".zenn-studio/print-presets.yaml";
 /** Names a user preset may have. Built-in names are excluded separately. */
 export const presetNamePattern = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
+/** Whether `design.theme` names a preset the writer created, so the presets file must be read. */
+export function usesUserPreset(design: PrintDesign | undefined): boolean {
+  return design?.theme !== undefined && !isDesignTheme(design.theme);
+}
+
 /** A preset the writer saved. Its `design.theme`, when set, is a built-in preset it starts from. */
 export interface UserPreset {
   label: string;

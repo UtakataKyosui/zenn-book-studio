@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished, test } from "vite-plus/test";
@@ -407,6 +407,16 @@ test("ライブラリとブラウザ組版は .zenn-studio/print-presets.yaml �
     printSource: "design:\n  theme: my-tech\n",
   });
   assert.equal(Buffer.from(pdf).subarray(0, 5).toString(), "%PDF-");
+  writeFileSync(join(root, ".zenn-studio/print-presets.yaml"), "presets: [a]\n");
+  const builtin = await renderBookPdf(library, "demo", {
+    preview: true,
+    printSource: "design:\n  theme: technical\n",
+  });
+  assert.equal(Buffer.from(builtin).subarray(0, 5).toString(), "%PDF-");
+  await assert.rejects(
+    renderBookPdf(library, "demo", { preview: true, printSource: "design:\n  theme: my-tech\n" }),
+    /presets はオブジェクト/,
+  );
   const files = {
     "books/demo/config.yaml": "title: 本\nchapters: [a]\n",
     "books/demo/a.md": "---\ntitle: 章\n---\n\n本文\n",
@@ -416,5 +426,13 @@ test("ライブラリとブラウザ組版は .zenn-studio/print-presets.yaml �
   assert.match(
     browserBook({ ...files, ".zenn-studio/print-presets.yaml": presetsSource }, "demo").source,
     /rgb\("#8a2be2"\)/,
+  );
+  // A broken presets file only affects books that name a created preset.
+  const broken = { ...files, ".zenn-studio/print-presets.yaml": "presets: [a]\n" };
+  assert.throws(() => browserBook(broken, "demo"), /presets はオブジェクト/);
+  assert.match(
+    browserBook({ ...broken, "books/demo/print.yaml": "design:\n  theme: technical\n" }, "demo")
+      .source,
+    /CHAPTER/,
   );
 });

@@ -161,7 +161,7 @@ async function bookSnapshot(request: Request, library: GithubLibrary, snapshot: 
     size += new TextEncoder().encode(files[path]).length;
     if (size > maxBody / 2) throw new HttpError(413, "本が大きすぎます");
   }
-  // A book's design may name one of the writer's presets.
+  // A book's design may name one of the writer's presets; it is parsed only when one is named.
   if (
     snapshot.entries.some(
       (e) => e.path === printPresetsPath && e.type === "blob" && e.mode === "100644",
@@ -170,7 +170,6 @@ async function bookSnapshot(request: Request, library: GithubLibrary, snapshot: 
     files[printPresetsPath] = await library.read(snapshot, printPresetsPath);
     size += new TextEncoder().encode(files[printPresetsPath]).length;
     if (size > maxBody / 2) throw new HttpError(413, "本が大きすぎます");
-    validateSource(printPresetsPath, files[printPresetsPath]);
   }
   const configId = `books/${book}/config.yaml`;
   if (files[configId] === undefined)

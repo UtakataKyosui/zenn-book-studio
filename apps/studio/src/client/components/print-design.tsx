@@ -196,8 +196,10 @@ export function PrintDesign({
     setPresetStatus(null);
     try {
       const file = presetsFile.data ?? { source: "", original: null };
-      await api.write(printPresetsId, update(file.source), file.original);
-      await queryClient.invalidateQueries({ queryKey: ["print-presets"] });
+      const next = update(file.source);
+      await api.write(printPresetsId, next, file.original);
+      // Like the editor's save, the written text is the next save's original; GitHub may still serve the old tree.
+      queryClient.setQueryData(["print-presets"], { source: next, original: next });
       setPresetStatus({ error: false, message: done });
       return true;
     } catch (error) {

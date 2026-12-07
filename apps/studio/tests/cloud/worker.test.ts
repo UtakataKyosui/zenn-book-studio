@@ -740,6 +740,24 @@ test("認証済みの本をブラウザ組版用のスナップショットと�
   );
   assert.equal(withPreset.status, 200);
   assert.match(((await withPreset.json()) as { source: string }).source, /rgb\("#8a2be2"\)/);
+  // A broken presets file only stops books that name a created preset.
+  const presetsSource = await (await call("/api/source?id=" + presetsId)).text();
+  current()[presetsId] = "presets: [a]\n";
+  const brokenMine = await call(
+    "/api/book-snapshot?book=demo&preview=1&print=" + encodeURIComponent(mine),
+  );
+  assert.equal(brokenMine.status, 400);
+  assert.match(await brokenMine.text(), /presets はオブジェクト/);
+  assert.equal(
+    (
+      await call(
+        "/api/book-snapshot?book=demo&preview=1&print=" +
+          encodeURIComponent("design:\n  theme: technical\n"),
+      )
+    ).status,
+    200,
+  );
+  current()[presetsId] = presetsSource;
   // The presets file is not a manuscript, so the library does not list it.
   const listed = (await (await call("/api/library")).json()) as { files: string[] };
   assert.ok(!listed.files.includes(presetsId));

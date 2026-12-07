@@ -24,7 +24,7 @@ export {
   type UserPreset,
   type UserPresets,
 } from "./design.ts";
-import { printPresetsId } from "./design.ts";
+import { printPresetsId, usesUserPreset } from "./design.ts";
 
 /** Portable inputs for the browser's isolated Wasm compiler. */
 export interface BrowserBook {
@@ -48,6 +48,7 @@ export function browserBook(
   const printSource = files[dir + "print.yaml"];
   if (printSource !== undefined) validateSource(dir + "print.yaml", printSource);
   const settings = printSource === undefined ? {} : parse(printSource);
+  const design = parseDesign(settings.design);
   const images: Record<string, string> = {};
   const book: PrintBook = {
     cover: options.cover === true ? "cover.png" : options.cover || undefined,
@@ -57,8 +58,12 @@ export function browserBook(
     summary: config.summary || "",
     edition: settings.edition || "",
     colophon: settings.colophon || "",
-    design: parseDesign(settings.design),
-    presets: files[printPresetsId] === undefined ? undefined : parsePresets(files[printPresetsId]),
+    design,
+    // Only a book that names a created preset depends on the shared presets file.
+    presets:
+      usesUserPreset(design) && files[printPresetsId] !== undefined
+        ? parsePresets(files[printPresetsId])
+        : undefined,
     preview: options.preview,
     chapters: orderedBookChapters(dir, config.chapters, Object.keys(files)).map(({ id, slug }) => {
       const { metadata, body } = splitManuscript(printMarkdown(read(id)));

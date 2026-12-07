@@ -39,7 +39,7 @@ export {
   type UserPreset,
   type UserPresets,
 } from "./design.ts";
-import { printPresetsId } from "./design.ts";
+import { printPresetsId, usesUserPreset } from "./design.ts";
 import { printMarkdown, splitManuscript } from "@utakatakyosui/zenn-manuscript";
 import type { PrintBook, PrintDesign } from "./pdf.ts";
 
@@ -279,7 +279,8 @@ export async function renderBookPdf(
     edition: settings.edition || "",
     colophon: settings.colophon || "",
     design: settings.design,
-    presets: readPresets(library),
+    // Only a book that names a created preset depends on the shared presets file.
+    presets: usesUserPreset(settings.design) ? readPresets(library) : undefined,
     preview: options.preview,
     fontDir: settings.fontDir
       ? inside(library.root, join(library.root, dir), settings.fontDir, "フォントのディレクトリ")
