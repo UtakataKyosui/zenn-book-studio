@@ -152,6 +152,34 @@ test("designThemesはブラウザ用エントリからも参照でき、全プ�
     const pdf = await renderTypst(rich);
     assert.equal(Buffer.from(pdf).subarray(0, 5).toString(), "%PDF-", theme);
   }
+  // Every style without an accent colour exercises the luma fallbacks.
+  for (const [chapterStyle, sectionStyle, quoteStyle, tableStyle, titlePage] of [
+    ["label", "underline", "bar", "rules", "framed"],
+    ["band", "bar", "box", "striped", "band"],
+    ["centered", "band", "plain", "grid", "simple"],
+  ] as const) {
+    const design: PrintDesign = {
+      chapterStyle,
+      sectionStyle,
+      quoteStyle,
+      tableStyle,
+      titlePage,
+      runningHead: true,
+      pageNumbering: "1 / 1",
+      paragraphSpacing: "1.3em",
+      linkColor: "#0000ff",
+      code: { fontSize: "8pt", lineNumbers: true, inlineBackground: "#eeeeee" },
+    };
+    const pdf = await renderTypst({
+      ...book(design),
+      author: "著者",
+      chapters: [
+        { title: "章", markdown },
+        { title: "次", markdown: "次の本文\n" },
+      ],
+    });
+    assert.equal(Buffer.from(pdf).subarray(0, 5).toString(), "%PDF-", chapterStyle);
+  }
 });
 
 test("プリセットの値を個別指定が上書きし、defaultは従来と同じになる", () => {
