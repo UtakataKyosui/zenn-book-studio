@@ -515,8 +515,19 @@ export const DeleteChapterResponse = zod.string();
 /**
  * @summary Renders a book on the local CLI.
  */
+export const getBookPdfQueryPrintMax = 20000;
+
 export const GetBookPdfQueryParams = zod.object({
   book: zod.string().describe("Book slug"),
+  preview: zod
+    .enum(["1"])
+    .optional()
+    .describe("Set to 1 to typeset only the start of the first chapter, to check the design."),
+  print: zod
+    .string()
+    .max(getBookPdfQueryPrintMax)
+    .optional()
+    .describe("Unsaved print.yaml text to typeset instead of the saved file."),
 });
 
 export const GetBookPdfResponse = zod.unknown();
@@ -543,8 +554,19 @@ export const UpdateBookCoverResponse = zod.string();
 /**
  * @summary Typst source and images for rendering a book in the browser (online Worker only).
  */
+export const getBookSnapshotQueryPrintMax = 20000;
+
 export const GetBookSnapshotQueryParams = zod.object({
   book: zod.string().describe("Book slug"),
+  preview: zod
+    .enum(["1"])
+    .optional()
+    .describe("Set to 1 to typeset only the start of the first chapter, to check the design."),
+  print: zod
+    .string()
+    .max(getBookSnapshotQueryPrintMax)
+    .optional()
+    .describe("Unsaved print.yaml text to typeset instead of the saved file."),
 });
 
 export const GetBookSnapshotResponse = zod.object({

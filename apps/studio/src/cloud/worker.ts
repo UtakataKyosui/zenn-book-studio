@@ -165,6 +165,12 @@ async function bookSnapshot(request: Request, library: GithubLibrary, snapshot: 
     throw new HttpError(400, "本のconfig.yamlが見つかりません。原稿リポジトリを確認してください");
   validateSource(configId, files[configId]);
   const printId = `books/${book}/print.yaml`;
+  // An unsaved design is typeset from the draft print.yaml sent by the editor.
+  const draft = new URL(request.url).searchParams.get("print");
+  if (draft !== null) {
+    if (draft.length > 20000) throw new HttpError(413, "print.yamlが大きすぎます");
+    files[printId] = draft;
+  }
   if (files[printId] !== undefined) validateSource(printId, files[printId]);
   // An unusable cover falls back to the generated title page, as in the local PDF.
   let cover: { filename: CoverFilename; path: string; bytes: Uint8Array } | undefined;
@@ -182,7 +188,10 @@ async function bookSnapshot(request: Request, library: GithubLibrary, snapshot: 
       break;
     } catch {}
   }
-  const document = browserBook(files, book, { cover: cover?.filename });
+  const document = browserBook(files, book, {
+    cover: cover?.filename,
+    preview: new URL(request.url).searchParams.get("preview") === "1",
+  });
   const images: Record<string, string> = {};
   for (const [path, shadow] of Object.entries(document.images)) {
     const bytes = path === cover?.path ? cover.bytes : await library.blob(snapshot, path);

@@ -213,6 +213,10 @@ function printConfig(source: string): PrintConfig {
 export interface RenderBookPdfOptions {
   /** Font directories searched in addition to the system fonts and print.yaml's fontDir. */
   fontPaths?: string[];
+  /** Typesets this print.yaml text instead of the saved one, to check an unsaved design. */
+  printSource?: string;
+  /** Typesets only the start of the first chapter. */
+  preview?: boolean;
 }
 
 const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -240,9 +244,10 @@ export async function renderBookPdf(
   const dir = "books/" + slug;
   const config = parseBookConfig(library.read(dir + "/config.yaml"));
   const files = library.list();
-  const settings = files.includes(dir + "/print.yaml")
-    ? printConfig(library.read(dir + "/print.yaml"))
-    : {};
+  const printSource =
+    options.printSource ??
+    (files.includes(dir + "/print.yaml") ? library.read(dir + "/print.yaml") : undefined);
+  const settings = printSource === undefined ? {} : printConfig(printSource);
   const bookDir = join(library.root, dir);
   const cover = coverFilenames.find(
     (name) =>
@@ -258,6 +263,7 @@ export async function renderBookPdf(
     edition: settings.edition || "",
     colophon: settings.colophon || "",
     design: settings.design,
+    preview: options.preview,
     fontDir: settings.fontDir
       ? inside(library.root, join(library.root, dir), settings.fontDir, "フォントのディレクトリ")
       : undefined,

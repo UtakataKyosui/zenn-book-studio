@@ -229,7 +229,12 @@ export function createStudioHandler({
           send(
             res,
             "application/pdf",
-            Buffer.from(await renderBookPdf(library, url.searchParams.get("book") ?? "")),
+            Buffer.from(
+              await renderBookPdf(library, url.searchParams.get("book") ?? "", {
+                printSource: url.searchParams.get("print") ?? undefined,
+                preview: url.searchParams.get("preview") === "1",
+              }),
+            ),
           );
           return true;
         }

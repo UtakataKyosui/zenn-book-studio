@@ -3,11 +3,13 @@ import { printMarkdown, splitManuscript } from "@utakatakyosui/zenn-manuscript";
 import {
   orderedBookChapters,
   parseBookConfig,
+  parseDesign,
   validateSource,
   type CoverFilename,
 } from "./config.ts";
 import { typstSource, type PrintBook } from "./typst.ts";
 
+export { parseDesign };
 export { designThemes, type DesignTheme } from "./design.ts";
 
 /** Portable inputs for the browser's isolated Wasm compiler. */
@@ -19,7 +21,7 @@ export interface BrowserBook {
 export function browserBook(
   files: Record<string, string>,
   slug: string,
-  options: { cover?: boolean | CoverFilename } = {},
+  options: { cover?: boolean | CoverFilename; preview?: boolean } = {},
 ): BrowserBook {
   if (!/^[a-z0-9][a-z0-9._-]*$/.test(slug)) throw Error("本のIDが正しくありません");
   const dir = "books/" + slug + "/";
@@ -42,6 +44,7 @@ export function browserBook(
     edition: settings.edition || "",
     colophon: settings.colophon || "",
     design: settings.design,
+    preview: options.preview,
     chapters: orderedBookChapters(dir, config.chapters, Object.keys(files)).map(({ id, slug }) => {
       const { metadata, body } = splitManuscript(printMarkdown(read(id)));
       const title = metadata
