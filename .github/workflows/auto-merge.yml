@@ -1,0 +1,74 @@
+name: Auto merge
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  issue_comment:
+    types: [created, edited]
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+concurrency:
+  group: auto-merge-${{ github.event.issue.number || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  cancel-in-progress: false
+jobs:
+  merge:
+    # Codex posts its result as a comment, so only that bot's comments and finished CI runs are relevant.
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+        github.event.comment.user.login == 'chatgpt-codex-connector[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # This job never checks out or runs pull request code.
+      - name: Merge when CI and Codex review are clean
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          # Merges made with GITHUB_TOKEN do not start the push workflows, so the deploy would be skipped.
+          MERGE_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN }}
+          PR_NUMBER: ${{ github.event.issue.number || github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$PR_NUMBER" ]; then
+            echo "No pull request is attached to this event."
+            exit 0
+          fi
+
+          skip() {
+            echo "::notice::Not merging #$PR_NUMBER: $1"
+            exit 0
+          }
+
+          pr=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER")
+          [ "$(jq -r .state <<<"$pr")" = open ] || skip "the pull request is not open"
+          [ "$(jq -r .draft <<<"$pr")" = false ] || skip "the pull request is a draft"
+          [ "$(jq -r .base.ref <<<"$pr")" = main ] || skip "the base branch is not main"
+          [ "$(jq -r .head.repo.full_name <<<"$pr")" = "$GH_REPO" ] || skip "the head branch is in a fork"
+          sha=$(jq -r .head.sha <<<"$pr")
+
+          ci=$(gh api "repos/$GH_REPO/commits/$sha/check-runs?filter=latest&per_page=100" \
+            --jq '[.check_runs[] | select(.name == "CI" and .app.slug == "github-actions")]')
+          [ "$(jq length <<<"$ci")" -gt 0 ] || skip "CI has not started for $sha"
+          jq -e 'all(.conclusion == "success")' <<<"$ci" >/dev/null || skip "CI has not succeeded for $sha"
+
+          codex=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" --jq '
+              .[]
+              | select(.user.login == "chatgpt-codex-connector[bot]"
+                       and (.body | contains("codex-pull-request-review-summary")))
+              | {created_at, state: (.body | capture("codex-review-state:v1 (?<json>\\{[^\\n]*\\}) -->").json | fromjson)}' \
+            | jq -s 'sort_by(.created_at) | last // empty | .state.code_review')
+          [ -n "$codex" ] || skip "Codex has not reviewed this pull request"
+          jq -e --arg sha "$sha" '
+              .status == "completed" and .commit_sha == $sha
+              and .has_any_findings == false and .has_unresolved_findings == false' \
+            <<<"$codex" >/dev/null || skip "the Codex review is not a clean review of $sha: $codex"
+
+          if [ -z "$MERGE_TOKEN" ]; then
+            echo "::error::CI and Codex are clean for #$PR_NUMBER, but the AUTO_MERGE_TOKEN secret is not set."
+            exit 1
+          fi
+          GH_TOKEN=$MERGE_TOKEN gh pr merge "$PR_NUMBER" --squash --match-head-commit "$sha"
