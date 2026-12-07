@@ -217,6 +217,8 @@ export const apiEffect = {
     ),
   updateBookCover: (book: string, image: string, original: string | null) =>
     text("/api/book-cover" + query("book", book), send("PUT", { image, original })),
+  /** Saves an image under images/ in the repository; resolves with its path, such as /images/a.png. */
+  uploadImage: (name: string, image: string) => text("/api/image", send("PUT", { name, image })),
   library: () => json(GetLibraryResponse, "/api/library"),
   /** The branch that first brought the article or book in; null when GitHub cannot tell. */
   originBranch: (id: string) =>

@@ -1,5 +1,6 @@
 import { githubJson, githubErrorResponse } from "./github-request.ts";
 import { coverPath, coverBase64 } from "../shared/book-cover.ts";
+import { newImagePath, type ImageExtension } from "../shared/image-upload.ts";
 import {
   maxStyleGuideBytes,
   styleGuide,
@@ -161,6 +162,22 @@ export class GithubLibrary {
       [{ path, mode: "100644", type: "blob", sha: blob.sha }],
       `studio: update ${path}`,
     );
+  }
+
+  /** Adds one image blob under images/, choosing a name that no file in the snapshot uses. */
+  async addImage(snapshot: Snapshot, name: string, bytes: Uint8Array, extension: ImageExtension) {
+    const taken = new Set(snapshot.entries.map((entry) => entry.path.toLowerCase()));
+    const path = newImagePath(name, extension, (candidate) => taken.has(candidate.toLowerCase()));
+    const blob = await this.api<{ sha: string }>("/git/blobs", "POST", {
+      content: coverBase64(bytes),
+      encoding: "base64",
+    });
+    await this.push(
+      snapshot,
+      [{ path, mode: "100644", type: "blob", sha: blob.sha }],
+      `studio: add ${path}`,
+    );
+    return "/" + path;
   }
 
   /** Moves every file of a book by re-pointing its blobs, so no content is downloaded. */

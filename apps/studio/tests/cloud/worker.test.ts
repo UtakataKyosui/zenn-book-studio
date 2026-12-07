@@ -1016,6 +1016,25 @@ test("online cover uploads commit PNG bytes and reject stale replacements", asyn
   );
 });
 
+test("online image uploads commit the bytes under images/ without replacing a file", async () => {
+  const { call, current, commits } = await start();
+  const image =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const upload = (name: string, data = image) => call("/api/image", "PUT", { name, image: data });
+  const first = await upload("photo.png");
+  assert.equal(first.status, 200);
+  assert.equal(await first.text(), "/images/photo.png");
+  assert.equal(commits.at(-1)!.message, "studio: add images/photo.png");
+  assert.equal(await (await upload("Photo.PNG")).text(), "/images/Photo-2.png");
+  assert.equal(commits.length, 2);
+  const response = await call("/images/photo.png");
+  assert.equal(response.headers.get("Content-Type"), "image/png");
+  assert.equal(Buffer.from(await response.arrayBuffer()).toString("base64"), image);
+  assert.equal((await upload("a.png", btoa("not an image"))).status, 400);
+  assert.equal(commits.length, 2);
+  assert.ok(current());
+});
+
 test("OAuthはstateとPKCEを使い、ユーザーを確認してHttpOnlyセッションを発行する", async () => {
   const login = await worker.fetch(new Request(origin + "/auth/login"), env);
   assert.equal(login.status, 302);

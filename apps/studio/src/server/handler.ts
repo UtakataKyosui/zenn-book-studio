@@ -15,6 +15,7 @@ import {
   StartCloudflareLoginBody,
   ListBranchesQueryParams,
   UpdateBookCoverBody,
+  UploadImageBody,
   RenameBookBody,
   SelectRepositoryBody,
   WriteSourceBody,
@@ -27,6 +28,8 @@ import { libraryMetadata } from "../shared/publication-status.ts";
 import { readRepositoryLint } from "./repository-lint-file.ts";
 import { bookCovers, writeBookCover } from "./book-cover-file.ts";
 import { decodeCover } from "../shared/book-cover.ts";
+import { decodeImage } from "../shared/image-upload.ts";
+import { writeImage } from "./image-file.ts";
 import { styleGuideStatus } from "../shared/style-guide.ts";
 import { decode } from "../shared/validate.ts";
 import { writingProvider } from "../shared/writing-assist.ts";
@@ -241,9 +244,12 @@ export function createStudioHandler({
       }
       const mutation =
         (req.method === "PUT" &&
-          ["/api/source", "/api/book-cover", ...(workspace ? ["/api/repository"] : [])].includes(
-            url.pathname,
-          )) ||
+          [
+            "/api/source",
+            "/api/book-cover",
+            "/api/image",
+            ...(workspace ? ["/api/repository"] : []),
+          ].includes(url.pathname)) ||
         (req.method === "POST" &&
           [
             "/api/books",
@@ -300,6 +306,14 @@ export function createStudioHandler({
             original,
           );
           send(res, "text/plain; charset=utf-8", "表紙を保存しました");
+          return true;
+        }
+        if (url.pathname === "/api/image") {
+          const { name, image } = decode(UploadImageBody, data, () =>
+            Error("画像のデータを確認してください"),
+          );
+          const { bytes, extension } = decodeImage(image);
+          send(res, "text/plain; charset=utf-8", writeImage(library.root, name, bytes, extension));
           return true;
         }
         if (url.pathname === "/api/writing-assist") {

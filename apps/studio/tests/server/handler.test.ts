@@ -8,6 +8,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -115,6 +116,39 @@ test("表紙を追加・差し替え・配信し、競合とPNG以外を拒否�
     (await post("PUT", "/api/book-cover?book=demo", { image, original: largeRevision })).status,
     200,
   );
+});
+
+test("画像を images/ に保存し、同じ名前でも上書きせず、画像以外を拒否する", async () => {
+  const { call, post, root } = await start();
+  const image =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const upload = async (name: string, data = image) =>
+    post("PUT", "/api/image", { name, image: data });
+  const first = await upload("スクリーン ショット.PNG");
+  assert.equal(first.status, 200);
+  assert.equal(await first.text(), "/images/image.png");
+  assert.equal(await (await upload("photo.jpeg")).text(), "/images/photo.png");
+  assert.equal(await (await upload("photo.png")).text(), "/images/photo-2.png");
+  assert.equal(await (await upload("../../etc/photo.png")).text(), "/images/photo-3.png");
+  assert.equal(
+    coverBase64(new Uint8Array(await (await call("/images/photo.png")).arrayBuffer())),
+    image,
+  );
+  assert.equal(coverBase64(new Uint8Array(readFileSync(join(root, "images/photo-2.png")))), image);
+  assert.equal((await upload("a.png", btoa("not an image"))).status, 400);
+  assert.equal((await upload("a.png", "***")).status, 400);
+  assert.equal(
+    readdirSync(join(root, "images")).some((name) => name.startsWith(".upload-")),
+    false,
+  );
+});
+
+test("images がフォルダーでないときは画像を保存しない", async () => {
+  const { post, root } = await start();
+  writeFileSync(join(root, "images"), "file");
+  const image =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  assert.equal((await post("PUT", "/api/image", { name: "a.png", image })).status, 400);
 });
 
 test("APIで本と章を作成し、楽観的排他で原稿を保存する", async () => {

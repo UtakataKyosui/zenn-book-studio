@@ -552,6 +552,26 @@ export const UpdateBookCoverBody = zod.object({
 export const UpdateBookCoverResponse = zod.string();
 
 /**
+ * @summary Adds an image under images/ without replacing an existing file, and answers with the path to write in the manuscript.
+ */
+export const uploadImageBodyNameMax = 255;
+
+export const uploadImageBodyImageMax = 5592408;
+
+export const UploadImageBody = zod.object({
+  name: zod
+    .string()
+    .max(uploadImageBodyNameMax)
+    .describe("The file name chosen on the writer's computer; it is turned into a safe name."),
+  image: zod
+    .string()
+    .max(uploadImageBodyImageMax)
+    .describe("Base64 encoded PNG, JPEG, GIF or WebP, at most 4 MiB."),
+});
+
+export const UploadImageResponse = zod.string();
+
+/**
  * @summary Typst source and images for rendering a book in the browser (online Worker only).
  */
 export const getBookSnapshotQueryPrintMax = 20000;

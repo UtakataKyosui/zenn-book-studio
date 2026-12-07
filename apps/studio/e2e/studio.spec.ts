@@ -1340,3 +1340,46 @@ test("スマホ幅でも設定ページを横にはみ出さず操作できる",
   await page.getByRole("link", { name: "編集に戻る" }).click();
   await expect(page).toHaveURL("/");
 });
+
+test("画像を挿入するとき、パソコンのファイルを選んでリポジトリの images に保存できる", async ({
+  page,
+  request,
+}) => {
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await page.locator('[data-id="books/demo/intro.md"]').click();
+  await expect(page.locator('.vditor-wysiwyg [contenteditable="true"]')).toContainText(
+    "本文です。",
+  );
+
+  await page.locator("#insert-image").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "挿入" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("#status")).toContainText("画像のファイルか、画像のパスまたはURL");
+
+  await page.locator("#insert-image").click();
+  await dialog
+    .locator("#field-file")
+    .setInputFiles({ name: "アップロード 試験.PNG", mimeType: "image/png", buffer: png });
+  await dialog.locator("#field-alt").fill("アップロードした画像");
+  await dialog.getByRole("button", { name: "挿入" }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect(page.locator("#status")).toContainText("/images/image.png");
+  await expect(page.locator('.vditor-wysiwyg img[src*="/images/image.png"]')).toHaveCount(1);
+  const saved = await request.get("/images/image.png");
+  expect(saved.status()).toBe(200);
+  expect(Buffer.from(await saved.body()).equals(png)).toBe(true);
+
+  await page.locator("#insert-image").click();
+  await dialog
+    .locator("#field-file")
+    .setInputFiles({ name: "text.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await dialog.getByRole("button", { name: "挿入" }).click();
+  await expect(page.locator("#status")).toContainText("PNG・JPEG・GIF・WebP");
+});

@@ -42,6 +42,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { coverBase64 } from "../shared/book-cover";
+import { detectImage } from "../shared/image-upload";
 import { wrapMarkFor, wrapTextareaSelection } from "@/lib/selection-wrap";
 import { VditorEditor } from "@/components/vditor-editor";
 import { WritingAssist } from "@/components/writing-assist";
@@ -713,16 +715,37 @@ export function Studio({
 
   const insertImage = () =>
     run(async () => {
-      const values = await dialogs.ask({
+      const answer = await dialogs.askWithFiles({
         title: "画像を挿入",
+        description: "パソコンの画像を選ぶと、リポジトリの images フォルダーに保存して挿入します。",
         submit: "挿入",
         fields: [
-          { name: "path", label: "画像のパスまたはURL", placeholder: "/images/example.png" },
+          {
+            name: "file",
+            label: "パソコンの画像ファイル",
+            accept: "image/png,image/jpeg,image/gif,image/webp",
+            optional: true,
+          },
+          {
+            name: "path",
+            label: "または、画像のパスまたはURL",
+            placeholder: "/images/example.png",
+            optional: true,
+          },
           { name: "alt", label: "画像の説明（代替テキスト）", optional: true },
         ],
       });
-      if (!values) return;
-      const { path, alt } = values;
+      if (!answer) return;
+      const { alt } = answer.values;
+      const file = answer.files.file;
+      if (!file && !answer.values.path.trim())
+        throw Error("画像のファイルか、画像のパスまたはURLを指定してください");
+      let path = answer.values.path;
+      if (file) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        detectImage(bytes);
+        path = await api.uploadImage(file.name, coverBase64(bytes));
+      }
       if (/[<>\r\n]/.test(path) || (/^(?:[a-z]+:|\/\/)/i.test(path) && !/^https?:\/\//i.test(path)))
         throw Error("画像のパスまたはhttp(s)のURLを指定してください");
       const image = "![" + alt.replace(/[\\[\]]/g, "\\$&") + "](<" + path + ">)\n";
@@ -734,6 +757,7 @@ export function Studio({
         session.current!.setSource(text);
         setSource(text);
       }
+      if (file) setStatus(`画像を ${path} に保存して挿入しました。保存すると原稿に反映されます。`);
     });
 
   const editorReady = editorState === "ready";
