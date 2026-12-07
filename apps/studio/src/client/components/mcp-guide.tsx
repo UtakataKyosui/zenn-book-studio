@@ -75,6 +75,12 @@ const promises: { icon: Icon; label: string }[] = [
   { icon: SaveOff, label: "原稿は保存しない（承認後に Claude が書き込む）" },
 ];
 
+const onlinePromises: { icon: Icon; label: string }[] = [
+  promises[0],
+  promises[1],
+  { icon: SaveOff, label: "既定ブランチには書き込まない（承認後に PR を作る）" },
+];
+
 function CopyBlock({ label, language, text }: { label: string; language: string; text: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const reset = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -159,6 +165,9 @@ export function McpGuide({ online }: { online: boolean }) {
   });
   const server = session.data?.mcp;
   const registration = mcpRegistration(server ?? fallbackServer);
+  const remoteUrl = window.location.origin + "/mcp";
+  const remoteCommand = `claude mcp add --transport http ${mcpServerName} ${remoteUrl}`;
+  const visiblePromises = online ? onlinePromises : promises;
   return (
     <Collapsible
       id="mcp-guide"
@@ -172,11 +181,11 @@ export function McpGuide({ online }: { online: boolean }) {
           <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
             Claude のサブスクで使う（MCP 連携）
             <Badge className="bg-emerald-700 text-white">API キー不要</Badge>
-            {online && <Badge className="bg-amber-100 text-amber-800">ローカルで利用</Badge>}
+            {online && <Badge className="bg-sky-100 text-sky-800">リモート MCP</Badge>}
           </span>
           <span className="text-xs text-muted-foreground">
             {online
-              ? "原稿リポジトリを手元に置くと、Claude Code・Claude Desktop から AI 執筆補助と保存前チェックを実行できます"
+              ? "ローカルに何も入れずに、Claude Code・Claude Desktop から自分のリポジトリの原稿で AI 執筆補助と保存前チェックを実行できます"
               : "Claude Code・Claude Desktop から、この AI 執筆補助と保存前チェックを実行できます"}
           </span>
         </span>
@@ -190,7 +199,7 @@ export function McpGuide({ online }: { online: boolean }) {
             Studio の MCP サーバーを登録すると、推敲や校正は Claude 側のモデルが行います。
           </p>
           <ul className="flex flex-wrap gap-2">
-            {promises.map(({ icon: Icon, label }) => (
+            {visiblePromises.map(({ icon: Icon, label }) => (
               <li
                 key={label}
                 className="inline-flex items-center gap-1.5 rounded-full bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-xs ring-1 ring-primary/15"
@@ -202,55 +211,106 @@ export function McpGuide({ online }: { online: boolean }) {
           </ul>
         </div>
 
-        <Step number={1} title="Claude に登録する">
+        <Step number={1} title={online ? "リモート MCP を Claude に登録する" : "Claude に登録する"}>
           {online ? (
-            <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-800 ring-1 ring-amber-200">
-              オンライン版は、リモート MCP（{window.location.origin}/mcp）に接続できます。Claude
-              Code では claude mcp add --transport http zenn-book-studio {window.location.origin}
-              /mcp で登録し、接続時に原稿リポジトリとブランチを選びます。書き込みは PR
-              の作成までです。ローカルで使う場合は、原稿リポジトリを手元に clone し、下のコマンドの
-              /path/to/manuscripts をそのディレクトリに置き換えて登録してください。
-            </p>
+            <>
+              <p className="text-muted-foreground">
+                この Studio のリモート MCP（{remoteUrl}）に接続します。接続時に GitHub
+                でログインし、同意画面で原稿リポジトリとブランチを選びます。
+              </p>
+              <Tabs defaultValue="code" className="min-w-0">
+                <TabsList aria-label="登録先" className="grid h-auto w-full max-w-sm grid-cols-2">
+                  <TabsTrigger value="code" className="min-w-0 px-2 max-sm:[&_svg]:hidden">
+                    <Terminal />
+                    Claude Code
+                  </TabsTrigger>
+                  <TabsTrigger value="desktop" className="min-w-0 px-2 max-sm:[&_svg]:hidden">
+                    <BookOpenCheck />
+                    Claude Desktop
+                  </TabsTrigger>
+                </TabsList>
+                <TabsContent value="code" className="grid min-w-0 gap-2">
+                  <CopyBlock
+                    label="Claude Code に登録するコマンド"
+                    language="shell"
+                    text={remoteCommand}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    登録後に Claude Code で /mcp を実行し、{mcpServerName}{" "}
+                    の認証を選ぶと、ブラウザで同意画面が開きます。
+                  </p>
+                </TabsContent>
+                <TabsContent value="desktop" className="grid min-w-0 gap-2">
+                  <CopyBlock label="リモート MCP の URL" language="url" text={remoteUrl} />
+                  <p className="text-xs text-muted-foreground">
+                    Claude Desktop の設定の「コネクタ」でカスタムコネクタを追加し、この URL
+                    を入力します。追加後に「接続」を選ぶと、ブラウザで同意画面が開きます。
+                  </p>
+                </TabsContent>
+              </Tabs>
+              <p className="text-xs text-muted-foreground">
+                書き込みは PR の作成までです。ほかの MCP クライアントでも、Streamable HTTP の URL
+                として登録できます（OAuth 2.1 の認可に対応している必要があります）。
+              </p>
+              <details className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+                <summary className="cursor-pointer font-medium text-foreground">
+                  手元の原稿をローカルで使う場合
+                </summary>
+                <div className="mt-2 grid gap-2">
+                  <p>
+                    原稿リポジトリを clone し、/path/to/manuscripts
+                    をそのディレクトリに置き換えて登録します。
+                  </p>
+                  <CopyBlock
+                    label="ローカル MCP を Claude Code に登録するコマンド"
+                    language="shell"
+                    text={registration.claudeCode}
+                  />
+                </div>
+              </details>
+            </>
           ) : (
-            <p className="text-muted-foreground">
-              {server
-                ? "この Studio が開いている原稿ディレクトリ用のコマンドです。"
-                : "パスを原稿ディレクトリに置き換えて登録してください。"}
-            </p>
+            <>
+              <p className="text-muted-foreground">
+                {server
+                  ? "この Studio が開いている原稿ディレクトリ用のコマンドです。"
+                  : "パスを原稿ディレクトリに置き換えて登録してください。"}
+              </p>
+              <Tabs defaultValue="code" className="min-w-0">
+                <TabsList aria-label="登録先" className="grid h-auto w-full max-w-sm grid-cols-2">
+                  <TabsTrigger value="code" className="min-w-0 px-2 max-sm:[&_svg]:hidden">
+                    <Terminal />
+                    Claude Code
+                  </TabsTrigger>
+                  <TabsTrigger value="desktop" className="min-w-0 px-2 max-sm:[&_svg]:hidden">
+                    <BookOpenCheck />
+                    Claude Desktop
+                  </TabsTrigger>
+                </TabsList>
+                <TabsContent value="code" className="grid min-w-0 gap-2">
+                  <CopyBlock
+                    label="Claude Code に登録するコマンド"
+                    language="shell"
+                    text={registration.claudeCode}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    ターミナルで実行します。macOS・Linux のシェル向けです。Windows
+                    でパスに「'」を含む場合は Claude Desktop の設定を使ってください。
+                  </p>
+                </TabsContent>
+                <TabsContent value="desktop" className="grid min-w-0 gap-2">
+                  <CopyBlock
+                    label="Claude Desktop の claude_desktop_config.json"
+                    language="json"
+                    text={registration.claudeDesktop}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    claude_desktop_config.json の mcpServers に追加し、Claude Desktop を再起動します。
+                  </p>
+                </TabsContent>
+              </Tabs>
+            </>
           )}
-          <Tabs defaultValue="code" className="min-w-0">
-            <TabsList aria-label="登録先" className="grid h-auto w-full max-w-sm grid-cols-2">
-              <TabsTrigger value="code" className="min-w-0 px-2 max-sm:[&_svg]:hidden">
-                <Terminal />
-                Claude Code
-              </TabsTrigger>
-              <TabsTrigger value="desktop" className="min-w-0 px-2 max-sm:[&_svg]:hidden">
-                <BookOpenCheck />
-                Claude Desktop
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent value="code" className="grid min-w-0 gap-2">
-              <CopyBlock
-                label="Claude Code に登録するコマンド"
-                language="shell"
-                text={registration.claudeCode}
-              />
-              <p className="text-xs text-muted-foreground">
-                ターミナルで実行します。macOS・Linux のシェル向けです。Windows
-                でパスに「'」を含む場合は Claude Desktop の設定を使ってください。
-              </p>
-            </TabsContent>
-            <TabsContent value="desktop" className="grid min-w-0 gap-2">
-              <CopyBlock
-                label="Claude Desktop の claude_desktop_config.json"
-                language="json"
-                text={registration.claudeDesktop}
-              />
-              <p className="text-xs text-muted-foreground">
-                claude_desktop_config.json の mcpServers に追加し、Claude Desktop を再起動します。
-              </p>
-            </TabsContent>
-          </Tabs>
         </Step>
 
         <Step number={2} title="Claude でプロンプトを呼び出す">
@@ -285,8 +345,9 @@ export function McpGuide({ online }: { online: boolean }) {
 
         <Step number={3} title="提案を確認して保存する">
           <p className="text-muted-foreground">
-            提案は Zenn 記法の欠落や YAML ヘッダーの混入を Studio
-            が検証してから表示されます。承認すると Claude が原稿に書き込みます。
+            {online
+              ? "提案は Zenn 記法の欠落や YAML ヘッダーの混入を Studio が検証してから表示されます。承認すると zenn-studio/mcp/ のブランチと PR が作られるので、GitHub で確認してマージしてください。"
+              : "提案は Zenn 記法の欠落や YAML ヘッダーの混入を Studio が検証してから表示されます。承認すると Claude が原稿に書き込みます。"}
           </p>
         </Step>
 
