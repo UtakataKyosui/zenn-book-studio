@@ -119,6 +119,7 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
 
   await page.getByRole("link", { name: "設定", exact: true }).click();
   await page.getByLabel("PCでのプレビュー").selectOption("side");
+  await page.getByRole("button", { name: "保存", exact: true }).first().click();
   await page.getByRole("link", { name: "編集に戻る" }).click();
   const zennSide = page.getByRole("region", { name: "Zennプレビュー" });
   const rendered = zennSide.frameLocator("#side-preview");
@@ -1301,12 +1302,15 @@ test("設定ページを直接開いて再読み込みでき、設定は再読�
   await page.goto("/settings");
   const layout = page.getByLabel("PCでのプレビュー");
   await expect(page.getByRole("heading", { name: "ワークスペース設定" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "表示" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "表示設定" })).toBeVisible();
   await layout.selectOption("side");
+  await page.getByRole("button", { name: "保存", exact: true }).first().click();
+  await expect(page.getByRole("status").first()).toHaveText("保存しました");
   await page.reload();
   await expect(page).toHaveURL("/settings");
   await expect(layout).toHaveValue("side");
   await layout.selectOption("modal");
+  await page.getByRole("button", { name: "保存", exact: true }).first().click();
 
   await page.getByRole("link", { name: "編集に戻る" }).click();
   await expect(page).toHaveURL("/");

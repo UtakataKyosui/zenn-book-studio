@@ -325,6 +325,9 @@ test("設定ページで登録した語を覚え、保存のたびに囲む", as
   const terms = page.getByLabel("保存時にバッククォートで囲む語");
   await terms.fill("Agentic Coding\n\nMCP\n`無効`\nMCP");
   await expect(page.getByLabel("保存時に Lint の指摘を自動で修正する")).not.toBeChecked();
+  const writing = page.getByRole("region", { name: "執筆時設定" });
+  await writing.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(writing.getByRole("status")).toHaveText("保存しました");
   await page.getByRole("link", { name: "編集に戻る" }).click();
   await page.getByRole("link", { name: "設定", exact: true }).click();
   await expect(page.getByLabel("保存時にバッククォートで囲む語")).toHaveValue(

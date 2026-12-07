@@ -287,6 +287,7 @@ test("ブラウザのWasmで日本語・画像・複数章のPDFを生成し、Z
   await page.getByRole("button", { name: "閉じて執筆に戻る" }).click();
   await page.getByRole("link", { name: "設定", exact: true }).click();
   await page.getByLabel("PCでのプレビュー").selectOption("side");
+  await page.getByRole("button", { name: "保存", exact: true }).first().click();
   await page.getByRole("link", { name: "編集に戻る" }).click();
   await page.locator("#print").click();
   await expect(page.locator("#status")).toHaveText("技術書典向け 本文PDF", { timeout: 60_000 });
@@ -358,6 +359,7 @@ test("PCの右横で記事と本をプレビューし、スマホではモーダ
   await modal.getByRole("button", { name: "閉じて執筆に戻る" }).click();
   await page.getByRole("link", { name: "設定", exact: true }).click();
   await layout.selectOption("side");
+  await page.getByRole("button", { name: "保存", exact: true }).first().click();
   await page.getByRole("link", { name: "編集に戻る" }).click();
 
   const side = page.getByRole("region", { name: "Zennプレビュー" });
@@ -406,6 +408,7 @@ test("PCの右横で記事と本をプレビューし、スマホではモーダ
   await page.getByRole("link", { name: "設定", exact: true }).click();
   await expect(layout).toHaveValue("side");
   await layout.selectOption("modal");
+  await page.getByRole("button", { name: "保存", exact: true }).first().click();
   await page.getByRole("link", { name: "編集に戻る" }).click();
   await expect(side).toHaveCount(0);
   await expect(page.locator("#web")).toBeVisible();
@@ -692,7 +695,7 @@ test("スマホ幅でも設定ページの全項目を横にはみ出さず操�
   );
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "ワークスペース設定" })).toBeVisible();
-  for (const name of ["表示", "リポジトリ", "アカウント"])
+  for (const name of ["表示設定", "執筆時設定", "リポジトリ設定", "アカウント"])
     await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
   await page.getByLabel("PCでのプレビュー").selectOption("side");
   await page.getByRole("button", { name: "author/new", exact: true }).click();
