@@ -19,6 +19,11 @@ const upstreamTexts: Record<string, string[]> = {
   "onnxruntime-common": ["onnxruntime.txt"],
   "onnxruntime-web": ["onnxruntime.txt", "onnxruntime-third-party-notices.txt"],
 };
+// License files that packages keep below their top directory.
+const nestedFiles: Record<string, string[]> = {
+  // The analyzer derives from kuromoji.js (Apache-2.0); the bundled dictionary from mecab-ipadic.
+  kuromojin: ["src/analyzer/NOTICE.md", "src/analyzer/LICENSE-2.0.txt", "dict/NOTICE.md"],
+};
 // Packages that web workers bundle, added to the client's notice file.
 const workerPackages = new Map<string, Package>();
 
@@ -31,11 +36,17 @@ function packageAt(dir: string): Package | undefined {
     license?: string | { type?: string };
   };
   const license = typeof pkg.license === "string" ? pkg.license : (pkg.license?.type ?? "UNKNOWN");
-  const texts = readdirSync(dir)
-    .filter((file) => licenseFile.test(file))
-    .sort()
-    .map((file) => readFileSync(join(dir, file), "utf8").trim());
   const name = pkg.name ?? dir;
+  const texts = [
+    ...readdirSync(dir)
+      .filter((file) => licenseFile.test(file))
+      .sort(),
+    ...(nestedFiles[name] ?? []),
+  ].map((file) => {
+    const path = join(dir, file);
+    if (!existsSync(path)) throw new Error(`${name}@${pkg.version}: ${file} is missing`);
+    return readFileSync(path, "utf8").trim();
+  });
   return {
     name,
     version: pkg.version ?? "",
