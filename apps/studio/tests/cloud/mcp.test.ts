@@ -236,6 +236,17 @@ test("ローカル版のツールと PR を作る 2 つのツールを公開し�
   expect(instructions).toContain("create_manuscript_pull_request");
   expect(instructions).not.toContain("保存しません");
   expect(instructions).not.toContain("fetch_linked_pages");
+  // A remote client has no file to write, so approval leads to a pull request instead.
+  const propose = tools.find(({ name }) => name === "propose_manuscript_update");
+  expect(propose?.description).toContain("create_manuscript_pull_request");
+  expect(propose?.description).not.toContain("クライアントの編集機能");
+  const rewrite = await client!.getPrompt({
+    name: "rewrite_manuscript",
+    arguments: { id: "articles/a.md" },
+  });
+  const rewriteText = (rewrite.messages[0].content as { text: string }).text;
+  expect(rewriteText).toContain("append_to_manuscript_pull_request");
+  expect(rewriteText).not.toContain("ファイルに書き込む");
   // Listing the tools needs no repository access.
   expect(github.calls).toEqual([]);
 });

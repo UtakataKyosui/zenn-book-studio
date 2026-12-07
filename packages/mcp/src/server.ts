@@ -69,6 +69,13 @@ export interface StudioMcpOptions {
    * passed in by the local entry so this module stays free of Node APIs.
    */
   fetchLinks?: FetchLinks;
+  /**
+   * Set when the caller registers tools that open pull requests (`create_manuscript_pull_request`,
+   * `append_to_manuscript_pull_request`). The instructions, `propose_manuscript_update` and the
+   * prompts then tell the client to call those after approval, not to write `proposedSource`
+   * to a file, which a remote client cannot do.
+   */
+  pullRequests?: boolean;
   /** Replaces {@link serverInstructions}, for a caller that registers tools of its own. */
   instructions?: string;
 }
@@ -78,10 +85,17 @@ export interface StudioMcpOptions {
  * transport (stdio locally, Streamable HTTP in the Worker) and register more tools, such as
  * ones that write.
  */
-export function createStudioMcpServer({ source, fetchLinks, instructions }: StudioMcpOptions) {
+export function createStudioMcpServer({
+  source,
+  fetchLinks,
+  pullRequests = false,
+  instructions,
+}: StudioMcpOptions) {
   const server = new McpServer(
     { name: mcpServerName, version: "0.2.0" },
-    { instructions: instructions ?? serverInstructions({ linkedPages: !!fetchLinks }) },
+    {
+      instructions: instructions ?? serverInstructions({ linkedPages: !!fetchLinks, pullRequests }),
+    },
   );
 
   const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
@@ -193,7 +207,10 @@ export function createStudioMcpServer({ source, fetchLinks, instructions }: Stud
     {
       title: "原稿の更新案の検証",
       description:
-        "原稿ファイルに対する提案を検証し、保存した場合のファイル全体（proposedSource）を返します。ファイルへの保存は行いません。YAML ヘッダーは元の原稿のものを保持します。ok が true で、利用者が内容を承認した場合だけ、クライアントの編集機能で proposedSource を書き込んでください。",
+        "原稿ファイルに対する提案を検証し、保存した場合のファイル全体（proposedSource）を返します。ファイルへの保存は行いません。YAML ヘッダーは元の原稿のものを保持します。ok が true で、利用者が内容を承認した場合だけ、" +
+        (pullRequests
+          ? "create_manuscript_pull_request（既存の PR への追記は append_to_manuscript_pull_request）を呼んでください。"
+          : "クライアントの編集機能で proposedSource を書き込んでください。"),
       inputSchema: z.object({
         id: ManuscriptId,
         suggestion: z
@@ -340,7 +357,7 @@ export function createStudioMcpServer({ source, fetchLinks, instructions }: Stud
     },
   );
 
-  registerWriting(server, { source, fetchLinks });
+  registerWriting(server, { source, fetchLinks, pullRequests });
 
   return server;
 }

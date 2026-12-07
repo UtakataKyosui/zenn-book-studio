@@ -35,7 +35,6 @@ import {
   ProtectedBlocks,
   proposeManuscriptUpdate,
   revisionOf,
-  serverInstructions,
   Task,
   toolError,
   type ManuscriptSource,
@@ -237,10 +236,7 @@ export const mcpApiHandler: McpHandler<McpApiContext> = {
     const source = githubSource(new GithubLibrary(githubToken, repo, branch));
     const handler = createMcpHandler(
       () => {
-        const server = createStudioMcpServer({
-          source,
-          instructions: serverInstructions({ pullRequests: true }),
-        });
+        const server = createStudioMcpServer({ source, pullRequests: true });
         registerPullRequestTools(server, ctx, request, source);
         return server;
       },

@@ -60,6 +60,16 @@ async function styleGuideInstructions(source: ManuscriptSource) {
   };
 }
 
+/**
+ * What the client does once the person approves a proposal. The local server saves nothing, so
+ * the client's editor writes the file; a server with pull request tools (`pullRequests`) has the
+ * client call those instead, since a remote client has no file to write.
+ */
+export const afterApproval = (pullRequests: boolean) =>
+  pullRequests
+    ? "create_manuscript_pull_request（既存の PR への追記は append_to_manuscript_pull_request）を呼ぶ"
+    : "proposedSource をファイルに書き込む";
+
 const answerFormats: Record<WritingTask, string> = {
   review:
     "MCP での回答: findings を check_review_findings に渡して引用を確認し、残った指摘を利用者に示してください。本文は書き換えず、修正は自動で適用しないでください。",
@@ -106,10 +116,17 @@ export function reviewMarkdown(findings: Finding[]) {
     .join("\n\n");
 }
 
-/** `fetchLinks` adds the `researchLinks` input to `start_writing_assist`; without it the tool has none. */
+/**
+ * `fetchLinks` adds the `researchLinks` input to `start_writing_assist`; without it the tool has none.
+ * `pullRequests` words the prompts' last step for a server whose client opens pull requests.
+ */
 export function registerWriting(
   server: McpServer,
-  { source: manuscripts, fetchLinks }: { source: ManuscriptSource; fetchLinks?: FetchLinks },
+  {
+    source: manuscripts,
+    fetchLinks,
+    pullRequests = false,
+  }: { source: ManuscriptSource; fetchLinks?: FetchLinks; pullRequests?: boolean },
 ) {
   const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 
@@ -332,7 +349,7 @@ export function registerWriting(
         `Zenn の原稿 ${id} を推敲してください。`,
         `1. start_writing_assist を task: rewrite、id: ${id}${instruction?.trim() ? "、instruction に追加の要望" : ""} で呼び、instructions に従って manuscript を推敲する。zenn-preserved の目印は一字も変えず、位置と順序を保つ。`,
         "2. propose_manuscript_update に推敲後の本文、task: rewrite、blocks に preservedBlocks、revision を渡す。ok が false なら message と markers に従って直し、再度検証する。",
-        "3. 変更点を要約して利用者に示し、承認された場合だけ proposedSource をファイルに書き込む。",
+        `3. 変更点を要約して利用者に示し、承認された場合だけ${afterApproval(pullRequests)}。`,
         "4. 利用者が独立レビューを求めたら independent_review の手順で見直す。",
         ...request(instruction),
       ]),
@@ -350,7 +367,7 @@ export function registerWriting(
         `Zenn の原稿 ${id} の続きを書いてください。`,
         `1. start_writing_assist を task: continue、id: ${id}${instruction?.trim() ? "、instruction に追加の要望" : ""} で呼び、instructions に従って末尾に追加する Markdown だけを書く。`,
         "2. propose_manuscript_update に書いた文章、task: continue、revision を渡して検証する。",
-        "3. 追加する文章を利用者に示し、承認された場合だけ proposedSource をファイルに書き込む。",
+        `3. 追加する文章を利用者に示し、承認された場合だけ${afterApproval(pullRequests)}。`,
         ...request(instruction),
       ]),
   );
@@ -385,7 +402,7 @@ export function registerWriting(
         `原稿 ${id} の推敲案を独立してレビューしてください。`,
         "推敲した会話の推論に引きずられないよう、可能ならサブエージェントなど新しい文脈に、原文（read_manuscript の body）と推敲案だけを渡して次の方針で見直してください。",
         independentReviewGuide,
-        "直した本文は propose_manuscript_update（task: rewrite）で検証し、元の推敲案との違いを利用者に示してください。保存は利用者が承認した場合だけ行ってください。",
+        `直した本文は propose_manuscript_update（task: rewrite）で検証し、元の推敲案との違いを利用者に示してください。${pullRequests ? "PR の作成" : "保存"}は利用者が承認した場合だけ行ってください。`,
         ...request(instruction),
       ]),
   );

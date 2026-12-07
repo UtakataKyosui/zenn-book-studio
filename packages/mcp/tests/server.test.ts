@@ -479,6 +479,36 @@ test("instructions を差し替えられ、PR を作るサーバーの説明は�
   expect(serverInstructions()).not.toContain("create_manuscript_pull_request");
 });
 
+test("PR ツールを持つサーバーは、承認後の案内をファイルへの書き込みでなく PR の作成にする", async () => {
+  await client.close();
+  const { source } = memorySource({ "articles/a.md": article });
+  const proposeDescription = async () =>
+    (await client.listTools()).tools.find(({ name }) => name === "propose_manuscript_update")
+      ?.description;
+  const approvalSteps = async () => {
+    const texts = await Promise.all(
+      ["rewrite_manuscript", "continue_manuscript", "independent_review"].map(async (name) => {
+        const prompt = await client.getPrompt({ name, arguments: { id: "articles/a.md" } });
+        return (prompt.messages[0].content as { text: string }).text;
+      }),
+    );
+    return texts.join("\n");
+  };
+
+  await connectTo(createRemoteServer({ source, pullRequests: true }));
+  expect(client.getInstructions()).toBe(serverInstructions({ pullRequests: true }));
+  const withPullRequests = [await proposeDescription(), await approvalSteps()].join("\n");
+  expect(withPullRequests).toContain("create_manuscript_pull_request");
+  expect(withPullRequests).toContain("append_to_manuscript_pull_request");
+  expect(withPullRequests).not.toContain("書き込");
+  await client.close();
+
+  await connectTo(createRemoteServer({ source }));
+  const local = [await proposeDescription(), await approvalSteps()].join("\n");
+  expect(local).toContain("proposedSource");
+  expect(local).not.toContain("create_manuscript_pull_request");
+});
+
 test("非同期の source でも一覧・取得・リソース・保存前チェックが動き、一覧の読み取りは並列数が上限で抑えられる", async () => {
   await client.close();
   const files: Record<string, string> = { "articles/hello.md": article };
