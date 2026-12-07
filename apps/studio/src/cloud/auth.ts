@@ -214,7 +214,7 @@ export class GithubTokenRefresh {
       return Response.json(await this.pending);
     } catch (error) {
       return new Response(null, {
-        status: error instanceof GithubAuthError && !error.rejected ? 503 : 401,
+        status: error instanceof GithubAuthError && error.rejected ? 401 : 503,
       });
     }
   }

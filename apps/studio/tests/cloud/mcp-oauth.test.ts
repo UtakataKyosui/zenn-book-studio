@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vite-plus/test";
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { AuthorizationError, OAuthError } from "@cloudflare/workers-oauth-provider";
-import { encode } from "../../src/cloud/auth.ts";
+import { encode, GithubTokenRefresh } from "../../src/cloud/auth.ts";
 import {
   createMcpOAuthProvider,
   exchangeMcpToken,
@@ -656,6 +656,51 @@ test("a GitHub renewal that cannot reach GitHub keeps the grant and asks the cli
         error instanceof OAuthError &&
         error.code === "temporarily_unavailable" &&
         (error.options as { statusCode?: number }).statusCode === 503,
+    );
+  }
+});
+
+test("the refresh coordinator answers 503 for a failure that is not GitHub rejecting the token", async () => {
+  const storage = (put: () => Promise<void>) => ({
+    get: async () => undefined,
+    put,
+    setAlarm: async () => {},
+    deleteAll: async () => {},
+  });
+  const call = async (put: () => Promise<void>) => {
+    const coordinator = new GithubTokenRefresh({ storage: storage(put) }, setup().env);
+    return (
+      await coordinator.fetch(new Request("https://internal/", { method: "POST", body: "ghr_old" }))
+    ).status;
+  };
+  stubGithub({ refresh: "ok" });
+  assert.equal(
+    await call(async () => {
+      throw new Error("storage failed");
+    }),
+    503,
+  );
+  stubGithub({ refresh: "fail" });
+  assert.equal(await call(async () => {}), 401);
+});
+
+test("a refresh coordinator that answers 503 or 401 keeps or ends the grant", async () => {
+  const cases = [
+    [503, "temporarily_unavailable"],
+    [401, "invalid_grant"],
+  ] as const;
+  for (const [status, code] of cases) {
+    const { env } = setup();
+    env.GITHUB_TOKEN_REFRESH = {
+      getByName: () => ({ fetch: async () => new Response(null, { status }) }),
+    } as unknown as McpEnv["GITHUB_TOKEN_REFRESH"];
+    await assert.rejects(
+      exchangeMcpToken({
+        grantType: "refresh_token",
+        props: props({ githubTokenExpires: Date.now() - 1000 }),
+        env,
+      } as unknown as Parameters<typeof exchangeMcpToken>[0]),
+      (error: unknown) => error instanceof OAuthError && error.code === code,
     );
   }
 });
