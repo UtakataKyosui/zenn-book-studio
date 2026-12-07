@@ -1,37 +1,73 @@
-import { designThemes, parseDesign } from "@utakatakyosui/zenn-book-core/browser";
+import {
+  designChoices,
+  designDefaults,
+  designThemes,
+  parseDesign,
+  resolveDesign,
+} from "@utakatakyosui/zenn-book-core/browser";
 import { isScalar, parse, parseDocument } from "yaml";
 
-/** The print.yaml `design` fields the form edits. An empty string means "not set" (the preset or default applies). */
-export interface DesignForm {
-  theme: string;
-  marginX: string;
-  marginY: string;
-  fontSize: string;
-  leading: string;
-  accentColor: string;
+type FieldKind = "length" | "color" | "choice" | "flag";
+
+/** print.yaml `design` keys the form edits, with their YAML path and value kind. */
+const definitions = {
+  theme: { path: ["theme"], kind: "choice" },
+  marginX: { path: ["margin", "x"], kind: "length" },
+  marginY: { path: ["margin", "y"], kind: "length" },
+  fontSize: { path: ["fontSize"], kind: "length" },
+  leading: { path: ["leading"], kind: "length" },
+  indent: { path: ["indent"], kind: "length" },
+  paragraphSpacing: { path: ["paragraphSpacing"], kind: "length" },
+  pageNumbering: { path: ["pageNumbering"], kind: "choice" },
+  runningHead: { path: ["runningHead"], kind: "flag" },
+  titlePage: { path: ["titlePage"], kind: "choice" },
+  h1: { path: ["headings", "h1"], kind: "length" },
+  h2: { path: ["headings", "h2"], kind: "length" },
+  h3: { path: ["headings", "h3"], kind: "length" },
+  chapterStyle: { path: ["chapterStyle"], kind: "choice" },
+  sectionStyle: { path: ["sectionStyle"], kind: "choice" },
+  headingUnderline: { path: ["headingUnderline"], kind: "flag" },
+  accentColor: { path: ["accentColor"], kind: "color" },
+  linkColor: { path: ["linkColor"], kind: "color" },
+  quoteStyle: { path: ["quoteStyle"], kind: "choice" },
+  tableStyle: { path: ["tableStyle"], kind: "choice" },
+  codeBackground: { path: ["code", "background"], kind: "color" },
+  codeInlineBackground: { path: ["code", "inlineBackground"], kind: "color" },
+  codeFontSize: { path: ["code", "fontSize"], kind: "length" },
+  codeLeftBorder: { path: ["code", "leftBorder"], kind: "flag" },
+  codeLineNumbers: { path: ["code", "lineNumbers"], kind: "flag" },
+} satisfies Record<string, { path: string[]; kind: FieldKind }>;
+
+export type DesignField = keyof typeof definitions;
+
+/**
+ * The form values. An empty string means "not set" (the preset or default applies).
+ * Flags are "true" / "false" so that a preset's `true` can be turned off.
+ */
+export type DesignForm = Record<DesignField, string>;
+
+const fields = Object.keys(definitions) as DesignField[];
+
+export const emptyDesignForm = Object.fromEntries(fields.map((f) => [f, ""])) as DesignForm;
+
+export function fieldKind(field: DesignField): FieldKind {
+  return definitions[field].kind;
 }
 
-export type DesignField = keyof DesignForm;
+/** Selectable values of a choice field, in display order. */
+export function fieldChoices(field: DesignField): readonly string[] {
+  if (field === "theme") return designThemes;
+  if (fieldKind(field) === "flag") return ["true", "false"];
+  return designChoices[field as keyof typeof designChoices] ?? [];
+}
 
-export const emptyDesignForm: DesignForm = {
-  theme: "",
-  marginX: "",
-  marginY: "",
-  fontSize: "",
-  leading: "",
-  accentColor: "",
-};
-
-const paths: Record<DesignField, string[]> = {
-  theme: ["theme"],
-  marginX: ["margin", "x"],
-  marginY: ["margin", "y"],
-  fontSize: ["fontSize"],
-  leading: ["leading"],
-  accentColor: ["accentColor"],
-};
-
-const fields = Object.keys(paths) as DesignField[];
+function lookup(source: unknown, path: string[]): unknown {
+  let value = source;
+  for (const key of path)
+    value =
+      value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
+  return value;
+}
 
 /** Reads the form values from print.yaml text. Unreadable or unrelated content yields an empty form. */
 export function readDesignForm(source: string): DesignForm {
@@ -43,18 +79,23 @@ export function readDesignForm(source: string): DesignForm {
   }
   const form = { ...emptyDesignForm };
   for (const field of fields) {
-    let value: unknown = design;
-    for (const key of paths[field])
-      value =
-        value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
-    if (typeof value === "string") form[field] = value;
+    const value = lookup(design, definitions[field].path);
+    // A bare `1` (pageNumbering) is a YAML number; booleans become "true" / "false".
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+      form[field] = String(value);
   }
   return form;
 }
 
+/** The YAML value written for a form value. */
+function yamlValue(field: DesignField, value: string): string | boolean {
+  return fieldKind(field) === "flag" ? value === "true" : value;
+}
+
 function nest(field: DesignField, value: string) {
-  const [first, second] = paths[field];
-  return second ? { [first]: { [second]: value } } : { [first]: value };
+  const [first, second] = definitions[field].path;
+  const v = yamlValue(field, value);
+  return second ? { [first]: { [second]: v } } : { [first]: v };
 }
 
 /** Validates each non-empty field with the same rules as the core's print.yaml check. */
@@ -63,6 +104,10 @@ export function validateDesignForm(form: DesignForm): Partial<Record<DesignField
   for (const field of fields) {
     const value = form[field].trim();
     if (!value) continue;
+    if (fieldKind(field) === "flag" && value !== "true" && value !== "false") {
+      errors[field] = "true / false で指定してください";
+      continue;
+    }
     try {
       parseDesign(nest(field, value));
     } catch (error) {
@@ -75,15 +120,32 @@ export function validateDesignForm(form: DesignForm): Partial<Record<DesignField
   return errors;
 }
 
+/** The value an empty field falls back to: the selected preset's, else the built-in one. */
+export function inheritedValue(theme: string, field: DesignField): string | undefined {
+  if (field === "theme") return undefined;
+  const { path } = definitions[field];
+  const value = lookup(resolveDesign(theme ? { theme } : {}), path) ?? lookup(designDefaults, path);
+  return value === undefined ? undefined : String(value);
+}
+
 export { designThemes };
 
 function isEmptyMap(node: unknown) {
   return !!node && typeof node === "object" && "items" in node && !(node.items as unknown[]).length;
 }
 
+const nestedKeys = [
+  ...new Set(
+    fields
+      .map((f) => definitions[f].path)
+      .filter((p) => p.length > 1)
+      .map((p) => p[0]),
+  ),
+];
+
 /**
- * Rewrites only the managed `design` fields of print.yaml, keeping every other key, the other design keys
- * (headings and so on) and the comments. Empty fields are removed, and an emptied `design` is dropped.
+ * Rewrites only the managed `design` fields of print.yaml, keeping every other key and the comments.
+ * Empty fields are removed, and an emptied `design` (or nested map) is dropped.
  */
 export function applyDesignForm(source: string, form: DesignForm): string {
   const errors = validateDesignForm(form);
@@ -99,20 +161,12 @@ export function applyDesignForm(source: string, form: DesignForm): string {
   if (isScalar(current) && current.value === null) document.delete("design");
   for (const field of fields) {
     const value = form[field].trim();
-    const path = ["design", ...paths[field]];
-    if (value) document.setIn(path, value);
+    const path = ["design", ...definitions[field].path];
+    if (value) document.setIn(path, yamlValue(field, value));
     else if (document.hasIn(path)) document.deleteIn(path);
   }
-  const margin = document.getIn(["design", "margin"]);
-  if (isEmptyMap(margin)) document.deleteIn(["design", "margin"]);
-  const design = document.get("design");
-  if (
-    design &&
-    typeof design === "object" &&
-    "items" in design &&
-    !(design.items as unknown[]).length
-  )
-    document.delete("design");
-  // A YAML null (`design:`) left by the user is not a design either.
+  for (const key of nestedKeys)
+    if (isEmptyMap(document.getIn(["design", key]))) document.deleteIn(["design", key]);
+  if (isEmptyMap(document.get("design"))) document.delete("design");
   return document.toString();
 }

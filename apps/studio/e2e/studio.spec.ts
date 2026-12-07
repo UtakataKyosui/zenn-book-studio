@@ -183,6 +183,8 @@ test("PDFデザインを設定して、保存せずに冒頭だけプレビュ�
     "compact（ページ数を抑える）",
     "readable（ゆったり読みやすく）",
     "technical（技術書向け）",
+    "elegant（文芸書風の落ち着いた紙面）",
+    "modern（色を生かした軽快な紙面）",
   ]);
 
   await design.locator("#design-fontSize").fill("9px");
@@ -193,6 +195,11 @@ test("PDFデザインを設定して、保存せずに冒頭だけプレビュ�
   await design.locator("#design-theme").selectOption("compact");
   await design.locator("#design-marginX").fill("15mm");
   await design.locator("#design-accentColor-text").fill("#336699");
+  await expect(design.locator("#design-chapterStyle option").first()).toHaveText(
+    "指定しない（「第N章」と罫線）",
+  );
+  await design.locator("#design-chapterStyle").selectOption("band");
+  await design.locator("#design-runningHead").selectOption("false");
   await expect(page.locator("#print-settings")).toHaveValue(/^# 判型は変えない\n/);
   await expect(page.locator("#print-settings")).toHaveValue(/theme: compact/);
   await expect(page.locator("#print-settings")).toHaveValue(/indent: 1\.5em/);
@@ -213,6 +220,8 @@ test("PDFデザインを設定して、保存せずに冒頭だけプレビュ�
   expect(saved).toContain("x: 15mm");
   expect(saved).toContain('accentColor: "#336699"');
   expect(saved).toContain("indent: 1.5em");
+  expect(saved).toContain("chapterStyle: band");
+  expect(saved).toContain("runningHead: false");
   expect(saved).toContain("size: A5 # 本文\n");
 });
 
