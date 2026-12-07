@@ -19,14 +19,7 @@ import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
 import { maxLintManifestBytes, repositoryLint } from "../shared/repository-lint.ts";
 import { decodeCover, maxCoverBytes, validateCover } from "../shared/book-cover.ts";
-import {
-  maxStyleGuideBytes,
-  styleGuide,
-  styleGuideLink,
-  styleGuidePath,
-  styleGuideStatus,
-  styleGuideTooLarge,
-} from "../shared/style-guide.ts";
+import { styleGuideStatus } from "../shared/style-guide.ts";
 import { originBranch, originBranchId } from "../shared/origin-branch.ts";
 import { decode } from "../shared/validate.ts";
 import { writingProvider } from "../shared/writing-assist.ts";
@@ -80,6 +73,7 @@ import {
   type CloudEnv,
   type Session,
 } from "./auth.ts";
+import { appOriginResponse } from "./app-origin.ts";
 import { installationRepositories, installUrl } from "./github-app.ts";
 import { logWorkerError } from "./observability.ts";
 import { rateLimitApi } from "./rate-limit.ts";
@@ -88,6 +82,7 @@ import {
   HttpError,
   imagePath,
   manuscriptPath,
+  readStyleGuide,
   slugPattern,
   type Snapshot,
 } from "./github.ts";
@@ -268,36 +263,14 @@ async function previewSource(request: Request, library: GithubLibrary, snapshot:
   }
   return json({ id, source: await library.read(snapshot, id) });
 }
-/** Reads the style guide from the snapshot's tree, so a missing file is not confused with a missing branch. */
-async function readStyleGuide(library: GithubLibrary, snapshot: Snapshot) {
-  const entry = snapshot.entries.find((e) => e.path === styleGuidePath);
-  if (!entry || entry.type !== "blob") return null;
-  if (entry.mode === "120000") throw new HttpError(400, styleGuideLink);
-  if (entry.mode !== "100644") return null;
-  if ((entry.size ?? 0) > maxStyleGuideBytes) throw new HttpError(413, styleGuideTooLarge);
-  const bytes = await library.blob(snapshot, styleGuidePath);
-  try {
-    return styleGuide(bytes);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : String(error));
-  }
-}
-
 async function handle(
   request: Request,
   env: CloudEnv,
   fail: (error: unknown) => Response,
 ): Promise<Response> {
   const url = new URL(request.url);
-  if (
-    !env.APP_ORIGIN ||
-    new URL(env.APP_ORIGIN).origin !== env.APP_ORIGIN ||
-    !env.APP_ORIGIN.startsWith("https://")
-  )
-    return text("APP_ORIGINに公開先のHTTPSオリジンを設定してください", 503);
-  // Preview deployment hostnames never share production OAuth credentials or repository access.
-  if (url.origin !== env.APP_ORIGIN)
-    return text("このホストではオンラインCMSを利用できません", 403);
+  const foreign = appOriginResponse(request, env);
+  if (foreign) return foreign;
   if (
     !["GET", "HEAD"].includes(request.method) &&
     (request.headers.get("Origin") !== env.APP_ORIGIN ||

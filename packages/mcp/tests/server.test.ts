@@ -466,6 +466,19 @@ test("fetchLinks を渡さないとリンク先の取得は登録されず、説
   await expect(call("fetch_linked_pages", { id: "articles/a.md" })).rejects.toThrow(/not found/);
 });
 
+test("instructions を差し替えられ、PR を作るサーバーの説明は「保存しません」と言わない", async () => {
+  await client.close();
+  const { source } = memorySource({ "articles/a.md": article });
+  const custom = "独自の説明";
+  await connectTo(createRemoteServer({ source, instructions: custom }));
+  expect(client.getInstructions()).toBe(custom);
+  const pullRequests = serverInstructions({ pullRequests: true });
+  expect(pullRequests).toContain("create_manuscript_pull_request");
+  expect(pullRequests).not.toContain("保存しません");
+  expect(serverInstructions()).toContain("保存しません");
+  expect(serverInstructions()).not.toContain("create_manuscript_pull_request");
+});
+
 test("非同期の source でも一覧・取得・リソース・保存前チェックが動き、一覧の読み取りは並列数が上限で抑えられる", async () => {
   await client.close();
   const files: Record<string, string> = { "articles/hello.md": article };

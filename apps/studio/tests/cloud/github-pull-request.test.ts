@@ -21,6 +21,7 @@ interface Call {
 interface Pull {
   state?: string;
   head?: { ref: string; repo: { full_name: string } | null };
+  base?: { ref: string };
 }
 
 /** GitHub API のスタブ。`branches` がブランチ名からファイル内容への対応。 */
@@ -110,6 +111,7 @@ function stubGithub(
         html_url: "https://github.com/" + repo + "/pull/" + pull[1],
         state: found.state ?? "open",
         head: found.head ?? { ref: "zenn-studio/mcp/exist1234", repo: { full_name: repo } },
+        base: found.base ?? { ref: "main" },
       });
     }
     throw Error("Unexpected GitHub request " + method + " " + input);
@@ -320,6 +322,18 @@ test("PR に追記する: 対象外の PR は拒否する", async () => {
   await rejects(appendToManuscriptPullRequest("user-token", repo, 5, { changes }), 403);
   await rejects(appendToManuscriptPullRequest("user-token", repo, 99, { changes }), 404, "PR");
   await rejects(appendToManuscriptPullRequest("user-token", repo, 0, { changes }), 400);
+});
+
+test("PR に追記する: baseBranch を渡すと、base が違う PR は拒否する", async () => {
+  const github = stubGithub({ pulls: { 7: {}, 8: { base: { ref: "draft" } } } });
+  const changes = [{ path: "articles/a.md", source: "x", original: "old" }];
+  await appendToManuscriptPullRequest("user-token", repo, 7, { changes, baseBranch: "main" });
+  await rejects(
+    appendToManuscriptPullRequest("user-token", repo, 8, { changes, baseBranch: "main" }),
+    403,
+    "main",
+  );
+  assert.equal(call(github.calls, "PATCH", "/git/refs/heads/zenn-studio/mcp/exist1234").length, 1);
 });
 
 test("PR に追記する: PR の読み取りが 403 なら権限の承認を促す", async () => {

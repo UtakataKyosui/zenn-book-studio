@@ -4,7 +4,7 @@
  * - 既定ブランチにも、利用者が選んだブランチ（`baseBranch`）にも直接 push しない。
  *   書き込みは `zenn-studio/mcp/<ID>` ブランチへのコミットと、そのブランチからの PR だけ。
  * - 追記できるのは、`repo` 自身の開いている PR のうち、head が `zenn-studio/mcp/` で始まるものだけ。
- *   フォークの PR は対象外。
+ *   フォークの PR は対象外。呼び出し側が `baseBranch` を渡すと、base がそのブランチの PR に限る。
  * - 競合は読んだときの内容（`original`）と書く直前の内容を比べて検出し、食い違えば 409 にする。
  *   追記では PR の head ブランチの内容と比べる。ref の更新は `force: false` で、並行する更新を上書きしない。
  * - GitHub App に Pull requests（Read and write）がないインストールでは PR の作成・読み取りが 403 になる。
@@ -45,6 +45,8 @@ export interface AppendPullRequestInput {
   changes: ManuscriptChange[];
   /** コミットメッセージ。省略時は定型文。 */
   message?: string;
+  /** 指定すると、PR の base がこのブランチのものだけに追記できる。 */
+  baseBranch?: string;
 }
 
 export interface PullRequestResult {
@@ -61,6 +63,7 @@ interface PullRequest {
   html_url: string;
   state: string;
   head: { ref: string; repo: { full_name: string } | null };
+  base?: { ref: string };
 }
 
 /** PR に関わる呼び出しの 403 を、権限の承認を促す文言に差し替える。 */
@@ -206,24 +209,20 @@ export async function createManuscriptPullRequest(
 }
 
 /**
- * `repo` 自身の開いている PR のうち、head が `zenn-studio/mcp/` で始まるものにコミットを 1 つ足す。
- * `original` は PR の head ブランチ上の内容と比べる。
+ * 追記してよい PR かを確かめ、その PR を返す。`branch` は PR の head ブランチ。
+ * `baseBranch` を渡すと、PR の base もそのブランチに限る。
  *
- * @throws HttpError 400 入力が正しくない / 403 対象外の PR（ブランチ名・フォーク）か Pull requests の権限がない /
- *   404 PR がない / 409 PR が閉じている・競合
+ * @throws HttpError 403 対象外の PR（ブランチ名・フォーク・base）か Pull requests の権限がない /
+ *   404 PR がない / 409 PR が閉じている
  */
-export async function appendToManuscriptPullRequest(
+export async function findAppendablePullRequest(
   token: string,
   repo: string,
   pullNumber: number,
-  input: AppendPullRequestInput,
-): Promise<PullRequestResult> {
+  baseBranch?: string,
+): Promise<Omit<PullRequestResult, "head">> {
   if (!Number.isSafeInteger(pullNumber) || pullNumber <= 0)
     throw new HttpError(400, "PR の番号が正しくありません");
-  const message = input.message === undefined ? "" : singleLine(input.message);
-  if (message.length > maxTitleLength) throw new HttpError(400, "コミットメッセージが長すぎます");
-  validateChanges(input.changes);
-
   const probe = new GithubLibrary(token, repo, "");
   const pull = await pullRequestCall(() =>
     probe.api<PullRequest>("/pulls/" + pullNumber).catch((error: unknown) => {
@@ -238,7 +237,30 @@ export async function appendToManuscriptPullRequest(
     throw new HttpError(403, `${mcpBranchPrefix} から始まるブランチの PR にだけ追記できます`);
   if (pull.head.repo?.full_name.toLowerCase() !== repo.toLowerCase())
     throw new HttpError(403, "フォークからの PR には追記できません");
+  if (baseBranch !== undefined && pull.base?.ref !== baseBranch)
+    throw new HttpError(403, `${baseBranch} を base にした PR にだけ追記できます`);
+  return { number: pull.number, url: pull.html_url, branch };
+}
 
+/**
+ * `repo` 自身の開いている PR のうち、head が `zenn-studio/mcp/` で始まるものにコミットを 1 つ足す。
+ * `original` は PR の head ブランチ上の内容と比べる。
+ *
+ * @throws HttpError 400 入力が正しくない / 403 対象外の PR（{@link findAppendablePullRequest}）か
+ *   Pull requests の権限がない / 404 PR がない / 409 PR が閉じている・競合
+ */
+export async function appendToManuscriptPullRequest(
+  token: string,
+  repo: string,
+  pullNumber: number,
+  input: AppendPullRequestInput,
+): Promise<PullRequestResult> {
+  const message = input.message === undefined ? "" : singleLine(input.message);
+  if (message.length > maxTitleLength) throw new HttpError(400, "コミットメッセージが長すぎます");
+  validateChanges(input.changes);
+
+  const pull = await findAppendablePullRequest(token, repo, pullNumber, input.baseBranch);
+  const branch = pull.branch;
   const library = new GithubLibrary(token, repo, branch);
   const snapshot = await library.snapshot();
   const commit = await createCommit(
@@ -256,5 +278,5 @@ export async function appendToManuscriptPullRequest(
       force: false,
     },
   );
-  return { number: pull.number, url: pull.html_url, branch, head: commit };
+  return { ...pull, head: commit };
 }

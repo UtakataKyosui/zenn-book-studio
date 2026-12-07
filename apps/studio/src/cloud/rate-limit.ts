@@ -30,31 +30,10 @@ export interface RateLimitCaller {
   user?: string | number | null;
 }
 
-/**
- * Rejects a request to /api/* that exceeds the per-IP or per-user limit with 429 and Retry-After.
- * Returns null when the request may continue. A limiter that is missing or fails never blocks the request.
- */
-export async function rateLimitApi(
-  request: Request,
-  env: RateLimitEnv,
-  caller: RateLimitCaller = {},
-): Promise<Response | null> {
-  const { pathname, searchParams } = new URL(request.url);
-  if (!pathname.startsWith("/api/")) return null;
-  const background =
-    request.method === "GET" &&
-    (pathname === "/api/origin-branch" ||
-      (pathname === "/api/source" && searchParams.get("purpose") === "search"));
-  const ip = request.headers.get("CF-Connecting-IP");
-  const user = caller.user == null ? null : String(caller.user);
-  const checks = [
-    ["ip", env.API_RATE_LIMIT_IP, ip && background ? `background:${ip}` : ip] as const,
-    [
-      "user",
-      background ? env.API_RATE_LIMIT_USER_BACKGROUND : env.API_RATE_LIMIT_USER,
-      user,
-    ] as const,
-  ];
+type Check = readonly [scope: "ip" | "user", limiter: RateLimiter | undefined, key: string | null];
+
+/** Answers 429 for the first check that is over its limit; a limiter that is missing or fails never blocks. */
+async function rejectOverLimit(request: Request, checks: Check[], background: boolean) {
   for (const [scope, limiter, key] of checks) {
     if (!limiter || !key) continue;
     try {
@@ -75,4 +54,40 @@ export async function rateLimitApi(
     });
   }
   return null;
+}
+
+/**
+ * Rejects a request to /api/* that exceeds the per-IP or per-user limit with 429 and Retry-After.
+ * Returns null when the request may continue. A limiter that is missing or fails never blocks the request.
+ */
+export async function rateLimitApi(
+  request: Request,
+  env: RateLimitEnv,
+  caller: RateLimitCaller = {},
+): Promise<Response | null> {
+  const { pathname, searchParams } = new URL(request.url);
+  if (!pathname.startsWith("/api/")) return null;
+  const background =
+    request.method === "GET" &&
+    (pathname === "/api/origin-branch" ||
+      (pathname === "/api/source" && searchParams.get("purpose") === "search"));
+  const ip = request.headers.get("CF-Connecting-IP");
+  const user = caller.user == null ? null : String(caller.user);
+  return rejectOverLimit(
+    request,
+    [
+      ["ip", env.API_RATE_LIMIT_IP, ip && background ? `background:${ip}` : ip],
+      ["user", background ? env.API_RATE_LIMIT_USER_BACKGROUND : env.API_RATE_LIMIT_USER, user],
+    ],
+    background,
+  );
+}
+
+/**
+ * Counts a request to the MCP endpoint against the same per-user limit as /api/*, keyed by the
+ * GitHub user ID. There is no per-IP limit: hosted MCP clients share addresses, and a request
+ * only reaches the endpoint with a valid token.
+ */
+export function rateLimitMcp(request: Request, env: RateLimitEnv, user: string | number) {
+  return rejectOverLimit(request, [["user", env.API_RATE_LIMIT_USER, String(user)]], false);
 }

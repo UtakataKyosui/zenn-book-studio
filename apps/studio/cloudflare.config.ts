@@ -7,7 +7,7 @@ export default defineConfig({
     compatibilityDate: "2026-11-29",
     // global_fetch_strictly_public: the provider fetches client metadata documents (CIMD).
     compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
-    entrypoint: "./src/cloud/worker.ts",
+    entrypoint: "./src/cloud/index.ts",
     assets: {
       notFoundHandling: "single-page-application",
       runWorkerFirst: true,

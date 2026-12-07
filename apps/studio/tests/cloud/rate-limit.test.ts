@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vite-plus/test";
 import { writeSession, type CloudEnv } from "../../src/cloud/auth.ts";
-import { apiRateLimits, rateLimitApi, type RateLimiter } from "../../src/cloud/rate-limit.ts";
+import {
+  apiRateLimits,
+  rateLimitApi,
+  rateLimitMcp,
+  type RateLimiter,
+} from "../../src/cloud/rate-limit.ts";
 import worker from "../../src/cloud/worker.ts";
 
 afterEach(() => {
@@ -48,6 +53,21 @@ test("上限を超えた /api への要求は 429 と Retry-After を返す", as
   assert.deepEqual(user.keys, ["42", "42", "42"]);
   // Another user is counted separately.
   assert.equal(await rateLimitApi(api("/api/library"), limited, { user: 43 }), null);
+});
+
+test("MCP の要求は GitHub のユーザー ID だけで数え、IP では数えない", async () => {
+  const user = limiter(1);
+  const ip = limiter(0);
+  const limited = { ...env, API_RATE_LIMIT_USER: user.binding, API_RATE_LIMIT_IP: ip.binding };
+  const request = api("/mcp");
+  assert.equal(await rateLimitMcp(request, limited, 42), null);
+  const response = await rateLimitMcp(request, limited, 42);
+  assert.equal(response?.status, 429);
+  assert.equal(response?.headers.get("Retry-After"), String(apiRateLimits.user.simple.period));
+  assert.deepEqual(user.keys, ["42", "42"]);
+  assert.deepEqual(ip.keys, []);
+  // The limiter is optional, as for /api.
+  assert.equal(await rateLimitMcp(request, env, 42), null);
 });
 
 test("ダッシュボードと検索の読み取りが上限に達しても原稿は開ける", async () => {
