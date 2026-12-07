@@ -3,7 +3,7 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
-    '.github/workflows/branch-guard.yml': []
+    '.github/workflows/auto-merge.yml': []
     '.github/workflows/ci.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
@@ -13,6 +13,9 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'voidzero-dev/setup-vp@v1.22.0'
     '.github/workflows/publish.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'voidzero-dev/setup-vp@v1.22.0'
+    '.github/workflows/writing-eval-matrix.yml':
         - 'actions/checkout@v7.0.1'
         - 'voidzero-dev/setup-vp@v1.22.0'
 dependencies:
