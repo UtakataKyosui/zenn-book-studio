@@ -20,7 +20,7 @@ const flow = [
   },
   {
     title: "保存する",
-    body: "「保存」（Ctrl+S / ⌘S）で原稿に書き込みます。保存するまで、画面の変更は原稿に残りません。",
+    body: "「保存」（Ctrl+S / ⌘S）で原稿に書き込みます。Ctrl+Shift+S（⌘+Shift+S）なら、Lint の自動修正と語の囲みをしてから保存します。保存するまで、画面の変更は原稿に残りません。",
   },
   {
     title: "確認する",
@@ -36,7 +36,10 @@ const applying = [
   "ダイアログを開いたあとに本文を編集すると、反映できません。ダイアログを開き直してください。",
 ];
 
-const shortcuts = [{ keys: "Ctrl+S / ⌘S", action: "保存" }];
+const shortcuts = [
+  { keys: "Ctrl+S / ⌘S", action: "保存（自動修正なし）" },
+  { keys: "Ctrl+Shift+S / ⌘+Shift+S", action: "自動修正と語の囲みをして保存" },
+];
 
 /** 使い方の流れ、AI の提案を反映する手順、不具合の報告先をまとめたヘルプ。 */
 export function HelpDialog({

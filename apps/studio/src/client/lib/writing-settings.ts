@@ -1,5 +1,6 @@
 const wrapTermsKey = "zenn-studio:wrap-terms";
 const autofixKey = "zenn-studio:autofix-on-save";
+const aiOnSaveKey = "zenn-studio:ai-check-on-save";
 
 /** A term is one line of text that can sit between backticks as it is. */
 export function parseTerms(text: string): string[] {
@@ -44,6 +45,24 @@ export function setAutofixOnSave(value: boolean) {
   try {
     if (value) localStorage.removeItem(autofixKey);
     else localStorage.setItem(autofixKey, "0");
+  } catch {
+    /* See setWrapTerms. */
+  }
+}
+
+/** Whether the writer asked for the AI review every time they save. Off unless they chose it. */
+export function aiCheckOnSave() {
+  try {
+    return localStorage.getItem(aiOnSaveKey) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setAiCheckOnSave(value: boolean) {
+  try {
+    if (value) localStorage.setItem(aiOnSaveKey, "1");
+    else localStorage.removeItem(aiOnSaveKey);
   } catch {
     /* See setWrapTerms. */
   }

@@ -252,22 +252,6 @@ export function McpGuide({ online }: { online: boolean }) {
                 書き込みは PR の作成までです。ほかの MCP クライアントでも、Streamable HTTP の URL
                 として登録できます（OAuth 2.1 の認可に対応している必要があります）。
               </p>
-              <details className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-                <summary className="cursor-pointer font-medium text-foreground">
-                  手元の原稿をローカルで使う場合
-                </summary>
-                <div className="mt-2 grid gap-2">
-                  <p>
-                    原稿リポジトリを clone し、/path/to/manuscripts
-                    をそのディレクトリに置き換えて登録します。
-                  </p>
-                  <CopyBlock
-                    label="ローカル MCP を Claude Code に登録するコマンド"
-                    language="shell"
-                    text={registration.claudeCode}
-                  />
-                </div>
-              </details>
             </>
           ) : (
             <>

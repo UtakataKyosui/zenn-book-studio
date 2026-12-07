@@ -305,6 +305,30 @@ test("保存すると、Lint が直せる指摘と登録した語を自動で直
   expect(writes[0]).toContain(":::details Agentic Coding\n");
 });
 
+test("Ctrl+Sは自動修正せずに、Ctrl+Shift+Sは自動修正と語の囲みをして保存する", async ({ page }) => {
+  const { writes } = await openDraft(page, false, false, false, {
+    autofix: true,
+    terms: ["Agentic Coding"],
+  });
+  const body = "---\ntitle: 検査\n---\n# 検証\n\nGithubでAgentic Codingを使います。\n\n* 項目\n";
+  await page.locator("#source").fill(body);
+  await page.keyboard.press("Control+s");
+  const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
+  await expect(dialog.getByRole("region", { name: "保存前のLint" })).toContainText("MD004", {
+    timeout: 20_000,
+  });
+  await expect(dialog.getByTestId("auto-fixed")).toHaveCount(0);
+  await expect(page.locator("#source")).toHaveValue(/\* 項目/);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press("Control+Shift+s");
+  await expect(dialog.getByTestId("auto-fixed")).toContainText("Lint の自動修正");
+  await expect(page.locator("#source")).toHaveValue(/GitHubで `Agentic Coding` を使います。/);
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+});
+
 test("自動修正を無効にして語も登録していなければ、原稿を書き換えずに指摘だけ示す", async ({
   page,
 }) => {
@@ -319,12 +343,27 @@ test("自動修正を無効にして語も登録していなければ、原稿�
   expect(writes).toHaveLength(0);
 });
 
+test("設定ページでAI校正を開くかどうかを選ぶと、保存前チェックに反映される", async ({ page }) => {
+  await openDraft(page, false, false, false);
+  await page.getByRole("link", { name: "設定", exact: true }).click();
+  const ai = page.getByLabel("保存のたびに AI 校正を開く");
+  await expect(ai).not.toBeChecked();
+  await ai.check();
+  const writing = page.getByRole("region", { name: "執筆時設定" });
+  await writing.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(writing.getByRole("status")).toHaveText("保存しました");
+  await page.getByRole("link", { name: "編集に戻る" }).click();
+  await page.locator("#save").click();
+  const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
+  await expect(dialog.getByRole("checkbox", { name: "保存のたびに AI 校正を開く" })).toBeChecked();
+});
+
 test("設定ページで登録した語を覚え、保存のたびに囲む", async ({ page }) => {
   const { writes } = await openDraft(page, false, false, false, { autofix: false });
   await page.getByRole("link", { name: "設定", exact: true }).click();
   const terms = page.getByLabel("保存時にバッククォートで囲む語");
   await terms.fill("Agentic Coding\n\nMCP\n`無効`\nMCP");
-  await expect(page.getByLabel("保存時に Lint の指摘を自動で修正する")).not.toBeChecked();
+  await expect(page.getByLabel("「保存」ボタンでも Lint の指摘を自動で修正する")).not.toBeChecked();
   const writing = page.getByRole("region", { name: "執筆時設定" });
   await writing.getByRole("button", { name: "保存", exact: true }).click();
   await expect(writing.getByRole("status")).toHaveText("保存しました");

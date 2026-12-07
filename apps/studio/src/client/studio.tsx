@@ -44,13 +44,13 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { coverBase64 } from "../shared/book-cover";
 import { fixManuscriptSource } from "@/lib/manuscript-lint";
-import { autofixOnSave, wrapTerms } from "@/lib/writing-settings";
+import { aiCheckOnSave, autofixOnSave, wrapTerms } from "@/lib/writing-settings";
 import { describeAutoFix, type AutoFixed } from "@/lib/auto-fix";
 import { detectImage } from "../shared/image-upload";
 import { wrapMarkFor, wrapTextareaSelection } from "@/lib/selection-wrap";
 import { VditorEditor } from "@/components/vditor-editor";
 import { WritingAssist } from "@/components/writing-assist";
-import { SaveCheck, aiCheckOnSave } from "@/components/save-check";
+import { SaveCheck } from "@/components/save-check";
 import { preservedLabel } from "@/lib/preserved-label";
 import { BookCover } from "@/components/book-cover";
 import { PrintDesign } from "@/components/print-design";
@@ -328,16 +328,20 @@ export function Studio({
     setStatus(library.data?.online ? "GitHubに保存しました" : "保存しました");
   }
 
-  function autoFixSettings() {
-    return { terms: wrapTerms(), autofix: autofixOnSave() && lintAvailable };
+  /** `force` overrides the writer's setting: true fixes and wraps terms, false does neither. */
+  function autoFixSettings(force?: boolean) {
+    if (force === false) return { terms: [], autofix: false };
+    return { terms: wrapTerms(), autofix: (force ?? autofixOnSave()) && lintAvailable };
   }
 
   /**
    * Puts the writer's terms in backticks and applies the fixes Lint can make, so the save check and
    * the saved file both have the fixed text. Resolves with what was done, or null when nothing was.
    */
-  async function applyAutoFix(current: ManuscriptSession): Promise<AutoFixed | null> {
-    const settings = autoFixSettings();
+  async function applyAutoFix(
+    current: ManuscriptSession,
+    settings: ReturnType<typeof autoFixSettings>,
+  ): Promise<AutoFixed | null> {
     const before = current.current();
     const result = await fixManuscriptSource(before, lint, settings, new AbortController().signal);
     if (session.current !== current || current.current() !== before)
@@ -352,16 +356,16 @@ export function Studio({
   }
 
   /** Saves, first showing the pre-save check when there is Lint or the writer asked for the AI review. */
-  async function requestSave(afterSave?: () => Promise<void>, action = "保存") {
+  async function requestSave(afterSave?: () => Promise<void>, action = "保存", autoFix?: boolean) {
     const current = session.current;
     if (busyRef.current || !current) return;
     let autoFixed: AutoFixed | null = null;
-    const settings = autoFixSettings();
+    const settings = autoFixSettings(autoFix);
     if (markdownChanged(current) && (settings.terms.length > 0 || settings.autofix)) {
       busyRef.current = true;
       setBusy(true);
       try {
-        autoFixed = await applyAutoFix(current);
+        autoFixed = await applyAutoFix(current, settings);
       } catch (error) {
         setStatus(
           error instanceof Error
@@ -770,15 +774,15 @@ export function Studio({
     return block && preservedLabel(block.raw);
   }, []);
 
-  const saveShortcut = useRef<() => void>(() => {});
-  saveShortcut.current = () => {
-    if (!dashboard && session.current) void requestSave();
+  const saveShortcut = useRef<(autoFix: boolean) => void>(() => {});
+  saveShortcut.current = (autoFix) => {
+    if (!dashboard && session.current) void requestSave(undefined, "保存", autoFix);
   };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "s") {
         event.preventDefault();
-        saveShortcut.current();
+        saveShortcut.current(event.shiftKey);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -1142,8 +1146,8 @@ export function Studio({
               id="save"
               onClick={() => void requestSave()}
               disabled={busy || !active}
-              title="保存（Ctrl+S / ⌘S）"
-              aria-keyshortcuts="Control+S Meta+S"
+              title="保存（Ctrl+S / ⌘S、自動修正つきは Ctrl+Shift+S / ⌘+Shift+S）"
+              aria-keyshortcuts="Control+S Meta+S Control+Shift+S Meta+Shift+S"
             >
               <Save />
               保存

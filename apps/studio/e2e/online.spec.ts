@@ -81,10 +81,7 @@ test("オンライン版でキーを保存し、入力なしで提案を生成�
   await expect(guide.locator("pre").first()).toHaveText(
     `claude mcp add --transport http zenn-book-studio ${new URL(page.url()).origin}/mcp`,
   );
-  await guide.getByText("手元の原稿をローカルで使う場合").click();
-  await expect(guide.locator("pre").last()).toHaveText(
-    "claude mcp add zenn-book-studio -- npx -y @utakatakyosui/zenn-book-mcp /path/to/manuscripts",
-  );
+  await expect(guide.getByText("手元の原稿をローカルで使う場合")).toHaveCount(0);
   await guide.getByRole("button", { name: /MCP 連携/ }).click();
   const key = dialog.getByLabel("Claude Console の API キー");
   await key.fill("test-key");

@@ -13,28 +13,9 @@ import {
 import { Label } from "@/components/ui/label";
 import { lintManuscript, type ManuscriptIssue } from "@/lib/manuscript-lint";
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
+import { aiCheckOnSave, setAiCheckOnSave } from "@/lib/writing-settings";
 import { describeAutoFix, type AutoFixed } from "@/lib/auto-fix";
 import type { RepositoryLint } from "../../shared/repository-lint";
-
-const aiOnSaveKey = "zenn-studio:ai-check-on-save";
-
-/** Whether the writer asked for the AI review every time they save. Off unless they chose it. */
-export function aiCheckOnSave() {
-  try {
-    return localStorage.getItem(aiOnSaveKey) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function rememberAiCheckOnSave(value: boolean) {
-  try {
-    if (value) localStorage.setItem(aiOnSaveKey, "1");
-    else localStorage.removeItem(aiOnSaveKey);
-  } catch {
-    /* Private windows may refuse storage; the choice then lasts for this dialog only. */
-  }
-}
 
 interface Props {
   source: string;
@@ -94,7 +75,7 @@ export function SaveCheck({
         checked={always}
         onChange={(event) => {
           setAlways(event.target.checked);
-          rememberAiCheckOnSave(event.target.checked);
+          setAiCheckOnSave(event.target.checked);
         }}
       />
       保存のたびに AI 校正を開く
