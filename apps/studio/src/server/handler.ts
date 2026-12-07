@@ -17,6 +17,7 @@ import {
   UpdateBookCoverBody,
   UploadImageBody,
   RenameBookBody,
+  RenameChapterBody,
   SelectRepositoryBody,
   WriteSourceBody,
 } from "../shared/api.zod.ts";
@@ -256,6 +257,7 @@ export function createStudioHandler({
             "/api/books/rename",
             "/api/chapters",
             "/api/chapters/delete",
+            "/api/chapters/rename",
             "/api/writing-assist",
             "/api/cloudflare/login",
             "/api/cloudflare/account",
@@ -397,6 +399,16 @@ export function createStudioHandler({
           );
           library.renameBook(from, to);
           send(res, "text/plain; charset=utf-8", "本のIDを変更しました");
+          return true;
+        } else if (url.pathname === "/api/chapters/rename") {
+          const { slug, chapter, to } = decode(RenameChapterBody, data, () =>
+            Error("本・変更前と変更後の章のIDが必要です"),
+          );
+          send(
+            res,
+            "application/json",
+            JSON.stringify({ id: library.renameChapter(slug, chapter, to) }),
+          );
           return true;
         } else if (url.pathname === "/api/chapters/delete") {
           const { slug, chapter, original } = decode(DeleteChapterBody, data, () =>

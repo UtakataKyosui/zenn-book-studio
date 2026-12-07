@@ -534,6 +534,37 @@ paths:
                     type: string
         default:
           $ref: "#/components/responses/Error"
+  /api/chapters/rename:
+    post:
+      operationId: renameChapter
+      summary: Changes a chapter's ID by moving its file and updating the book's config.yaml.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug, chapter, to]
+              properties:
+                slug:
+                  type: string
+                chapter:
+                  type: string
+                to:
+                  type: string
+      responses:
+        "200":
+          description: The renamed chapter
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+        default:
+          $ref: "#/components/responses/Error"
   /api/chapters/delete:
     post:
       operationId: deleteChapter

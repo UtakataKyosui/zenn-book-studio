@@ -98,6 +98,40 @@ export function planChapterCreation(
   return { id: dir + chapter + ".md", config: document.toString() };
 }
 
+/** Plans renaming a chapter's ID: the file moves and, when the config lists chapters, its entry is replaced. */
+export function planChapterRename(
+  dir: string,
+  source: string,
+  files: readonly string[],
+  chapter: string,
+  to: string,
+) {
+  if (!chapterSlug.test(to))
+    throw Error(
+      "章のIDは半角英小文字・数字・ハイフン・アンダースコアの1〜50文字で入力してください",
+    );
+  const { chapters } = parseBookConfig(source);
+  const from = dir + chapter + ".md";
+  if (chapters.length) {
+    if (!chapters.includes(chapter)) throw Error("章が目次に登録されていません");
+    if (chapters.includes(to) || files.includes(dir + to + ".md"))
+      throw new ChapterConflictError("同じ章が目次に登録されています");
+    const document = parseDocument(source);
+    document.set(
+      "chapters",
+      chapters.map((value) => (value === chapter ? to : value)),
+    );
+    return { from, to: dir + to + ".md", config: document.toString() };
+  }
+  const numbered = numberedChapters(dir, files);
+  const match = numberedChapter.exec(chapter + ".md");
+  if (!match || !numbered.some(({ id }) => id === from)) throw Error("章が見つかりません");
+  const target = dir + match[1] + "." + to + ".md";
+  if (numbered.some(({ slug }) => slug === to) || files.includes(target))
+    throw new ChapterConflictError("同じ章が目次に登録されています");
+  return { from, to: target, config: null };
+}
+
 export function configAfterChapterDeletion(source: string, chapter: string) {
   const { chapters } = parseBookConfig(source);
   if (!chapters.includes(chapter)) return null;

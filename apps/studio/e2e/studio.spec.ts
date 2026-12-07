@@ -727,6 +727,39 @@ test("画面から本と章を作成し章順を登録する", async ({ page, re
   );
 });
 
+test("章を右クリックして有料・無料の切り替えとIDの変更ができる", async ({ page, request }) => {
+  await page.goto("/");
+  await page.locator("#add-book").click();
+  await fill(page, { slug: "menu-book", title: "メニューの本" }, "作成");
+  await page.locator("#add-chapter").click();
+  await fill(page, { chapter: "intro", title: "最初の章" }, "追加");
+  const row = page.locator('[data-id="books/menu-book/intro.md"]');
+  const access = row.locator("..").getByRole("button", { name: "章を無料公開", exact: true });
+  await expect(access).toHaveText("有料");
+  await row.click({ button: "right" });
+  await page.getByRole("menuitemradio", { name: "無料公開", exact: true }).click();
+  await expect(access).toHaveText("無料公開");
+  await page.locator("#save").click();
+  await page
+    .getByRole("dialog", { name: "保存前チェック", exact: true })
+    .getByRole("button", { name: "保存", exact: true })
+    .click();
+  await expect(page.locator("#status")).toHaveText("保存しました");
+  expect(await (await request.get("/api/source?id=books/menu-book/intro.md")).text()).toContain(
+    "free: true",
+  );
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "章のIDを変更", exact: true }).click();
+  await fill(page, { to: "start" }, "変更");
+  await expect(page.locator("#status")).toContainText("章のIDを変更しました");
+  await expect(page.getByTestId("active-file")).toHaveText("books/menu-book/start.md");
+  const library = await (await request.get("/api/library")).json();
+  expect(library.files).not.toContain("books/menu-book/intro.md");
+  expect(await (await request.get("/api/source?id=books/menu-book/config.yaml")).text()).toMatch(
+    /chapters:\n\s+- start/,
+  );
+});
+
 test("Dashboardから記事を作成して保存する", async ({ page, request }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "記事を作成", exact: true }).click();

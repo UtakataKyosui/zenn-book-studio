@@ -848,6 +848,35 @@ test("numbered books keep their chapter order and config through online editing 
   assert.ok(!(dir + "2.intro.md" in current()));
 });
 
+test("renaming a chapter moves its file and its table of contents entry in one commit", async () => {
+  const { call, current } = await start();
+  const dir = "books/demo/";
+  current()[dir + "config.yaml"] = "title: 本\nchapters: [intro, next]\n";
+  current()[dir + "intro.md"] = "---\ntitle: はじめに\n---\n\n本文\n";
+  current()[dir + "next.md"] = "次";
+  const conflict = await call("/api/chapters/rename", "POST", {
+    slug: "demo",
+    chapter: "intro",
+    to: "next",
+  });
+  assert.equal(conflict.status, 409);
+  const invalid = await call("/api/chapters/rename", "POST", {
+    slug: "demo",
+    chapter: "intro",
+    to: "Bad.Slug",
+  });
+  assert.equal(invalid.status, 400);
+  const renamed = await call("/api/chapters/rename", "POST", {
+    slug: "demo",
+    chapter: "intro",
+    to: "start",
+  });
+  assert.deepEqual(await renamed.json(), { id: dir + "start.md" });
+  assert.ok(!(dir + "intro.md" in current()));
+  assert.equal(current()[dir + "start.md"], "---\ntitle: はじめに\n---\n\n本文\n");
+  assert.equal(current()[dir + "config.yaml"], "title: 本\nchapters:\n  - start\n  - next\n");
+});
+
 test("remote branch listing works before a repository is selected and encodes pagination", async () => {
   const cookie = (
     await writeSession({ token: "user-token", login: "author", expires: Date.now() + 600_000 }, env)

@@ -618,6 +618,29 @@ export function Studio({
       setStatus("本のIDを変更しました");
     });
 
+  const renameChapter = () =>
+    run(async () => {
+      if (!book || !markdown || !(await switchable())) return;
+      const chapter = active.split("/").pop()!.slice(0, -3);
+      const values = await dialogs.ask({
+        title: "章のIDを変更",
+        description:
+          "章のファイル名と本の目次の登録を変更します。ZennでのURLも変わるため、公開済みの本は注意してください。",
+        submit: "変更",
+        fields: [
+          {
+            name: "to",
+            label: "新しい章のID",
+            placeholder: chapter.replace(/^\d+\./, ""),
+          },
+        ],
+      });
+      if (!values || values.to === chapter) return;
+      const id = await api.renameChapter(book, chapter, values.to);
+      await select(id, await refresh());
+      setStatus("章のIDを変更しました");
+    });
+
   const deleteChapter = () =>
     run(async () => {
       const current = session.current;
@@ -910,6 +933,7 @@ export function Studio({
           return onSelect(id);
         }}
         chapterAccess={chapterAccess}
+        onRenameChapter={book ? closingOutline(renameChapter) : undefined}
       />
       {chapterAccess && (
         <p className="text-xs text-muted-foreground">
