@@ -10,6 +10,9 @@ import {
 export const manuscriptPath =
   /^(articles\/[a-z0-9][a-z0-9._-]*\.md|books\/[a-z0-9][a-z0-9._-]*\/([a-z0-9_-][a-z0-9._-]*\.md|(?:config|print)\.yaml))$/;
 export const slugPattern = /^[a-z0-9][a-z0-9._-]*$/;
+/** The writer's PDF design presets. It is read and saved like a manuscript but never listed as one. */
+export const printPresetsPath = ".zenn-studio/print-presets.yaml";
+const editablePath = (path: string) => manuscriptPath.test(path) || path === printPresetsPath;
 export const imagePath =
   /^(?:images\/|books\/[a-z0-9][a-z0-9._-]*\/|articles\/)[a-zA-Z0-9/_.-]+\.(?:png|jpg|jpeg|gif|webp)$/i;
 
@@ -95,7 +98,7 @@ export class GithubLibrary {
   }
 
   async read(snapshot: Snapshot, id: string) {
-    if (!manuscriptPath.test(id)) throw new HttpError(400, "原稿のパスが正しくありません");
+    if (!editablePath(id)) throw new HttpError(400, "原稿のパスが正しくありません");
     return new TextDecoder("utf-8", { fatal: true }).decode(await this.blob(snapshot, id));
   }
 
@@ -105,8 +108,7 @@ export class GithubLibrary {
     message: string,
   ) {
     for (const change of changes) {
-      if (!manuscriptPath.test(change.path))
-        throw new HttpError(400, "原稿のパスが正しくありません");
+      if (!editablePath(change.path)) throw new HttpError(400, "原稿のパスが正しくありません");
       if (change.source === null && change.original === null)
         throw new HttpError(400, "削除前の原稿が必要です");
       if (

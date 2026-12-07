@@ -52,6 +52,7 @@ export function OnlineStudio() {
       await queryClient.cancelQueries({ queryKey: ["library"] });
       queryClient.removeQueries({ queryKey: ["library"] });
       queryClient.removeQueries({ queryKey: ["origin-branch"] });
+      queryClient.removeQueries({ queryKey: ["print-presets"] });
       await session.refetch();
     } finally {
       setResetting(false);

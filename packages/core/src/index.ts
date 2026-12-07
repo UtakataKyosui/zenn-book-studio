@@ -20,11 +20,26 @@ import {
   orderedBookChapters,
   parseBookConfig,
   parseDesign,
+  parsePresets,
   planChapterCreation,
 } from "./config.ts";
+export { parsePresets } from "./config.ts";
 export type { BookConfig } from "./config.ts";
 export { renderZenn } from "./render.ts";
-export { designThemes, type DesignTheme } from "./design.ts";
+export {
+  designChoices,
+  designDefaults,
+  designThemes,
+  isDesignTheme,
+  presetNamePattern,
+  printPresetsId,
+  resolveDesign,
+  type DesignChoice,
+  type DesignTheme,
+  type UserPreset,
+  type UserPresets,
+} from "./design.ts";
+import { printPresetsId, usesUserPreset } from "./design.ts";
 import { printMarkdown, splitManuscript } from "@utakatakyosui/zenn-manuscript";
 import type { PrintBook, PrintDesign } from "./pdf.ts";
 
@@ -34,7 +49,7 @@ const manuscript = new RegExp(
     name +
     "\\.md|books/" +
     name +
-    "/([a-z0-9_-][a-z0-9._-]*\\.md|(?:config|print)\\.yaml))$",
+    "/([a-z0-9_-][a-z0-9._-]*\\.md|(?:config|print)\\.yaml)|\\.zenn-studio/print-presets\\.yaml)$",
 );
 export interface PrintConfig {
   size?: "B5" | "A5";
@@ -97,6 +112,7 @@ export function openLibrary(directory: string): Library {
       if (typeof source !== "string") throw Error("本文が必要です");
       if (id.endsWith("/config.yaml")) parseBookConfig(source);
       if (id.endsWith("/print.yaml")) printConfig(source);
+      if (id === printPresetsId) parsePresets(source);
       if (original === null) {
         mkdirSync(dirname(path), { recursive: true });
         try {
@@ -263,6 +279,8 @@ export async function renderBookPdf(
     edition: settings.edition || "",
     colophon: settings.colophon || "",
     design: settings.design,
+    // Only a book that names a created preset depends on the shared presets file.
+    presets: usesUserPreset(settings.design) ? readPresets(library) : undefined,
     preview: options.preview,
     fontDir: settings.fontDir
       ? inside(library.root, join(library.root, dir), settings.fontDir, "フォントのディレクトリ")
@@ -283,6 +301,18 @@ export async function renderBookPdf(
   };
   const { renderTypst } = await import("./pdf.ts");
   return renderTypst(book, options.fontPaths);
+}
+
+/** The writer's presets, or none when the library has no presets file. */
+function readPresets(library: Library) {
+  let source: string;
+  try {
+    source = library.read(printPresetsId);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  return parsePresets(source);
 }
 
 /** Resolves a path from a manuscript and rejects anything that ends up outside the library. */
