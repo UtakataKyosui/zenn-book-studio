@@ -27,6 +27,7 @@
     "prepublishOnly": "vp run build"
   },
   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "catalog:",
     "@mastra/core": "catalog:",
     "@modelcontextprotocol/server": "catalog:",
     "@myriaddreamin/typst-ts-web-compiler": "catalog:",

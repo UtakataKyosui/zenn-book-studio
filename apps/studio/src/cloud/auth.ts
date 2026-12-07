@@ -36,9 +36,9 @@ export interface Session {
 
 const encoder = new TextEncoder();
 const tokenUrl = "https://github.com/login/oauth/access_token";
-const maxSessionSeconds = 7 * 24 * 3600;
+export const maxSessionSeconds = 7 * 24 * 3600;
 /** Renew before expiry so ordinary API calls have enough time to finish. */
-const refreshMarginMs = 5 * 60_000;
+export const refreshMarginMs = 5 * 60_000;
 export const sessionCookie = "__Host-studio";
 const stateCookie = "__Host-studio-oauth";
 
@@ -120,7 +120,7 @@ export async function writeSession(session: Session, env: CloudEnv) {
   );
 }
 
-interface TokenGrant {
+export interface TokenGrant {
   token: string;
   refreshToken?: string;
   tokenExpires?: number;
@@ -129,7 +129,10 @@ interface TokenGrant {
 }
 
 /** Posts to the token endpoint, which answers 200 with an `error` field on failure. */
-async function requestToken(env: CloudEnv, params: Record<string, string>): Promise<TokenGrant> {
+export async function requestToken(
+  env: CloudEnv,
+  params: Record<string, string>,
+): Promise<TokenGrant> {
   const now = Date.now();
   const response = await fetch(tokenUrl, {
     method: "POST",
@@ -223,7 +226,7 @@ function requestRefresh(env: CloudEnv, refreshToken: string) {
   return requestToken(env, { grant_type: "refresh_token", refresh_token: refreshToken });
 }
 
-async function coordinatedRefresh(env: CloudEnv, refreshToken: string): Promise<TokenGrant> {
+export async function coordinatedRefresh(env: CloudEnv, refreshToken: string): Promise<TokenGrant> {
   if (!env.GITHUB_TOKEN_REFRESH) return requestRefresh(env, refreshToken);
   const key = encode(
     new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(refreshToken))),
