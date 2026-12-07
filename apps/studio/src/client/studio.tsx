@@ -42,6 +42,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { wrapMarkFor, wrapTextareaSelection } from "@/lib/selection-wrap";
 import { VditorEditor } from "@/components/vditor-editor";
 import { WritingAssist } from "@/components/writing-assist";
 import { SaveCheck, aiCheckOnSave } from "@/components/save-check";
@@ -1434,6 +1435,12 @@ export function Studio({
                 className="min-h-0 flex-1 resize-none font-mono"
                 disabled={busy || !active}
                 value={source}
+                onKeyDown={(event) => {
+                  const mark = wrapMarkFor(event.nativeEvent);
+                  if (mark && wrapTextareaSelection(event.currentTarget, mark)) {
+                    event.preventDefault();
+                  }
+                }}
                 onChange={(event) => {
                   session.current?.setSource(event.target.value);
                   setSource(event.target.value);

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import Vditor from "vditor";
 import "vditor/dist/index.css";
+import { wrapMarkFor, wrapSelection } from "@/lib/selection-wrap";
 import { SelectionFormatBubble } from "./selection-format-bubble";
 
 const TOOLBAR = [
@@ -82,11 +83,29 @@ export function VditorEditor({
     };
     // Vditor reports input only after its undo delay; the native event shows edits at once.
     const input = () => latest.current.onInput?.();
+    // Typing `*` or a backtick over a selection wraps it, as in the source editor. Vditor turns
+    // the typed marks into emphasis or code. Capture runs before Vditor's own key handling.
+    const wrap = (event: KeyboardEvent) => {
+      if (latest.current.disabled) return;
+      const mark = wrapMarkFor(event);
+      const surface = (event.target as HTMLElement).closest(".vditor-wysiwyg .vditor-reset");
+      const selection = document.getSelection();
+      if (!mark || !surface || !selection || selection.isCollapsed) return;
+      const range = selection.getRangeAt(0);
+      // A selection across several nodes would lose its formatting as plain text.
+      if (range.startContainer !== range.endContainer || range.startContainer.nodeType !== 3)
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      document.execCommand("insertText", false, wrapSelection(selection.toString(), mark).text);
+    };
+    root.addEventListener("keydown", wrap, true);
     root.addEventListener("click", open);
     root.addEventListener("keydown", open);
     root.addEventListener("input", input);
     return () => {
       observer.disconnect();
+      root.removeEventListener("keydown", wrap, true);
       root.removeEventListener("click", open);
       root.removeEventListener("keydown", open);
       root.removeEventListener("input", input);
