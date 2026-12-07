@@ -94,13 +94,21 @@ Claude Code では `/mcp__zenn-book-studio__rewrite_manuscript articles/foo.md` 
 
 ## ライブラリとして使う
 
+サーバーは原稿を `ManuscriptSource`（非同期の `list` / `read` / `styleGuide`）から読みます。`read` は存在しない原稿に対して `code: "ENOENT"` を持つ Error で失敗させてください（`pre_save_check` が新規ファイルとして扱います）。ローカルのディレクトリには `createLocalSource` が使えます。
+
 ```ts
 import { openLibrary } from "@utakatakyosui/zenn-book-core";
-import { createStudioMcpServer } from "@utakatakyosui/zenn-book-mcp";
+import { createLocalSource, createStudioMcpServer } from "@utakatakyosui/zenn-book-mcp";
+import { researchLinks } from "@utakatakyosui/zenn-manuscript/links-node";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
-const server = createStudioMcpServer({ library: openLibrary("./manuscripts") });
+const server = createStudioMcpServer({
+  source: createLocalSource(openLibrary("./manuscripts")),
+  fetchLinks: researchLinks, // 省略すると fetch_linked_pages と researchLinks は登録されません
+});
 await server.connect(new StdioServerTransport());
 ```
+
+Cloudflare Worker など Node のファイルシステムがない環境には、`node:fs` と `node:path` を含まない `@utakatakyosui/zenn-book-mcp/remote` を使います。`createStudioMcpServer`、`ManuscriptSource`、`revisionOf`、`serverInstructions`、`serverName`、更新案を作る純粋な関数 `proposeManuscriptUpdate` を公開しています。返された `McpServer` に `registerTool` で独自のツールを足せます。
 
 MCP の実装には公式の TypeScript SDK v2（`@modelcontextprotocol/server`）を使っています。Studio の AI 執筆補助が使う Mastra にも MCP サーバー（`@mastra/mcp`）がありますが、このサーバーはエージェントやモデルを持たないため、`@mastra/core` を依存に加えずに済む公式 SDK を選んでいます。

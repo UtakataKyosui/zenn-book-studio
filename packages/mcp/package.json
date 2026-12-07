@@ -18,6 +18,7 @@
   "exports": {
     ".": "./dist/index.mjs",
     "./catalog": "./dist/catalog.mjs",
+    "./remote": "./dist/remote.mjs",
     "./package.json": "./package.json"
   },
   "publishConfig": {
