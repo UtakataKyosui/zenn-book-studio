@@ -123,12 +123,33 @@ test("ブラウザ組版はdesignを検証して反映する", () => {
 });
 
 test("designThemesはブラウザ用エントリからも参照でき、全プリセットが組版できる", async () => {
-  assert.deepEqual(designThemes, ["default", "compact", "readable", "technical"]);
+  assert.deepEqual(designThemes, [
+    "default",
+    "compact",
+    "readable",
+    "technical",
+    "elegant",
+    "modern",
+  ]);
   const { renderTypst } = await import("../src/pdf.ts");
+  // Show rules only run when their element exists, so the chapter uses every decorated element.
+  const markdown =
+    "本文と[リンク](https://example.com)と`code`と脚注[^1]。\n\n# 節\n\n## 節2\n\n### 小見出し\n\n> 引用\n\n```ts\nconst a = 1;\nconst b = 2;\n```\n\n| a | b |\n| - | -: |\n| 1 | 2 |\n| 3 | 4 |\n\n- 項目\n\n[^1]: 注\n";
   for (const theme of designThemes) {
-    const source = typstSource(book({ theme }), () => null);
-    assert.match(source, /^#set document/);
-    const pdf = await renderTypst(book({ theme }));
+    const rich = {
+      ...book({ theme }),
+      author: "著者",
+      summary: "概要",
+      chapters: [
+        { title: "章", markdown },
+        { title: "次", markdown: "次の本文\n" },
+      ],
+    };
+    assert.match(
+      typstSource(rich, () => null),
+      /^#set document/,
+    );
+    const pdf = await renderTypst(rich);
     assert.equal(Buffer.from(pdf).subarray(0, 5).toString(), "%PDF-", theme);
   }
 });
@@ -147,9 +168,25 @@ test("プリセットの値を個別指定が上書きし、defaultは従来と�
   assert.match(overridden, /leading: 0\.8em/);
   const technical = source({ theme: "technical", accentColor: "#aa0000" });
   assert.match(technical, /stroke: \(left: 2pt \+ rgb\("#aa0000"\)\)/);
-  assert.match(technical, /level: 1\): it => stack\(.*rgb\("#aa0000"\)/);
-  assert.match(technical, /level: 2\): it => stack/);
-  assert.doesNotMatch(source({ theme: "technical", headingUnderline: false }), /stack\(/);
+  assert.match(
+    technical,
+    /outlined: true\): it => block\(.*\n.*\n  block\(width: 100%, fill: rgb\("#aa0000"\)/,
+  );
+  assert.match(
+    technical,
+    /level: 2\)\.or\(heading\.where\(level: 3\)\): it => block\(.*stroke: \(left: 3pt/,
+  );
+  assert.match(technical, /#set page\(header: context/);
+  assert.match(technical, /show raw\.line/);
+  assert.match(technical, /calc\.even\(y\)/);
+  assert.doesNotMatch(
+    source({ theme: "technical", runningHead: false, code: { lineNumbers: false } }),
+    /header: context|raw\.line/,
+  );
+  // headingUnderline only applies to levels whose style is plain.
+  const underlined = source({ headingUnderline: true, chapterStyle: "label" });
+  assert.doesNotMatch(underlined, /level: 1\): it => stack/);
+  assert.match(underlined, /level: 2\): it => stack/);
   assert.doesNotMatch(source({}), /stack\(|left: 2pt/);
 });
 
@@ -158,6 +195,39 @@ test("未知のテーマ名と不正な装飾指定は日本語のエラーで�
   assert.throws(() => parseDesign({ theme: "toString" }), /design\.theme/);
   assert.throws(() => parseDesign({ headingUnderline: "yes" }), /headingUnderline/);
   assert.throws(() => parseDesign({ code: { leftBorder: 1 } }), /leftBorder/);
+  assert.throws(
+    () => parseDesign({ chapterStyle: "fancy" }),
+    /design\.chapterStyle は "plain"・"label"/,
+  );
+  assert.throws(() => parseDesign({ sectionStyle: "x" }), /sectionStyle/);
+  assert.throws(() => parseDesign({ quoteStyle: "x" }), /quoteStyle/);
+  assert.throws(() => parseDesign({ tableStyle: "x" }), /tableStyle/);
+  assert.throws(() => parseDesign({ titlePage: "x" }), /titlePage/);
+  assert.throws(() => parseDesign({ runningHead: "yes" }), /runningHead/);
+  assert.throws(() => parseDesign({ linkColor: "blue" }), /linkColor/);
+  assert.throws(() => parseDesign({ paragraphSpacing: "1" }), /paragraphSpacing/);
+  assert.throws(() => parseDesign({ code: { fontSize: "8px" } }), /code\.fontSize/);
+  assert.throws(() => parseDesign({ code: { lineNumbers: "on" } }), /lineNumbers/);
+  assert.throws(() => parseDesign({ code: { inlineBackground: "#fff" } }), /inlineBackground/);
+  const full = {
+    paragraphSpacing: "1.3em",
+    linkColor: "#0000ff",
+    chapterStyle: "centered",
+    sectionStyle: "band",
+    quoteStyle: "box",
+    tableStyle: "rules",
+    titlePage: "framed",
+    runningHead: true,
+    pageNumbering: "1 / 1",
+    code: { fontSize: "8pt", lineNumbers: true, inlineBackground: "#eeeeee" },
+  };
+  assert.deepEqual(parseDesign(structuredClone(full)), full);
+  const fullSource = typstSource(book(full as PrintDesign), () => null);
+  assert.match(fullSource, /#set par\(spacing: 1\.3em\)/);
+  assert.match(fullSource, /numbering: "1 \/ 1"\)/);
+  assert.match(fullSource, /text\(fill: rgb\("#0000ff"\), it\)/);
+  assert.match(fullSource, /set text\(size: 8pt\)/);
+  assert.match(fullSource, /box\.with\(fill: rgb\("#eeeeee"\)/);
   assert.deepEqual(parseDesign({ theme: "technical", code: { leftBorder: false } }), {
     theme: "technical",
     code: { leftBorder: false },

@@ -126,33 +126,45 @@ colophon: |
 
 ### PDFのデザイン（`design`）
 
-`design` キーで余白・文字サイズ・見出し・色・ページ番号・コードブロックの背景を変えられます。すべて任意で、省略した項目は下記の既定値になります（`design` がなければ従来と同じ紙面です）。
+`design` キーで余白・文字サイズ・見出し・色・装飾・ページ番号・コードブロックの見た目を変えられます。すべて任意で、省略した項目は下記の既定値になります（`design` がなければ従来と同じ紙面です）。Studioでは「紙の本の設定」の「PDFデザイン」のフォームで各項目を編集できます。
 
 ```yaml
 design:
-  theme: default # プリセット名（default / compact / readable / technical）。下の項目で上書きできる
+  theme: default # プリセット名（default / compact / readable / technical / elegant / modern）。下の項目で上書きできる
   margin: { x: 18mm, y: 20mm } # 余白（左右・上下）
   fontSize: 9pt # 本文の文字サイズ
   leading: 0.9em # 行間
   indent: 1em # 段落の字下げ
+  paragraphSpacing: 1.2em # 段落の間隔
   headings: { h1: 18pt, h2: 13pt, h3: 11pt } # 見出しの文字サイズ
-  accentColor: "#1f4e79" # 見出しの色とコードブロックの枠線。省略すると色は変わらない
-  headingUnderline: false # true で見出し1・2の下に罫線を引く
-  pageNumbering: "1" # "1" / "- 1 -" / none
-  code: { background: "#f5f5f5", leftBorder: false } # コードブロックの背景色と、枠を左ボーダーにするか。既定はluma(245)
+  accentColor: "#1f4e79" # 見出し・装飾・コードブロックの枠線の色。省略すると色は変わらない
+  linkColor: "#1f6fb2" # 外部リンクの文字色
+  chapterStyle: plain # 章タイトル: plain / label（第N章＋罫線）/ band（色帯）/ centered（中央寄せと飾り罫）
+  sectionStyle: plain # 節見出し（原稿の # と ##）: plain / underline / bar（左線）/ band（色付きの帯）
+  quoteStyle: plain # 引用: plain / bar（左線）/ box（背景つきの囲み）
+  tableStyle: grid # 表: grid（格子）/ rules（横罫だけ）/ striped（見出し行の塗りと縞模様）
+  titlePage: simple # 生成する扉: simple / framed（二重の枠）/ band（上部の色帯）。cover 指定時は使わない
+  runningHead: false # true で各ページの上部に書名と章タイトルを入れる（章の最初のページを除く）
+  headingUnderline: false # true で見出し1・2の下に罫線を引く（chapterStyle / sectionStyle が plain のときだけ）
+  pageNumbering: "1" # "1" / "- 1 -" / "1 / 1"（総ページ数つき）/ none
+  code: # コードブロック
+    background: "#f5f5f5" # 背景色。既定は luma(245)
+    leftBorder: false # 枠を左ボーダーにする
+    fontSize: 8pt # 文字サイズ
+    lineNumbers: false # 行番号を付ける
+    inlineBackground: "#eef2f7" # インラインコードの背景色
 ```
 
-| キー                              | 形式                       | 既定値                   |
-| --------------------------------- | -------------------------- | ------------------------ |
-| `margin.x` / `margin.y`           | 長さ（`mm` / `pt` / `em`） | `18mm` / `20mm`          |
-| `fontSize`                        | 長さ                       | `9pt`                    |
-| `leading`                         | 長さ                       | `0.9em`                  |
-| `indent`                          | 長さ                       | `1em`                    |
-| `headings.h1` / `h2` / `h3`       | 長さ                       | `18pt` / `13pt` / `11pt` |
-| `accentColor` / `code.background` | `#rrggbb`                  | 色なし / `luma(245)`     |
-| `headingUnderline`                | `true` / `false`           | `false`                  |
-| `code.leftBorder`                 | `true` / `false`           | `false`                  |
-| `pageNumbering`                   | `"1"`、`"- 1 -"`、`none`   | `"1"`                    |
+| キー                                                                        | 形式                                | 既定値                                          |
+| --------------------------------------------------------------------------- | ----------------------------------- | ----------------------------------------------- |
+| `margin.x` / `margin.y`                                                     | 長さ（`mm` / `pt` / `em`）          | `18mm` / `20mm`                                 |
+| `fontSize` / `leading` / `indent` / `paragraphSpacing`                      | 長さ                                | `9pt` / `0.9em` / `1em` / `1.2em`               |
+| `headings.h1` / `h2` / `h3`                                                 | 長さ                                | `18pt` / `13pt` / `11pt`                        |
+| `code.fontSize`                                                             | 長さ                                | 本文の0.8倍                                     |
+| `accentColor` / `linkColor` / `code.background` / `code.inlineBackground`   | `#rrggbb`                           | 色なし / 色なし / `luma(245)` / 背景なし        |
+| `chapterStyle` / `sectionStyle` / `quoteStyle` / `tableStyle` / `titlePage` | 上の例の選択肢                      | `plain` / `plain` / `plain` / `grid` / `simple` |
+| `runningHead` / `headingUnderline` / `code.leftBorder` / `code.lineNumbers` | `true` / `false`                    | `false`                                         |
+| `pageNumbering`                                                             | `"1"`、`"- 1 -"`、`"1 / 1"`、`none` | `"1"`                                           |
 
 長さは `18mm`、`9.5pt`、`0.9em` のような数値と単位だけ、色は `#` と16進数6桁だけを指定できます。それ以外の値や未知のキーは保存時にエラーになります。
 
@@ -160,17 +172,20 @@ design:
 
 `theme` にプリセット名を指定すると、まとめて紙面の雰囲気を切り替えられます。同じ `design` に個別のキーも書いた場合は、プリセットの値より個別の指定が優先されます（例: `theme: compact` と `fontSize: 9pt` なら、本文だけ9ptで余白と行間は `compact` の値）。未知のテーマ名は保存時にエラーになります。
 
-| `theme`     | 用途               | 設定内容                                                                                |
-| ----------- | ------------------ | --------------------------------------------------------------------------------------- |
-| `default`   | 現行の紙面（既定） | 既定値のまま                                                                            |
-| `compact`   | ページ数を抑える   | 本文 `8.5pt`、行間 `0.8em`、余白 `14mm` / `16mm`                                        |
-| `readable`  | 読みやすさ重視     | 本文 `10pt`、行間 `1em`、余白 `22mm` / `24mm`                                           |
-| `technical` | 技術書らしい見た目 | `accentColor: "#1f4e79"`、`headingUnderline: true`、コードは背景 `#f5f7fa` と左ボーダー |
+| `theme`     | 用途                     | 設定内容                                                                                                          |
+| ----------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `default`   | 現行の紙面（既定）       | 既定値のまま                                                                                                      |
+| `compact`   | ページ数を抑える         | 本文 `8.5pt`・行間 `0.8em`・余白 `14mm` / `16mm`、スレートの「第N章」見出し、節は左線、表は横罫、コードは `7.5pt` |
+| `readable`  | 読みやすさ重視           | 本文 `10pt`・行間 `1em`・余白 `22mm` / `24mm`・広めの段落間隔、深緑の「第N章」見出し、節は下線、柱あり            |
+| `technical` | 技術書らしい見た目       | 紺の色帯の章タイトルと扉、節は左線、コードは左ボーダー・行番号・インライン背景、表は縞模様、引用は囲み、柱あり    |
+| `elegant`   | 文芸書風の落ち着いた紙面 | ワインレッドの中央寄せ章タイトルと飾り罫、二重枠の扉、表は横罫、ページ番号 `- 1 -`、柱あり                        |
+| `modern`    | 色を生かした軽快な紙面   | ティールの色帯の章タイトルと扉、節は色付きの帯、表は縞模様、引用は囲み、インラインコードに背景                    |
 
 ```yaml
 design:
   theme: technical
   accentColor: "#8a2be2" # technical のアクセント色だけ変える
+  code: { lineNumbers: false } # 行番号だけ外す
 ```
 
 本文や設定を編集して「保存」し、ZennとPDFをそれぞれ確認してください。Zenn向けの原稿自体は変換せず、PDF生成時だけ紙面用に変換します。

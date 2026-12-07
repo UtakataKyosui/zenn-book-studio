@@ -10,7 +10,14 @@ import {
 import { typstSource, type PrintBook } from "./typst.ts";
 
 export { parseDesign };
-export { designThemes, type DesignTheme } from "./design.ts";
+export {
+  designChoices,
+  designDefaults,
+  designThemes,
+  resolveDesign,
+  type DesignChoice,
+  type DesignTheme,
+} from "./design.ts";
 
 /** Portable inputs for the browser's isolated Wasm compiler. */
 export interface BrowserBook {

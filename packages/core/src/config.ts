@@ -1,6 +1,6 @@
 import { parse, parseDocument, stringify } from "yaml";
 import zennModel from "zenn-model";
-import { designThemes, isDesignTheme } from "./design.ts";
+import { designChoices, designThemes, isDesignTheme, type DesignChoice } from "./design.ts";
 import type { PrintDesign } from "./typst.ts";
 
 export { parseDocument, stringify };
@@ -126,15 +126,34 @@ export function parseDesign(value: unknown): PrintDesign | undefined {
     if (typeof v !== "string" || !designColor.test(v))
       throw Error(`print.yaml の ${name} は #rrggbb 形式の色で指定してください`);
   };
+  const flag = (v: unknown, name: string) => {
+    if (v !== undefined && typeof v !== "boolean")
+      throw Error(`print.yaml の ${name} は true / false で指定してください`);
+  };
+  const choice = (key: DesignChoice) => {
+    const v = design[key];
+    if (v !== undefined && !(designChoices[key] as readonly unknown[]).includes(v))
+      throw Error(
+        `print.yaml の design.${key} は ${designChoices[key].map((c) => `"${c}"`).join("・")} のいずれかで指定してください`,
+      );
+  };
   const design = object(value, "design", [
     "theme",
     "margin",
     "fontSize",
     "leading",
     "indent",
+    "paragraphSpacing",
     "headings",
     "accentColor",
+    "linkColor",
     "headingUnderline",
+    "chapterStyle",
+    "sectionStyle",
+    "quoteStyle",
+    "tableStyle",
+    "titlePage",
+    "runningHead",
     "pageNumbering",
     "code",
   ]);
@@ -153,26 +172,31 @@ export function parseDesign(value: unknown): PrintDesign | undefined {
   length(design.fontSize, "design.fontSize");
   length(design.leading, "design.leading");
   length(design.indent, "design.indent");
+  length(design.paragraphSpacing, "design.paragraphSpacing");
   if (design.headings !== undefined) {
     const headings = object(design.headings, "design.headings", ["h1", "h2", "h3"]);
     for (const key of ["h1", "h2", "h3"]) length(headings[key], "design.headings." + key);
   }
   color(design.accentColor, "design.accentColor");
-  if (design.headingUnderline !== undefined && typeof design.headingUnderline !== "boolean")
-    throw Error("print.yaml の design.headingUnderline は true / false で指定してください");
+  color(design.linkColor, "design.linkColor");
+  flag(design.headingUnderline, "design.headingUnderline");
+  flag(design.runningHead, "design.runningHead");
+  // An unquoted `1` in YAML is a number.
   if (design.pageNumbering === 1) design.pageNumbering = "1";
-  if (
-    design.pageNumbering !== undefined &&
-    !["1", "- 1 -", "none"].includes(design.pageNumbering as string)
-  )
-    throw Error(
-      'print.yaml の design.pageNumbering は "1"・"- 1 -"・none のいずれかで指定してください',
-    );
+  for (const key of Object.keys(designChoices) as DesignChoice[]) choice(key);
   if (design.code !== undefined) {
-    const code = object(design.code, "design.code", ["background", "leftBorder"]);
+    const code = object(design.code, "design.code", [
+      "background",
+      "leftBorder",
+      "fontSize",
+      "lineNumbers",
+      "inlineBackground",
+    ]);
     color(code.background, "design.code.background");
-    if (code.leftBorder !== undefined && typeof code.leftBorder !== "boolean")
-      throw Error("print.yaml の design.code.leftBorder は true / false で指定してください");
+    color(code.inlineBackground, "design.code.inlineBackground");
+    length(code.fontSize, "design.code.fontSize");
+    flag(code.leftBorder, "design.code.leftBorder");
+    flag(code.lineNumbers, "design.code.lineNumbers");
   }
   return design as PrintDesign;
 }
