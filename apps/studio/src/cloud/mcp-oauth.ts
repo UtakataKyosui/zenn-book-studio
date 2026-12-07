@@ -53,6 +53,7 @@ import {
   cookie,
   cookieValue,
   coordinatedRefresh,
+  GithubAuthError,
   encode,
   maxSessionSeconds,
   refreshMarginMs,
@@ -492,8 +493,9 @@ export function mcpDefaultHandler(studio: McpHandler): McpHandler {
 
 /**
  * Keeps the GitHub token valid for the MCP access token being issued. It renews the token when
- * it expires within {@link refreshMarginMs}, and ends the grant when that fails: the client then
- * asks the person to sign in again.
+ * it expires within {@link refreshMarginMs}. When GitHub refuses the token it ends the grant, and the
+ * client asks the person to sign in again; when GitHub cannot be reached it answers
+ * `temporarily_unavailable` and keeps the grant for a retry.
  */
 export async function exchangeMcpToken(
   options: TokenExchangeCallbackOptions<McpEnv>,
@@ -515,7 +517,13 @@ export async function exchangeMcpToken(
         githubRefreshToken: grant.refreshToken,
         githubTokenExpires: grant.tokenExpires,
       };
-    } catch {
+    } catch (error) {
+      // A grant is ended only when GitHub refused the token; otherwise the client can retry it.
+      if (error instanceof GithubAuthError && !error.rejected)
+        throw new OAuthError("temporarily_unavailable", {
+          description: "GitHub is unavailable",
+          statusCode: 503,
+        });
       throw new OAuthError("invalid_grant", { description: "GitHub login expired" });
     }
   }

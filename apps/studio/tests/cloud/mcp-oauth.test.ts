@@ -144,7 +144,9 @@ function setup(name?: string) {
 }
 
 /** GitHub as the flow sees it: one installation holding a writable and a read-only repository. */
-function stubGithub(options: { branches?: string[]; refresh?: "fail" | "ok" } = {}) {
+function stubGithub(
+  options: { branches?: string[]; refresh?: "fail" | "ok" | "down" | "unreachable" } = {},
+) {
   const repositories = [
     {
       full_name: "octo/book",
@@ -177,6 +179,10 @@ function stubGithub(options: { branches?: string[]; refresh?: "fail" | "ok" } = 
       body:
         typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, string>) : null,
     });
+    if (key === "https://github.com/login/oauth/access_token" && options.refresh === "unreachable")
+      throw new TypeError("network down");
+    if (key === "https://github.com/login/oauth/access_token" && options.refresh === "down")
+      return new Response("unavailable", { status: 503 });
     if (key === "https://github.com/login/oauth/access_token")
       return options.refresh === "fail"
         ? Response.json({ error: "bad_refresh_token" })
@@ -639,6 +645,19 @@ test("a failed GitHub renewal ends the grant so the client signs in again", asyn
     exchange("refresh_token", props({ githubTokenExpires: Date.now() - 1000 })),
     (error: unknown) => error instanceof OAuthError && error.code === "invalid_grant",
   );
+});
+
+test("a GitHub renewal that cannot reach GitHub keeps the grant and asks the client to retry", async () => {
+  for (const refresh of ["down", "unreachable"] as const) {
+    stubGithub({ refresh });
+    await assert.rejects(
+      exchange("refresh_token", props({ githubTokenExpires: Date.now() - 1000 })),
+      (error: unknown) =>
+        error instanceof OAuthError &&
+        error.code === "temporarily_unavailable" &&
+        (error.options as { statusCode?: number }).statusCode === 503,
+    );
+  }
 });
 
 test("an expiring GitHub token that cannot be renewed ends the grant", async () => {

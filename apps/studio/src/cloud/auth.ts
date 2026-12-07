@@ -128,28 +128,46 @@ export interface TokenGrant {
   expires: number;
 }
 
+/**
+ * GitHub did not give a token. `rejected` is false when retrying later may work (no connection, 5xx,
+ * 429, a body that is not JSON); true when GitHub answered and refused, so the grant is gone.
+ */
+export class GithubAuthError extends Error {
+  constructor(readonly rejected: boolean) {
+    super("GitHubの認証に失敗しました");
+  }
+}
+
 /** Posts to the token endpoint, which answers 200 with an `error` field on failure. */
 export async function requestToken(
   env: CloudEnv,
   params: Record<string, string>,
 ): Promise<TokenGrant> {
   const now = Date.now();
-  const response = await fetch(tokenUrl, {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify({
-      client_id: env.GITHUB_CLIENT_ID,
-      client_secret: env.GITHUB_CLIENT_SECRET,
-      ...params,
-    }),
-  });
-  const data = (await response.json().catch(() => ({}))) as {
+  let response: Response;
+  try {
+    response = await fetch(tokenUrl, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client_id: env.GITHUB_CLIENT_ID,
+        client_secret: env.GITHUB_CLIENT_SECRET,
+        ...params,
+      }),
+    });
+  } catch {
+    throw new GithubAuthError(false);
+  }
+  const transient = response.status >= 500 || response.status === 429;
+  const body = await response.json().catch(() => null);
+  if (transient || body === null) throw new GithubAuthError(false);
+  const data = body as {
     access_token?: string;
     expires_in?: number;
     refresh_token?: string;
     refresh_token_expires_in?: number;
   };
-  if (!response.ok || !data.access_token) throw Error("GitHubの認証に失敗しました");
+  if (!response.ok || !data.access_token) throw new GithubAuthError(true);
   const tokenExpires = data.expires_in ? now + data.expires_in * 1000 : undefined;
   if (!data.refresh_token)
     return {
@@ -194,8 +212,10 @@ export class GithubTokenRefresh {
     });
     try {
       return Response.json(await this.pending);
-    } catch {
-      return new Response(null, { status: 401 });
+    } catch (error) {
+      return new Response(null, {
+        status: error instanceof GithubAuthError && !error.rejected ? 503 : 401,
+      });
     }
   }
 
@@ -231,10 +251,15 @@ export async function coordinatedRefresh(env: CloudEnv, refreshToken: string): P
   const key = encode(
     new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(refreshToken))),
   );
-  const response = await env.GITHUB_TOKEN_REFRESH.getByName(key).fetch(
-    new Request("https://github-token-refresh.internal/", { method: "POST", body: refreshToken }),
-  );
-  if (!response.ok) throw Error("GitHubの認証に失敗しました");
+  let response: Response;
+  try {
+    response = await env.GITHUB_TOKEN_REFRESH.getByName(key).fetch(
+      new Request("https://github-token-refresh.internal/", { method: "POST", body: refreshToken }),
+    );
+  } catch {
+    throw new GithubAuthError(false);
+  }
+  if (!response.ok) throw new GithubAuthError(response.status !== 503);
   return (await response.json()) as TokenGrant;
 }
 
