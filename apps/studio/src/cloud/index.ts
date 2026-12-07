@@ -5,7 +5,8 @@
  *
  * Order of handling:
  * 1. `APP_ORIGIN` must be valid and the request must be addressed to it, for every route.
- * 2. `/token` and `/register` are rate limited per IP before they reach the provider.
+ * 2. `/token`, `/register`, `GET /authorize` and `/mcp` with a bearer token are rate limited per IP
+ *    before they reach the provider.
  * 3. The provider: `/authorize`, `/token`, `/register` and the `/.well-known/*` metadata, and `/mcp`
  *    for a request with a valid token (`mcp.ts`).
  * 4. Everything else goes to the default handler: the sign-in pages (`/auth/mcp/*`), then the web app,
@@ -18,7 +19,7 @@ import { appOriginResponse } from "./app-origin.ts";
 import { mcpApiHandler } from "./mcp.ts";
 import { createMcpOAuthProvider, type McpContext, type McpEnv } from "./mcp-oauth.ts";
 import { logWorkerError } from "./observability.ts";
-import { rateLimitOAuth } from "./rate-limit.ts";
+import { rateLimitMcpToken, rateLimitOAuth } from "./rate-limit.ts";
 import { applySecurityHeaders, cspMode } from "./security-headers.ts";
 import worker from "./worker.ts";
 
@@ -31,6 +32,7 @@ async function answer(request: Request, env: McpEnv, ctx: McpContext) {
     return (
       appOriginResponse(request, env) ??
       (await rateLimitOAuth(request, env)) ??
+      (await rateLimitMcpToken(request, env)) ??
       (await provider.fetch(request, env, ctx))
     );
   } catch (error) {
