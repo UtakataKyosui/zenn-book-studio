@@ -13,28 +13,14 @@ import {
 import { Label } from "@/components/ui/label";
 import { lintManuscript, type ManuscriptIssue } from "@/lib/manuscript-lint";
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
+import {
+  aiCheckOnSave,
+  saveCheckOnSave,
+  setAiCheckOnSave,
+  setSaveCheckOnSave,
+} from "@/lib/writing-settings";
 import { describeAutoFix, type AutoFixed } from "@/lib/auto-fix";
 import type { RepositoryLint } from "../../shared/repository-lint";
-
-const aiOnSaveKey = "zenn-studio:ai-check-on-save";
-
-/** Whether the writer asked for the AI review every time they save. Off unless they chose it. */
-export function aiCheckOnSave() {
-  try {
-    return localStorage.getItem(aiOnSaveKey) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function rememberAiCheckOnSave(value: boolean) {
-  try {
-    if (value) localStorage.setItem(aiOnSaveKey, "1");
-    else localStorage.removeItem(aiOnSaveKey);
-  } catch {
-    /* Private windows may refuse storage; the choice then lasts for this dialog only. */
-  }
-}
 
 interface Props {
   source: string;
@@ -64,9 +50,12 @@ export function SaveCheck({
   const [skipLint, setSkipLint] = useState(false);
   const [ai, setAi] = useState(aiCheckOnSave);
   const [always, setAlways] = useState(aiCheckOnSave);
+  const [hide, setHide] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
-  const available = enabled.markdownlint || enabled.textlint;
+  // Chosen when the dialog opens, so hiding the check from here only applies from the next save.
+  const [showLint] = useState(saveCheckOnSave);
+  const available = showLint && (enabled.markdownlint || enabled.textlint);
   const ready = !available || issues !== null || skipLint;
 
   useEffect(() => {
@@ -94,14 +83,28 @@ export function SaveCheck({
         checked={always}
         onChange={(event) => {
           setAlways(event.target.checked);
-          rememberAiCheckOnSave(event.target.checked);
+          setAiCheckOnSave(event.target.checked);
         }}
       />
       保存のたびに AI 校正を開く
     </Label>
   );
 
-  const lint = (
+  const hideNext = (
+    <Label className="flex items-center gap-2 font-normal">
+      <input
+        type="checkbox"
+        checked={hide}
+        onChange={(event) => {
+          setHide(event.target.checked);
+          setSaveCheckOnSave(!event.target.checked);
+        }}
+      />
+      次から Lint のチェックを表示しない（設定ページでもとに戻せます）
+    </Label>
+  );
+
+  const lint = showLint ? (
     <section aria-label="保存前のLint" className="grid gap-2 rounded-md border p-3 text-sm">
       {autoFixed && (
         <p role="status" data-testid="auto-fixed">
@@ -139,7 +142,7 @@ export function SaveCheck({
         </ol>
       )}
     </section>
-  );
+  ) : null;
 
   if (ai)
     return (
@@ -197,6 +200,7 @@ export function SaveCheck({
             </p>
           )}
           {remember}
+          {showLint && hideNext}
         </div>
         <DialogFooter className="gap-2 sm:justify-between">
           <Button variant="outline" disabled={saving} onClick={() => setAi(true)}>

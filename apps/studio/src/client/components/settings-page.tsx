@@ -6,7 +6,11 @@ import { buttonVariants, Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { followLink } from "@/lib/route";
 import {
+  aiCheckOnSave,
   autofixOnSave,
+  setAiCheckOnSave,
+  saveCheckOnSave,
+  setSaveCheckOnSave,
   parseTerms,
   setAutofixOnSave,
   setWrapTerms,
@@ -90,10 +94,15 @@ function DisplaySettings({
 function WritingSettings() {
   const [savedTerms, setSavedTerms] = useState(() => wrapTerms().join("\n"));
   const [savedAutofix, setSavedAutofix] = useState(autofixOnSave);
+  const [savedCheck, setSavedCheck] = useState(saveCheckOnSave);
+  const [savedAi, setSavedAi] = useState(aiCheckOnSave);
   const [terms, setTerms] = useState(savedTerms);
   const [autofix, setAutofix] = useState(savedAutofix);
+  const [check, setCheck] = useState(savedCheck);
+  const [ai, setAi] = useState(savedAi);
   const [saved, setSaved] = useState(false);
-  const dirty = terms !== savedTerms || autofix !== savedAutofix;
+  const dirty =
+    terms !== savedTerms || autofix !== savedAutofix || check !== savedCheck || ai !== savedAi;
   return (
     <Section id="settings-writing" title="執筆時設定">
       <form
@@ -103,10 +112,14 @@ function WritingSettings() {
           const normalized = parseTerms(terms);
           setWrapTerms(normalized);
           setAutofixOnSave(autofix);
+          setSaveCheckOnSave(check);
+          setAiCheckOnSave(ai);
           const text = normalized.join("\n");
           setTerms(text);
           setSavedTerms(text);
           setSavedAutofix(autofix);
+          setSavedCheck(check);
+          setSavedAi(ai);
           setSaved(true);
         }}
       >
@@ -139,10 +152,48 @@ function WritingSettings() {
                 setSaved(false);
               }}
             />
-            保存時に Lint の指摘を自動で修正する
+            「保存」ボタンでも Lint の指摘を自動で修正する
           </Label>
           <p className="text-sm text-muted-foreground">
             保存前チェックで見つかる指摘のうち、自動で直せるもの（表記ゆれ・箇条書きの記号・空白など）を保存の前に直します。直した内容は保存前チェックの画面に件数で表示します。
+            キーボードでは、Ctrl+S（⌘S）は自動修正も語の囲みもせずに保存し、Ctrl+Shift+S（⌘+Shift+S）は自動修正と語の囲みを行ってから保存します。
+          </p>
+        </div>
+        <div className="grid gap-2">
+          <Label className="flex items-center gap-2 font-normal">
+            <input
+              id="save-check-on-save"
+              type="checkbox"
+              checked={check}
+              onChange={(event) => {
+                setCheck(event.target.checked);
+                setSaved(false);
+              }}
+            />
+            保存前の Lint チェックを表示する
+          </Label>
+          <p className="text-sm text-muted-foreground">
+            オフにすると、保存のたびに Lint
+            の結果を確認する画面を開かず、そのまま保存します。保存前チェックの「次から Lint
+            のチェックを表示しない」でもオフになります。
+          </p>
+        </div>
+        <div className="grid gap-2">
+          <Label className="flex items-center gap-2 font-normal">
+            <input
+              id="ai-check-on-save"
+              type="checkbox"
+              checked={ai}
+              onChange={(event) => {
+                setAi(event.target.checked);
+                setSaved(false);
+              }}
+            />
+            保存のたびに AI 校正を開く
+          </Label>
+          <p className="text-sm text-muted-foreground">
+            オンにすると、保存のたびに AI 校正を直接開きます。Lint
+            のチェックを表示しない設定でも開きます。AI 校正を実行すると API 利用料が発生します。
           </p>
         </div>
         <SaveRow dirty={dirty} saved={saved} />

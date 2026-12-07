@@ -8,6 +8,7 @@ import {
 import { WritingComparison, WritingReview } from "../../shared/writing-assist.ts";
 import {
   CreateChapterResponse,
+  RenameChapterResponse,
   type GenerateWritingSuggestionBody,
   GetBookSnapshotResponse,
   GetCloudflareStatusResponse,
@@ -234,6 +235,10 @@ export const apiEffect = {
   renameBook: (from: string, to: string) => text("/api/books/rename", send("POST", { from, to })),
   deleteChapter: (slug: string, chapter: string, original: string) =>
     text("/api/chapters/delete", send("POST", { slug, chapter, original })),
+  renameChapter: (slug: string, chapter: string, to: string) =>
+    json(RenameChapterResponse, "/api/chapters/rename", send("POST", { slug, chapter, to })).pipe(
+      Effect.map(({ id }) => id),
+    ),
   createChapter: (slug: string, chapter: string, title: string) =>
     json(CreateChapterResponse, "/api/chapters", send("POST", { slug, chapter, title })).pipe(
       Effect.map(({ id }) => id),

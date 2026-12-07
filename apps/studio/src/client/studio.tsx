@@ -44,13 +44,13 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { coverBase64 } from "../shared/book-cover";
 import { fixManuscriptSource } from "@/lib/manuscript-lint";
-import { autofixOnSave, wrapTerms } from "@/lib/writing-settings";
+import { aiCheckOnSave, autofixOnSave, saveCheckOnSave, wrapTerms } from "@/lib/writing-settings";
 import { describeAutoFix, type AutoFixed } from "@/lib/auto-fix";
 import { detectImage } from "../shared/image-upload";
 import { wrapMarkFor, wrapTextareaSelection } from "@/lib/selection-wrap";
 import { VditorEditor } from "@/components/vditor-editor";
 import { WritingAssist } from "@/components/writing-assist";
-import { SaveCheck, aiCheckOnSave } from "@/components/save-check";
+import { SaveCheck } from "@/components/save-check";
 import { preservedLabel } from "@/lib/preserved-label";
 import { BookCover } from "@/components/book-cover";
 import { PrintDesign } from "@/components/print-design";
@@ -328,16 +328,25 @@ export function Studio({
     setStatus(library.data?.online ? "GitHubに保存しました" : "保存しました");
   }
 
-  function autoFixSettings() {
-    return { terms: wrapTerms(), autofix: autofixOnSave() && lintAvailable };
+  /** Whether saving a changed manuscript opens the pre-save check. */
+  function showsSaveCheck() {
+    return (saveCheckOnSave() && lintAvailable) || aiCheckOnSave();
+  }
+
+  /** `force` overrides the writer's setting: true fixes and wraps terms, false does neither. */
+  function autoFixSettings(force?: boolean) {
+    if (force === false) return { terms: [], autofix: false };
+    return { terms: wrapTerms(), autofix: (force ?? autofixOnSave()) && lintAvailable };
   }
 
   /**
    * Puts the writer's terms in backticks and applies the fixes Lint can make, so the save check and
    * the saved file both have the fixed text. Resolves with what was done, or null when nothing was.
    */
-  async function applyAutoFix(current: ManuscriptSession): Promise<AutoFixed | null> {
-    const settings = autoFixSettings();
+  async function applyAutoFix(
+    current: ManuscriptSession,
+    settings: ReturnType<typeof autoFixSettings>,
+  ): Promise<AutoFixed | null> {
     const before = current.current();
     const result = await fixManuscriptSource(before, lint, settings, new AbortController().signal);
     if (session.current !== current || current.current() !== before)
@@ -352,16 +361,16 @@ export function Studio({
   }
 
   /** Saves, first showing the pre-save check when there is Lint or the writer asked for the AI review. */
-  async function requestSave(afterSave?: () => Promise<void>, action = "保存") {
+  async function requestSave(afterSave?: () => Promise<void>, action = "保存", autoFix?: boolean) {
     const current = session.current;
     if (busyRef.current || !current) return;
     let autoFixed: AutoFixed | null = null;
-    const settings = autoFixSettings();
+    const settings = autoFixSettings(autoFix);
     if (markdownChanged(current) && (settings.terms.length > 0 || settings.autofix)) {
       busyRef.current = true;
       setBusy(true);
       try {
-        autoFixed = await applyAutoFix(current);
+        autoFixed = await applyAutoFix(current, settings);
       } catch (error) {
         setStatus(
           error instanceof Error
@@ -376,7 +385,7 @@ export function Studio({
       if (session.current !== current) return;
     }
     const source = current.current();
-    if (markdownChanged(current) && (lintAvailable || aiCheckOnSave())) {
+    if (markdownChanged(current) && showsSaveCheck()) {
       if (autoFixed) setStatus(`${describeAutoFix(autoFixed)}を適用しました（未保存）`);
       setSavePending({ session: current, source, action, afterSave, autoFixed });
       return;
@@ -414,7 +423,7 @@ export function Studio({
     if (busyRef.current) return;
     const current = session.current;
     // The pre-save check already asks before saving, so it replaces the confirmation.
-    if (current && markdownChanged(current) && (lintAvailable || aiCheckOnSave())) {
+    if (current && markdownChanged(current) && showsSaveCheck()) {
       void requestSave(() => renderPreview(pdf), "保存して表示");
       return;
     }
@@ -618,6 +627,29 @@ export function Studio({
       setStatus("本のIDを変更しました");
     });
 
+  const renameChapter = () =>
+    run(async () => {
+      if (!book || !markdown || !(await switchable())) return;
+      const chapter = active.split("/").pop()!.slice(0, -3);
+      const values = await dialogs.ask({
+        title: "章のIDを変更",
+        description:
+          "章のファイル名と本の目次の登録を変更します。ZennでのURLも変わるため、公開済みの本は注意してください。",
+        submit: "変更",
+        fields: [
+          {
+            name: "to",
+            label: "新しい章のID",
+            placeholder: chapter.replace(/^\d+\./, ""),
+          },
+        ],
+      });
+      if (!values || values.to === chapter) return;
+      const id = await api.renameChapter(book, chapter, values.to);
+      await select(id, await refresh());
+      setStatus("章のIDを変更しました");
+    });
+
   const deleteChapter = () =>
     run(async () => {
       const current = session.current;
@@ -747,15 +779,15 @@ export function Studio({
     return block && preservedLabel(block.raw);
   }, []);
 
-  const saveShortcut = useRef<() => void>(() => {});
-  saveShortcut.current = () => {
-    if (!dashboard && session.current) void requestSave();
+  const saveShortcut = useRef<(autoFix: boolean) => void>(() => {});
+  saveShortcut.current = (autoFix) => {
+    if (!dashboard && session.current) void requestSave(undefined, "保存", autoFix);
   };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "s") {
         event.preventDefault();
-        saveShortcut.current();
+        saveShortcut.current(event.shiftKey);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -910,6 +942,7 @@ export function Studio({
           return onSelect(id);
         }}
         chapterAccess={chapterAccess}
+        onRenameChapter={book ? closingOutline(renameChapter) : undefined}
       />
       {chapterAccess && (
         <p className="text-xs text-muted-foreground">
@@ -1118,8 +1151,8 @@ export function Studio({
               id="save"
               onClick={() => void requestSave()}
               disabled={busy || !active}
-              title="保存（Ctrl+S / ⌘S）"
-              aria-keyshortcuts="Control+S Meta+S"
+              title="保存（Ctrl+S / ⌘S、自動修正つきは Ctrl+Shift+S / ⌘+Shift+S）"
+              aria-keyshortcuts="Control+S Meta+S Control+Shift+S Meta+Shift+S"
             >
               <Save />
               保存

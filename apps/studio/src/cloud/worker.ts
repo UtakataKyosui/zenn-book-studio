@@ -10,6 +10,7 @@ import {
   UpdateBookCoverBody,
   UploadImageBody,
   RenameBookBody,
+  RenameChapterBody,
   SelectRepositoryBody,
   WriteSourceBody,
 } from "../shared/api.zod.ts";
@@ -60,6 +61,7 @@ import {
   parseBookConfig,
   parseDocument,
   planChapterCreation,
+  planChapterRename,
   stringify,
   validateSource as validateManuscriptSource,
   type CoverFilename,
@@ -658,6 +660,43 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
       "studio: delete chapter " + chapter,
     );
     return text("章を削除しました");
+  }
+  if (request.method === "POST" && url.pathname === "/api/chapters/rename") {
+    const data = decode(
+      RenameChapterBody,
+      await body(request),
+      () => new HttpError(400, "本・変更前と変更後の章のIDが必要です"),
+    );
+    const book = slug(data.slug);
+    if (!chapterFileStem.test(data.chapter)) throw new HttpError(400, "章のIDが正しくありません");
+    const configId = "books/" + book + "/config.yaml";
+    const original = await library.read(snapshot, configId);
+    validateSource(configId, original);
+    const plan = (() => {
+      try {
+        return planChapterRename(
+          "books/" + book + "/",
+          original,
+          library.files(snapshot),
+          data.chapter,
+          data.to,
+        );
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        throw new HttpError(error instanceof ChapterConflictError ? 409 : 400, error.message);
+      }
+    })();
+    const chapter = await library.read(snapshot, plan.from);
+    await library.commit(
+      snapshot,
+      [
+        { path: plan.from, source: null, original: chapter },
+        { path: plan.to, source: chapter, original: null },
+        ...(plan.config === null ? [] : [{ path: configId, source: plan.config, original }]),
+      ],
+      "studio: rename chapter " + data.chapter + " to " + data.to,
+    );
+    return json({ id: plan.to });
   }
   if (request.method === "POST" && url.pathname === "/api/books/rename") {
     const data = decode(

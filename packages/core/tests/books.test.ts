@@ -250,6 +250,38 @@ test("章削除は目次とファイルを更新し、古い原稿と不正な�
   assert.deepEqual(parse(library.read("books/demo/config.yaml")).chapters, ["next"]);
 });
 
+test("章のIDを変更すると、ファイルと目次の登録が移る", () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-books-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const library = openLibrary(root);
+  library.createBook("demo", "本");
+  const id = library.createChapter("demo", "intro", "はじめに");
+  library.createChapter("demo", "next", "次の章");
+  const source = library.read(id);
+  assert.throws(() => library.renameChapter("demo", "intro", "next"), /同じ章/);
+  assert.throws(() => library.renameChapter("demo", "intro", "Bad.Slug"), /1〜50文字/);
+  assert.throws(() => library.renameChapter("demo", "../intro", "start"), /ID/);
+  assert.equal(library.renameChapter("demo", "intro", "start"), "books/demo/start.md");
+  assert.ok(!library.list().includes(id));
+  assert.equal(library.read("books/demo/start.md"), source);
+  assert.deepEqual(parse(library.read("books/demo/config.yaml")).chapters, ["start", "next"]);
+});
+
+test("目次を持たない本では、章の番号を残してIDを変更する", () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-books-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const library = openLibrary(root);
+  library.save("books/demo/config.yaml", "title: 本\n", null);
+  library.save("books/demo/1.intro.md", "---\ntitle: A\n---\n", null);
+  library.save("books/demo/2.next.md", "---\ntitle: B\n---\n", null);
+  assert.throws(() => library.renameChapter("demo", "1.intro", "next"), /同じ章/);
+  assert.equal(library.renameChapter("demo", "1.intro", "start"), "books/demo/1.start.md");
+  assert.deepEqual(
+    library.list().filter((item) => item.endsWith(".md")),
+    ["books/demo/1.start.md", "books/demo/2.next.md"],
+  );
+});
+
 test("a cover.png that is not a PNG falls back to the generated title page", async () => {
   const root = mkdtempSync(join(tmpdir(), "zenn-cover-fake-"));
   mkdirSync(join(root, "books/demo"), { recursive: true });

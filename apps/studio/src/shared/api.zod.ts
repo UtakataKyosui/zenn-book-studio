@@ -502,6 +502,19 @@ export const CreateChapterResponse = zod.object({
 });
 
 /**
+ * @summary Changes a chapter's ID by moving its file and updating the book's config.yaml.
+ */
+export const RenameChapterBody = zod.object({
+  slug: zod.string(),
+  chapter: zod.string(),
+  to: zod.string(),
+});
+
+export const RenameChapterResponse = zod.object({
+  id: zod.string(),
+});
+
+/**
  * @summary Deletes a chapter file and removes it from the book's table of contents.
  */
 export const DeleteChapterBody = zod.object({

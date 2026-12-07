@@ -2,6 +2,17 @@ import { FileText, Settings } from "lucide-react";
 import { cn } from "cn";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 
 interface Props {
   /** The files of one book, or the articles. */
@@ -13,6 +24,8 @@ interface Props {
   disabled: boolean;
   onSelect: (id: string) => void;
   chapterAccess?: { free: boolean | null; onToggle: () => void };
+  /** Gives a book's chapters a right-click menu that includes changing the chapter's ID. */
+  onRenameChapter?: () => void;
 }
 
 function label(id: string, titles: Record<string, string>) {
@@ -22,7 +35,15 @@ function label(id: string, titles: Record<string, string>) {
 }
 
 /** The open book's files, or the article list: the sidebar's main navigation, always expanded. */
-export function FileTree({ files, titles = {}, active, disabled, onSelect, chapterAccess }: Props) {
+export function FileTree({
+  files,
+  titles = {},
+  active,
+  disabled,
+  onSelect,
+  chapterAccess,
+  onRenameChapter,
+}: Props) {
   // Settings first, then the manuscripts in their stored order.
   const ordered = [
     ...files.filter((id) => id.endsWith(".yaml")),
@@ -38,8 +59,8 @@ export function FileTree({ files, titles = {}, active, disabled, onSelect, chapt
             {ordered.map((id) => {
               const Icon = id.endsWith(".yaml") ? Settings : FileText;
               const name = label(id, titles);
-              return (
-                <li key={id} className="flex items-center gap-1">
+              const row = (
+                <>
                   <button
                     type="button"
                     data-id={id}
@@ -78,7 +99,64 @@ export function FileTree({ files, titles = {}, active, disabled, onSelect, chapt
                           : "有料"}
                     </Button>
                   )}
-                </li>
+                </>
+              );
+              if (!(onRenameChapter && id.endsWith(".md")))
+                return (
+                  <li key={id} className="flex items-center gap-1">
+                    {row}
+                  </li>
+                );
+              return (
+                <ContextMenu
+                  key={id}
+                  onOpenChange={(open) => {
+                    // A chapter's menu acts on the open chapter, so a right-click opens it first.
+                    if (open && id !== active && !disabled) onSelect(id);
+                  }}
+                >
+                  <ContextMenuTrigger render={<li className="flex items-center gap-1" />}>
+                    {row}
+                  </ContextMenuTrigger>
+                  <ContextMenuContent className="w-52">
+                    <ContextMenuGroup>
+                      <ContextMenuLabel>{name}</ContextMenuLabel>
+                    </ContextMenuGroup>
+                    <ContextMenuSeparator />
+                    <ContextMenuRadioGroup
+                      value={
+                        id !== active || !chapterAccess || chapterAccess.free === null
+                          ? ""
+                          : chapterAccess.free
+                            ? "free"
+                            : "paid"
+                      }
+                      onValueChange={(value) => {
+                        if (chapterAccess && (value === "free") !== chapterAccess.free)
+                          chapterAccess.onToggle();
+                      }}
+                    >
+                      <ContextMenuRadioItem
+                        closeOnClick
+                        value="paid"
+                        disabled={disabled || id !== active || chapterAccess?.free == null}
+                      >
+                        有料
+                      </ContextMenuRadioItem>
+                      <ContextMenuRadioItem
+                        closeOnClick
+                        value="free"
+                        disabled={disabled || id !== active || chapterAccess?.free == null}
+                      >
+                        無料公開
+                      </ContextMenuRadioItem>
+                    </ContextMenuRadioGroup>
+                    <ContextMenuSeparator />
+                    <ContextMenuItem disabled={disabled || id !== active} onClick={onRenameChapter}>
+                      章のIDを変更
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
               );
             })}
           </ul>

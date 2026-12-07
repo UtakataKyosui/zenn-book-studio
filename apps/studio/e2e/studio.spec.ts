@@ -385,21 +385,8 @@ test("執筆補助は未保存の本文を使い、確認した提案だけを�
   await source.fill(metadata + "未保存の本文\n");
   await page.getByRole("button", { name: "AI 執筆補助" }).click();
   const dialog = page.getByRole("dialog", { name: "AI 執筆補助" });
-  // The local CLI shows a registration command for the manuscripts it serves.
-  const guide = dialog.locator("#mcp-guide");
-  await expect(guide.getByText("ローカルで利用")).toHaveCount(0);
-  const guideTrigger = guide.getByRole("button", { name: /MCP 連携/ });
-  await guideTrigger.press("Enter");
-  await expect(guideTrigger).toHaveAttribute("aria-expanded", "true");
-  await expect(guide.getByRole("tabpanel", { name: "Claude Code" }).locator("pre")).toContainText(
-    /^claude mcp add zenn-book-studio -- \S+ \S*cli\.mjs mcp \S+$/,
-  );
-  await guide.getByRole("tab", { name: "Claude Desktop" }).click();
-  await expect(
-    guide.getByRole("tabpanel", { name: "Claude Desktop" }).locator("pre"),
-  ).toContainText('"mcpServers"');
-  await guideTrigger.press("Space");
-  await expect(guideTrigger).toHaveAttribute("aria-expanded", "false");
+  // Only the online version offers the remote MCP guide.
+  await expect(dialog.locator("#mcp-guide")).toHaveCount(0);
   await dialog.getByLabel("依頼内容").selectOption("rewrite");
   const generate = dialog.getByRole("button", { name: "提案を生成" });
   await expect(generate).toBeDisabled();
@@ -724,6 +711,39 @@ test("画面から本と章を作成し章順を登録する", async ({ page, re
   expect(library.files).not.toContain("books/new-book/intro.md");
   expect(await (await request.get("/api/source?id=books/new-book/config.yaml")).text()).toContain(
     "chapters: []",
+  );
+});
+
+test("章を右クリックして有料・無料の切り替えとIDの変更ができる", async ({ page, request }) => {
+  await page.goto("/");
+  await page.locator("#add-book").click();
+  await fill(page, { slug: "menu-book", title: "メニューの本" }, "作成");
+  await page.locator("#add-chapter").click();
+  await fill(page, { chapter: "intro", title: "最初の章" }, "追加");
+  const row = page.locator('[data-id="books/menu-book/intro.md"]');
+  const access = row.locator("..").getByRole("button", { name: "章を無料公開", exact: true });
+  await expect(access).toHaveText("有料");
+  await row.click({ button: "right" });
+  await page.getByRole("menuitemradio", { name: "無料公開", exact: true }).click();
+  await expect(access).toHaveText("無料公開");
+  await page.locator("#save").click();
+  await page
+    .getByRole("dialog", { name: "保存前チェック", exact: true })
+    .getByRole("button", { name: "保存", exact: true })
+    .click();
+  await expect(page.locator("#status")).toHaveText("保存しました");
+  expect(await (await request.get("/api/source?id=books/menu-book/intro.md")).text()).toContain(
+    "free: true",
+  );
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "章のIDを変更", exact: true }).click();
+  await fill(page, { to: "start" }, "変更");
+  await expect(page.locator("#status")).toContainText("章のIDを変更しました");
+  await expect(page.getByTestId("active-file")).toHaveText("books/menu-book/start.md");
+  const library = await (await request.get("/api/library")).json();
+  expect(library.files).not.toContain("books/menu-book/intro.md");
+  expect(await (await request.get("/api/source?id=books/menu-book/config.yaml")).text()).toMatch(
+    /chapters:\n\s+- start/,
   );
 });
 

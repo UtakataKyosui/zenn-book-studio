@@ -22,6 +22,7 @@ import {
   parseDesign,
   parsePresets,
   planChapterCreation,
+  planChapterRename,
 } from "./config.ts";
 export { parsePresets } from "./config.ts";
 export type { BookConfig } from "./config.ts";
@@ -71,6 +72,8 @@ export interface Library {
   renameBook(from: string, to: string): void;
   createChapter(slug: string, chapter: string, title: string): string;
   deleteChapter(slug: string, chapter: string, original: string): void;
+  /** Changes a chapter's ID, moving its file and updating the config. Returns the new file ID. */
+  renameChapter(slug: string, chapter: string, to: string): string;
 }
 
 export function openLibrary(directory: string): Library {
@@ -179,6 +182,31 @@ export function openLibrary(directory: string): Library {
         throw error;
       }
       rmSync(temporary);
+    },
+    renameChapter(slug: string, chapter: string, to: string) {
+      if (
+        typeof slug !== "string" ||
+        !new RegExp("^" + name + "$").test(slug) ||
+        typeof chapter !== "string" ||
+        !chapterFileStem.test(chapter) ||
+        typeof to !== "string"
+      )
+        throw Error("本または章のIDが正しくありません");
+      const dir = "books/" + slug + "/";
+      const configId = dir + "config.yaml";
+      const configSource = library.read(configId);
+      const plan = planChapterRename(dir, configSource, files(dir.slice(0, -1)), chapter, to);
+      const from = pathFor(plan.from);
+      const target = pathFor(plan.to);
+      if (existsSync(target)) throw Error("同じ章が目次に登録されています");
+      renameSync(from, target);
+      try {
+        if (plan.config !== null) library.save(configId, plan.config, configSource);
+      } catch (error) {
+        renameSync(target, from);
+        throw error;
+      }
+      return plan.to;
     },
     createChapter(slug: string, chapter: string, title: string) {
       if (

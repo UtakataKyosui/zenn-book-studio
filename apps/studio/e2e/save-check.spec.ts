@@ -305,6 +305,30 @@ test("保存すると、Lint が直せる指摘と登録した語を自動で直
   expect(writes[0]).toContain(":::details Agentic Coding\n");
 });
 
+test("Ctrl+Sは自動修正せずに、Ctrl+Shift+Sは自動修正と語の囲みをして保存する", async ({ page }) => {
+  const { writes } = await openDraft(page, false, false, false, {
+    autofix: true,
+    terms: ["Agentic Coding"],
+  });
+  const body = "---\ntitle: 検査\n---\n# 検証\n\nGithubでAgentic Codingを使います。\n\n* 項目\n";
+  await page.locator("#source").fill(body);
+  await page.keyboard.press("Control+s");
+  const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
+  await expect(dialog.getByRole("region", { name: "保存前のLint" })).toContainText("MD004", {
+    timeout: 20_000,
+  });
+  await expect(dialog.getByTestId("auto-fixed")).toHaveCount(0);
+  await expect(page.locator("#source")).toHaveValue(/\* 項目/);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press("Control+Shift+s");
+  await expect(dialog.getByTestId("auto-fixed")).toContainText("Lint の自動修正");
+  await expect(page.locator("#source")).toHaveValue(/GitHubで `Agentic Coding` を使います。/);
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+});
+
 test("自動修正を無効にして語も登録していなければ、原稿を書き換えずに指摘だけ示す", async ({
   page,
 }) => {
@@ -319,12 +343,72 @@ test("自動修正を無効にして語も登録していなければ、原稿�
   expect(writes).toHaveLength(0);
 });
 
+test("保存前チェックの「次から Lint のチェックを表示しない」を選ぶと、次の保存から確認なしで保存する", async ({
+  page,
+}) => {
+  const { writes } = await openDraft(page, false, false, false);
+  await page.locator("#source").fill("---\ntitle: 検査\n---\n# 検証\n\n一回目です。\n");
+  await page.locator("#save").click();
+  const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
+  await dialog.getByRole("checkbox", { name: /次から Lint のチェックを表示しない/ }).check();
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  await page.locator("#source").fill("---\ntitle: 検査\n---\n# 検証\n\n二回目です。\n");
+  await page.locator("#save").click();
+  await expect(page.locator("#status")).toHaveText("保存しました");
+  expect(writes).toHaveLength(2);
+  await expect(dialog).toHaveCount(0);
+});
+
+test("設定ページでLint のチェックとAI校正の表示を別々に切り替えられる", async ({ page }) => {
+  const { writes } = await openDraft(page, false, false, false);
+  await page.getByRole("link", { name: "設定", exact: true }).click();
+  const check = page.getByLabel("保存前の Lint チェックを表示する");
+  await expect(check).toBeChecked();
+  await check.uncheck();
+  const writing = page.getByRole("region", { name: "執筆時設定" });
+  await writing.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(writing.getByRole("status")).toHaveText("保存しました");
+  await page.getByRole("link", { name: "編集に戻る" }).click();
+  await page.locator("#source").fill("---\ntitle: 検査\n---\n# 検証\n\n本文です。\n");
+  await page.locator("#save").click();
+  await expect(page.locator("#status")).toHaveText("保存しました");
+  expect(writes).toHaveLength(1);
+  await page.getByRole("link", { name: "設定", exact: true }).click();
+  await page.getByLabel("保存前の Lint チェックを表示する").check();
+  await writing.getByRole("button", { name: "保存", exact: true }).click();
+  await page.getByRole("link", { name: "編集に戻る" }).click();
+  await page.locator("#source").fill("---\ntitle: 検査\n---\n# 検証\n\n本文です。再び。\n");
+  await page.locator("#save").click();
+  await expect(page.getByRole("dialog", { name: "保存前チェック", exact: true })).toBeVisible();
+});
+
+test("Lint のチェックを表示しなくても、AI校正を開く設定ならAI校正の画面が開く", async ({
+  page,
+}) => {
+  const { writes } = await openDraft(page, false, false, false);
+  await page.getByRole("link", { name: "設定", exact: true }).click();
+  await page.getByLabel("保存前の Lint チェックを表示する").uncheck();
+  await page.getByLabel("保存のたびに AI 校正を開く").check();
+  const writing = page.getByRole("region", { name: "執筆時設定" });
+  await writing.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(writing.getByRole("status")).toHaveText("保存しました");
+  await page.getByRole("link", { name: "編集に戻る" }).click();
+  await page.locator("#source").fill("---\ntitle: 検査\n---\n# 検証\n\n本文です。\n");
+  await page.locator("#save").click();
+  const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
+  await expect(dialog.getByRole("region", { name: "保存前のLint" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "yomiyasu・tsuzuriでチェック" })).toBeVisible();
+  expect(writes).toHaveLength(0);
+});
+
 test("設定ページで登録した語を覚え、保存のたびに囲む", async ({ page }) => {
   const { writes } = await openDraft(page, false, false, false, { autofix: false });
   await page.getByRole("link", { name: "設定", exact: true }).click();
   const terms = page.getByLabel("保存時にバッククォートで囲む語");
   await terms.fill("Agentic Coding\n\nMCP\n`無効`\nMCP");
-  await expect(page.getByLabel("保存時に Lint の指摘を自動で修正する")).not.toBeChecked();
+  await expect(page.getByLabel("「保存」ボタンでも Lint の指摘を自動で修正する")).not.toBeChecked();
   const writing = page.getByRole("region", { name: "執筆時設定" });
   await writing.getByRole("button", { name: "保存", exact: true }).click();
   await expect(writing.getByRole("status")).toHaveText("保存しました");
