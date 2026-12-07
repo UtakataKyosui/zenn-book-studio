@@ -280,7 +280,9 @@ test("保存すると、Lint が直せる指摘と登録した語を自動で直
   });
   await page
     .locator("#source")
-    .fill("---\ntitle: 検査\n---\n# 検証\n\nGithubでAgentic Codingを使います。\n\n* 項目\n");
+    .fill(
+      "---\ntitle: 検査\n---\n# 検証\n\nGithubでAgentic Codingを使います。\n\n:::details Agentic Coding\n補足です。\n:::\n\n* 項目\n",
+    );
   await page.locator("#save").click();
   const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
   await expect(dialog.getByTestId("auto-fixed")).toContainText("語の囲み 1 件");
@@ -299,6 +301,8 @@ test("保存すると、Lint が直せる指摘と登録した語を自動で直
   expect(writes).toHaveLength(1);
   expect(writes[0]).toContain("GitHubで `Agentic Coding` を使います。");
   expect(writes[0]).toContain("- 項目");
+  // The title of a details block is shown as plain text, so the term there is left alone.
+  expect(writes[0]).toContain(":::details Agentic Coding\n");
 });
 
 test("自動修正を無効にして語も登録していなければ、原稿を書き換えずに指摘だけ示す", async ({

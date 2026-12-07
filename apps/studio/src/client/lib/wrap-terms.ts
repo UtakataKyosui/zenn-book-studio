@@ -40,18 +40,31 @@ interface RuleContext {
   report: (node: unknown, error: unknown) => void;
   fixer: { replaceTextRange: (range: [number, number], text: string) => unknown };
   locator: { range: (range: [number, number]) => unknown };
-  getSource: (node: unknown) => string;
+  /** The text of a node, or of the whole document without an argument. */
+  getSource: (node?: unknown) => string;
 }
 
 interface StrNode {
   value: string;
+  range: [number, number];
+}
+
+/** The opening line of a Zenn details block, whose rest is the block's title. */
+const detailsTitleLine = /^:{3,}\s*details(?:\s|$)/;
+
+/** Whether the character at `index` of the document is on the title line of a `:::details` block. */
+function isDetailsTitle(document: string, index: number) {
+  const lineStart = document.lastIndexOf("\n", index - 1) + 1;
+  const lineEnd = document.indexOf("\n", index);
+  return detailsTitleLine.test(document.slice(lineStart, lineEnd === -1 ? undefined : lineEnd));
 }
 
 export const wrapTermsRuleId = "wrap-terms";
 
 /**
  * A textlint rule whose only job is its fix: it puts the writer's terms between backticks. It runs
- * on text nodes, so code, front matter and terms that are already in code are never touched.
+ * on text nodes, so code, front matter and terms that are already in code are never touched. The
+ * title of a `:::details` block is left as it is.
  */
 export function wrapTermsRule(terms: string[]) {
   const reporter = (context: RuleContext) => {
@@ -60,7 +73,11 @@ export function wrapTermsRule(terms: string[]) {
       [Syntax.Str](node: StrNode) {
         // Escapes and entities make the source differ from the text; offsets would not line up.
         if (getSource(node) !== node.value) return;
+        const document = getSource();
         for (const { start, term } of findTerms(node.value, terms)) {
+          // A details title is shown as plain text in the summary line, so a term there stays as typed.
+          // One text node can hold several lines, so each match is checked on its own line.
+          if (isDetailsTitle(document, node.range[0] + start)) continue;
           const end = start + term.length;
           report(
             node,
