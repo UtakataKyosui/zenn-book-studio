@@ -7,12 +7,16 @@
   "scripts": {
     "ready": "vp run -r build && vp check && vp run -r test",
     "dev": "vp run @utakatakyosui/zenn-book-studio#dev",
+    "docs:dev": "blume dev",
+    "docs:build": "blume build",
+    "docs:validate": "blume validate",
     "lint:md": "markdownlint-cli2",
     "lint:md:fix": "markdownlint-cli2 --fix",
     "lint:text": "textlint",
     "lint:text:fix": "textlint --fix"
   },
   "devDependencies": {
+    "blume": "catalog:",
     "markdown-it-footnote": "^4.0.0",
     "markdownlint-cli2": "^0.24.2",
     "textlint": "^16.1.3",

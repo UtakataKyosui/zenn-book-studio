@@ -41,4 +41,4 @@ vp run dev
 - 画面を変えるときは、`vp run @utakatakyosui/zenn-book-studio#test:e2e` で画面を確認します
 - 原稿のサンプルを変えるときは、`pnpm lint:md` と `pnpm lint:text` を通します
 
-CI の内容は [README.md](README.md#ci) を参照してください。
+CI の内容は [README.md](https://utakatakyosui.github.io/zenn-book-studio/ci) を参照してください。

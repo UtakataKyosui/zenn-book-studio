@@ -21,6 +21,7 @@ catalog:
   "@types/mdast": ^4.0.4
   "@types/node": ^26.6.11
   agents: 0.34.1
+  blume: 2.2.6
   cf: 1.0.0-rc.6
   cn: ^0.5.2
   effect: ^4.1.7

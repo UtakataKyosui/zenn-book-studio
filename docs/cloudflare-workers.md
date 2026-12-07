@@ -154,7 +154,7 @@ AI 執筆補助の Workers AI のモデルは、Worker の `AI` バインディ�
 ## リモートMCP
 
 `<APP_ORIGIN>/mcp`（Streamable HTTP）が、MCPクライアントから使えるエンドポイントです。ローカルに何も入れなくても、自分のリポジトリの記事や本をClaude Codeなどのクライアント越しに読み、推敲や続きの執筆をさせられます。
-言語モデルを呼ぶのはクライアントで、Workerはsampling（サーバーからクライアントへのモデル呼び出しの依頼）を使いません。ローカル版（stdio）との違いは、認証があること、書き込みがPRまでであること、`fetch_linked_pages` がないことです。ローカル版は [packages/mcp/README.md](../packages/mcp/README.md) を参照してください。
+言語モデルを呼ぶのはクライアントで、Workerはsampling（サーバーからクライアントへのモデル呼び出しの依頼）を使いません。ローカル版（stdio）との違いは、認証があること、書き込みがPRまでであること、`fetch_linked_pages` がないことです。ローカル版は [packages/mcp/README.md](https://github.com/UtakataKyosui/zenn-book-studio/blob/main/packages/mcp/README.md) を参照してください。
 
 ### 認証
 
