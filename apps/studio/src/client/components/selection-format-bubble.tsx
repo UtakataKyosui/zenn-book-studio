@@ -18,7 +18,7 @@ const FORMATS: { name: string; label: string; icon: LucideIcon }[] = [
   { name: "link", label: "リンク", icon: Link },
 ];
 
-/** Waits for the selection to settle, so the bubble does not chase a handle being dragged. */
+/** Waits for the selection to settle, so the bubble does not chase a handle or a mouse drag. */
 const settleDelay = 200;
 
 const touchQuery = "(pointer: coarse)";
@@ -117,15 +117,15 @@ interface Props {
 }
 
 /**
- * Format buttons next to the selected text on touch screens, where the toolbar above the editor is
- * out of reach or hidden behind the keyboard. The OS menu sits above the selection, so this appears
- * below it.
+ * Format buttons next to the selected text. On touch screens the toolbar above the editor is out of
+ * reach or hidden behind the keyboard, and the OS menu sits above the selection, so the buttons
+ * appear below it. With a mouse they appear above it.
  */
 export function SelectionFormatBubble({ host, disabled }: Props) {
   const touch = useSyncExternalStore(subscribeTouch, isTouch, () => false);
   const [selected, setSelected] = useState<Selected | null>(null);
   const bubble = useRef<HTMLDivElement>(null);
-  const active = touch && !disabled;
+  const active = !disabled;
 
   useEffect(() => {
     if (!active) {
@@ -177,12 +177,14 @@ export function SelectionFormatBubble({ host, disabled }: Props) {
       last: selected.last,
       bubble: { width, height },
       viewport: visibleArea(),
+      // A mouse has no OS menu or handles to stay clear of, so the bubble sits just above the text.
+      ...(touch ? {} : { prefer: "above" as const, aboveGap: 8, belowGap: 8 }),
     });
     element.style.top = `${place.top}px`;
     element.style.left = `${place.left}px`;
     element.dataset.placement = place.placement;
     element.style.visibility = "visible";
-  }, [selected]);
+  }, [selected, touch]);
 
   if (!active || !selected) return null;
   return createPortal(
@@ -204,10 +206,12 @@ export function SelectionFormatBubble({ host, disabled }: Props) {
           tabIndex={-1}
           aria-label={label}
           data-format={name}
-          className="grid size-11 place-items-center rounded-md active:bg-accent"
+          className={`grid place-items-center rounded-md hover:bg-accent active:bg-accent ${
+            touch ? "size-11" : "size-8"
+          }`}
           onClick={() => host.current && applyFormat(host.current, name)}
         >
-          <Icon className="size-5" aria-hidden="true" />
+          <Icon className={touch ? "size-5" : "size-4"} aria-hidden="true" />
         </button>
       ))}
     </div>,

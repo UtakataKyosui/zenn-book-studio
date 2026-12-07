@@ -190,13 +190,61 @@ for (const [name, device] of [
   });
 }
 
-test("ポインタが細かいデスクトップでは Tooltip を出さない", async ({ page }) => {
+test("ポインタが細かいデスクトップでも、選択範囲の上に書式の Tooltip が出る", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
   await page.locator('[data-id="books/demo/intro.md"]').click();
   await expect(surface(page)).toContainText("本文です。");
-  await select(page, "本文です");
-  await page.waitForTimeout(500);
   await expect(bubble(page)).toHaveCount(0);
+  await select(page, "本文です");
+  await expect(bubble(page)).toBeVisible();
+  await expect(bubble(page)).toHaveAttribute("data-placement", "above");
+  const selection = await selectionBox(page);
+  const tooltip = await box(page, '[data-testid="selection-format-bubble"]');
+  expect(tooltip.y + tooltip.height).toBeLessThanOrEqual(selection.top);
+
+  await bubble(page).getByRole("button", { name: "太字" }).click();
+  await expect(surface(page).locator("strong, b")).toHaveText("本文です");
+});
+
+test.describe("選択した文字を * と ` で囲む", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+    await page.locator('[data-id="books/demo/intro.md"]').click();
+    await expect(surface(page)).toContainText("本文です。");
+  });
+
+  test("WYSIWYG では * で斜体、` でインラインコードになる", async ({ page }) => {
+    await select(page, "本文です");
+    await page.keyboard.press("*");
+    await expect(surface(page).locator("em, i")).toHaveText("本文です");
+
+    await select(page, "。");
+    await page.keyboard.press("`");
+    await expect(surface(page).locator("code").filter({ hasText: "。" })).toHaveCount(1);
+  });
+
+  test("Markdown ソースでは選択した文字の両端に同じ文字が付く", async ({ page }) => {
+    await page.locator("#source-mode").click();
+    const source = page.getByLabel("原稿ソース");
+    await source.evaluate((element) => {
+      const area = element as unknown as {
+        value: string;
+        focus(): void;
+        setSelectionRange(start: number, end: number): void;
+      };
+      const start = area.value.indexOf("本文です");
+      area.focus();
+      area.setSelectionRange(start, start + 4);
+    });
+    await page.keyboard.press("*");
+    await expect(source).toHaveValue(/\*本文です\*/);
+    await page.keyboard.press("*");
+    await expect(source).toHaveValue(/\*\*本文です\*\*/);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(source).toHaveValue(/\*本文です\*/);
+  });
 });

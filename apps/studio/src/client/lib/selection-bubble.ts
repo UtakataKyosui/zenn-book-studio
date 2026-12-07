@@ -24,6 +24,8 @@ export interface BubblePlacementInput {
   aboveGap?: number;
   /** Distance kept from every edge of the visible area. */
   margin?: number;
+  /** The side tried first. Defaults to below, which keeps clear of the OS menu on touch screens. */
+  prefer?: "below" | "above";
 }
 
 export interface BubblePlacement {
@@ -56,23 +58,26 @@ export function placeBubble(input: BubblePlacementInput): BubblePlacement {
   const minTop = viewport.top + margin;
   const maxTop = viewport.top + viewport.height - margin - bubble.height;
 
-  const belowTop = last.bottom + belowGap;
-  if (belowTop <= maxTop) {
+  const below = (): BubblePlacement | null => {
+    const top = last.bottom + belowGap;
+    if (top > maxTop) return null;
     return {
-      top: belowTop,
+      top,
       left: clamp((last.left + last.right - bubble.width) / 2, minLeft, maxLeft),
       placement: "below",
     };
-  }
-
-  const aboveTop = first.top - aboveGap - bubble.height;
-  if (aboveTop >= minTop) {
+  };
+  const above = (): BubblePlacement | null => {
+    const top = first.top - aboveGap - bubble.height;
+    if (top < minTop) return null;
     return {
-      top: aboveTop,
+      top,
       left: clamp((first.left + first.right - bubble.width) / 2, minLeft, maxLeft),
       placement: "above",
     };
-  }
+  };
+  const fitted = input.prefer === "above" ? (above() ?? below()) : (below() ?? above());
+  if (fitted) return fitted;
 
   return {
     top: clamp(maxTop, minTop, maxTop),
