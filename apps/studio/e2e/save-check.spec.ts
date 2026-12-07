@@ -343,14 +343,14 @@ test("自動修正を無効にして語も登録していなければ、原稿�
   expect(writes).toHaveLength(0);
 });
 
-test("保存前チェックの「次は表示しない」を選ぶと、次の保存から確認なしで保存する", async ({
+test("保存前チェックの「次から Lint のチェックを表示しない」を選ぶと、次の保存から確認なしで保存する", async ({
   page,
 }) => {
   const { writes } = await openDraft(page, false, false, false);
   await page.locator("#source").fill("---\ntitle: 検査\n---\n# 検証\n\n一回目です。\n");
   await page.locator("#save").click();
   const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
-  await dialog.getByRole("checkbox", { name: /次は表示しない/ }).check();
+  await dialog.getByRole("checkbox", { name: /次から Lint のチェックを表示しない/ }).check();
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(writes).toHaveLength(1);
@@ -361,10 +361,10 @@ test("保存前チェックの「次は表示しない」を選ぶと、次の�
   await expect(dialog).toHaveCount(0);
 });
 
-test("設定ページで保存前チェックの表示を切り替えられる", async ({ page }) => {
+test("設定ページでLint のチェックとAI校正の表示を別々に切り替えられる", async ({ page }) => {
   const { writes } = await openDraft(page, false, false, false);
   await page.getByRole("link", { name: "設定", exact: true }).click();
-  const check = page.getByLabel("保存前チェック（Lint・AI 校正）を表示する");
+  const check = page.getByLabel("保存前の Lint チェックを表示する");
   await expect(check).toBeChecked();
   await check.uncheck();
   const writing = page.getByRole("region", { name: "執筆時設定" });
@@ -376,12 +376,31 @@ test("設定ページで保存前チェックの表示を切り替えられる",
   await expect(page.locator("#status")).toHaveText("保存しました");
   expect(writes).toHaveLength(1);
   await page.getByRole("link", { name: "設定", exact: true }).click();
-  await page.getByLabel("保存前チェック（Lint・AI 校正）を表示する").check();
+  await page.getByLabel("保存前の Lint チェックを表示する").check();
   await writing.getByRole("button", { name: "保存", exact: true }).click();
   await page.getByRole("link", { name: "編集に戻る" }).click();
   await page.locator("#source").fill("---\ntitle: 検査\n---\n# 検証\n\n本文です。再び。\n");
   await page.locator("#save").click();
   await expect(page.getByRole("dialog", { name: "保存前チェック", exact: true })).toBeVisible();
+});
+
+test("Lint のチェックを表示しなくても、AI校正を開く設定ならAI校正の画面が開く", async ({
+  page,
+}) => {
+  const { writes } = await openDraft(page, false, false, false);
+  await page.getByRole("link", { name: "設定", exact: true }).click();
+  await page.getByLabel("保存前の Lint チェックを表示する").uncheck();
+  await page.getByLabel("保存のたびに AI 校正を開く").check();
+  const writing = page.getByRole("region", { name: "執筆時設定" });
+  await writing.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(writing.getByRole("status")).toHaveText("保存しました");
+  await page.getByRole("link", { name: "編集に戻る" }).click();
+  await page.locator("#source").fill("---\ntitle: 検査\n---\n# 検証\n\n本文です。\n");
+  await page.locator("#save").click();
+  const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
+  await expect(dialog.getByRole("region", { name: "保存前のLint" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "yomiyasu・tsuzuriでチェック" })).toBeVisible();
+  expect(writes).toHaveLength(0);
 });
 
 test("設定ページで登録した語を覚え、保存のたびに囲む", async ({ page }) => {

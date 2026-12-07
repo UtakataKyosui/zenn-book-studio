@@ -6,7 +6,9 @@ import { buttonVariants, Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { followLink } from "@/lib/route";
 import {
+  aiCheckOnSave,
   autofixOnSave,
+  setAiCheckOnSave,
   saveCheckOnSave,
   setSaveCheckOnSave,
   parseTerms,
@@ -93,11 +95,14 @@ function WritingSettings() {
   const [savedTerms, setSavedTerms] = useState(() => wrapTerms().join("\n"));
   const [savedAutofix, setSavedAutofix] = useState(autofixOnSave);
   const [savedCheck, setSavedCheck] = useState(saveCheckOnSave);
+  const [savedAi, setSavedAi] = useState(aiCheckOnSave);
   const [terms, setTerms] = useState(savedTerms);
   const [autofix, setAutofix] = useState(savedAutofix);
   const [check, setCheck] = useState(savedCheck);
+  const [ai, setAi] = useState(savedAi);
   const [saved, setSaved] = useState(false);
-  const dirty = terms !== savedTerms || autofix !== savedAutofix || check !== savedCheck;
+  const dirty =
+    terms !== savedTerms || autofix !== savedAutofix || check !== savedCheck || ai !== savedAi;
   return (
     <Section id="settings-writing" title="執筆時設定">
       <form
@@ -108,11 +113,13 @@ function WritingSettings() {
           setWrapTerms(normalized);
           setAutofixOnSave(autofix);
           setSaveCheckOnSave(check);
+          setAiCheckOnSave(ai);
           const text = normalized.join("\n");
           setTerms(text);
           setSavedTerms(text);
           setSavedAutofix(autofix);
           setSavedCheck(check);
+          setSavedAi(ai);
           setSaved(true);
         }}
       >
@@ -163,11 +170,30 @@ function WritingSettings() {
                 setSaved(false);
               }}
             />
-            保存前チェック（Lint・AI 校正）を表示する
+            保存前の Lint チェックを表示する
           </Label>
           <p className="text-sm text-muted-foreground">
-            オフにすると、保存のたびに保存前チェックを開かず、そのまま保存します。保存前チェックの「次は表示しない」でもオフになります。AI
-            校正を実行すると API 利用料が発生します。
+            オフにすると、保存のたびに Lint
+            の結果を確認する画面を開かず、そのまま保存します。保存前チェックの「次から Lint
+            のチェックを表示しない」でもオフになります。
+          </p>
+        </div>
+        <div className="grid gap-2">
+          <Label className="flex items-center gap-2 font-normal">
+            <input
+              id="ai-check-on-save"
+              type="checkbox"
+              checked={ai}
+              onChange={(event) => {
+                setAi(event.target.checked);
+                setSaved(false);
+              }}
+            />
+            保存のたびに AI 校正を開く
+          </Label>
+          <p className="text-sm text-muted-foreground">
+            オンにすると、保存のたびに AI 校正を直接開きます。Lint
+            のチェックを表示しない設定でも開きます。AI 校正を実行すると API 利用料が発生します。
           </p>
         </div>
         <SaveRow dirty={dirty} saved={saved} />

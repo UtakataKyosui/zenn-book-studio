@@ -13,7 +13,12 @@ import {
 import { Label } from "@/components/ui/label";
 import { lintManuscript, type ManuscriptIssue } from "@/lib/manuscript-lint";
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
-import { aiCheckOnSave, setAiCheckOnSave, setSaveCheckOnSave } from "@/lib/writing-settings";
+import {
+  aiCheckOnSave,
+  saveCheckOnSave,
+  setAiCheckOnSave,
+  setSaveCheckOnSave,
+} from "@/lib/writing-settings";
 import { describeAutoFix, type AutoFixed } from "@/lib/auto-fix";
 import type { RepositoryLint } from "../../shared/repository-lint";
 
@@ -48,7 +53,9 @@ export function SaveCheck({
   const [hide, setHide] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
-  const available = enabled.markdownlint || enabled.textlint;
+  // Chosen when the dialog opens, so hiding the check from here only applies from the next save.
+  const [showLint] = useState(saveCheckOnSave);
+  const available = showLint && (enabled.markdownlint || enabled.textlint);
   const ready = !available || issues !== null || skipLint;
 
   useEffect(() => {
@@ -93,11 +100,11 @@ export function SaveCheck({
           setSaveCheckOnSave(!event.target.checked);
         }}
       />
-      次は表示しない（設定ページでもとに戻せます）
+      次から Lint のチェックを表示しない（設定ページでもとに戻せます）
     </Label>
   );
 
-  const lint = (
+  const lint = showLint ? (
     <section aria-label="保存前のLint" className="grid gap-2 rounded-md border p-3 text-sm">
       {autoFixed && (
         <p role="status" data-testid="auto-fixed">
@@ -135,7 +142,7 @@ export function SaveCheck({
         </ol>
       )}
     </section>
-  );
+  ) : null;
 
   if (ai)
     return (
@@ -152,7 +159,6 @@ export function SaveCheck({
             <>
               {lint}
               {remember}
-              {hideNext}
             </>
           ),
         }}
@@ -194,7 +200,7 @@ export function SaveCheck({
             </p>
           )}
           {remember}
-          {hideNext}
+          {showLint && hideNext}
         </div>
         <DialogFooter className="gap-2 sm:justify-between">
           <Button variant="outline" disabled={saving} onClick={() => setAi(true)}>

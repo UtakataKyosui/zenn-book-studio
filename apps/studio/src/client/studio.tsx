@@ -330,7 +330,7 @@ export function Studio({
 
   /** Whether saving a changed manuscript opens the pre-save check. */
   function showsSaveCheck() {
-    return saveCheckOnSave() && (lintAvailable || aiCheckOnSave());
+    return (saveCheckOnSave() && lintAvailable) || aiCheckOnSave();
   }
 
   /** `force` overrides the writer's setting: true fixes and wraps terms, false does neither. */
