@@ -24,7 +24,7 @@
  * comparing the `revision` the client read with the file being written: `create_…` compares with
  * the chosen branch, `append_…` with the head of the pull request.
  *
- * Rate limit. Each HTTP request counts against `API_RATE_LIMIT_USER`, keyed by the GitHub user ID.
+ * Rate limit. Each HTTP request counts against `API_RATE_LIMIT_MCP`, keyed by the GitHub user ID.
  */
 import { createMcpHandler, type CallToolResult } from "@modelcontextprotocol/server";
 import {

@@ -31,6 +31,9 @@ export const isNotFound = (error: unknown) =>
 /** Titles are read one file at a time; this bounds how many reads a listing has in flight. */
 export const listingConcurrency = 8;
 
+/** A listing reads the title of at most this many manuscripts; the rest are left out, not read. */
+export const listingLimit = 100;
+
 /** Maps `items` with at most `limit` calls of `fn` running at once, keeping the order. */
 export async function mapLimit<T, R>(
   items: readonly T[],

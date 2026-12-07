@@ -58,12 +58,12 @@ test("上限を超えた /api への要求は 429 と Retry-After を返す", as
 test("MCP の要求は GitHub のユーザー ID だけで数え、IP では数えない", async () => {
   const user = limiter(1);
   const ip = limiter(0);
-  const limited = { ...env, API_RATE_LIMIT_USER: user.binding, API_RATE_LIMIT_IP: ip.binding };
+  const limited = { ...env, API_RATE_LIMIT_MCP: user.binding, API_RATE_LIMIT_IP: ip.binding };
   const request = api("/mcp");
   assert.equal(await rateLimitMcp(request, limited, 42), null);
   const response = await rateLimitMcp(request, limited, 42);
   assert.equal(response?.status, 429);
-  assert.equal(response?.headers.get("Retry-After"), String(apiRateLimits.user.simple.period));
+  assert.equal(response?.headers.get("Retry-After"), String(apiRateLimits.mcp.simple.period));
   assert.deepEqual(user.keys, ["42", "42"]);
   assert.deepEqual(ip.keys, []);
   // The limiter is optional, as for /api.

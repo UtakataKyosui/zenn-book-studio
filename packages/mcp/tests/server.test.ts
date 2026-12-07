@@ -509,6 +509,24 @@ test("PR ツールを持つサーバーは、承認後の案内をファイル�
   expect(local).not.toContain("create_manuscript_pull_request");
 });
 
+test("原稿が上限を超えると、一覧は上限まででタイトルを読むのをやめ、truncated を返す", async () => {
+  await client.close();
+  const files: Record<string, string> = {};
+  for (let index = 0; index < 120; index++)
+    files[`articles/n${index}.md`] = `---\ntitle: 記事${index}\n---\n\n本文\n`;
+  const { source } = memorySource(files, "「です・ます」で書く");
+  await connectTo(createStudioMcpServer({ source }));
+
+  const list = await call("list_manuscripts");
+  expect(list.structuredContent?.manuscripts).toHaveLength(100);
+  expect(list.structuredContent?.total).toBe(120);
+  expect(list.structuredContent?.truncated).toBe(true);
+  const resources = await client.listResources();
+  expect(
+    resources.resources.filter((resource) => resource.uri.startsWith("zenn-studio://manuscripts/")),
+  ).toHaveLength(100);
+});
+
 test("非同期の source でも一覧・取得・リソース・保存前チェックが動き、一覧の読み取りは並列数が上限で抑えられる", async () => {
   await client.close();
   const files: Record<string, string> = { "articles/hello.md": article };

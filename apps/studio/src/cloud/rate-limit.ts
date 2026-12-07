@@ -10,6 +10,7 @@ export interface RateLimitEnv {
   API_RATE_LIMIT_USER?: RateLimiter;
   API_RATE_LIMIT_IP?: RateLimiter;
   API_RATE_LIMIT_USER_BACKGROUND?: RateLimiter;
+  API_RATE_LIMIT_MCP?: RateLimiter;
 }
 
 /**
@@ -23,6 +24,7 @@ export const apiRateLimits = {
   user: { namespace: "134001", simple: { limit: 30, period: 60 } },
   background: { namespace: "134003", simple: { limit: 120, period: 60 } },
   ip: { namespace: "134002", simple: { limit: 120, period: 60 } },
+  mcp: { namespace: "134004", simple: { limit: 60, period: 60 } },
 } as const;
 
 /** The caller is identified by the GitHub user ID once signed in; an unauthenticated request has only its IP. */
@@ -30,7 +32,11 @@ export interface RateLimitCaller {
   user?: string | number | null;
 }
 
-type Check = readonly [scope: "ip" | "user", limiter: RateLimiter | undefined, key: string | null];
+type Check = readonly [
+  scope: "ip" | "user" | "mcp",
+  limiter: RateLimiter | undefined,
+  key: string | null,
+];
 
 /** Answers 429 for the first check that is over its limit; a limiter that is missing or fails never blocks. */
 async function rejectOverLimit(request: Request, checks: Check[], background: boolean) {
@@ -84,10 +90,11 @@ export async function rateLimitApi(
 }
 
 /**
- * Counts a request to the MCP endpoint against the same per-user limit as /api/*, keyed by the
- * GitHub user ID. There is no per-IP limit: hosted MCP clients share addresses, and a request
- * only reaches the endpoint with a valid token.
+ * Counts a request to the MCP endpoint against its own per-user limit, keyed by the GitHub user ID,
+ * so that `initialize` and `tools/list` of an MCP client do not use up the quota of the web app.
+ * There is no per-IP limit: hosted MCP clients share addresses, and a request only reaches the
+ * endpoint with a valid token.
  */
 export function rateLimitMcp(request: Request, env: RateLimitEnv, user: string | number) {
-  return rejectOverLimit(request, [["user", env.API_RATE_LIMIT_USER, String(user)]], false);
+  return rejectOverLimit(request, [["mcp", env.API_RATE_LIMIT_MCP, String(user)]], false);
 }

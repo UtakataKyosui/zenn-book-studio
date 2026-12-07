@@ -26,7 +26,13 @@ import {
   titleOf,
   toolError,
 } from "./shared.ts";
-import { type FetchLinks, listingConcurrency, mapLimit, type ManuscriptSource } from "./source.ts";
+import {
+  type FetchLinks,
+  listingConcurrency,
+  listingLimit,
+  mapLimit,
+  type ManuscriptSource,
+} from "./source.ts";
 import { registerWriting } from "./writing.ts";
 
 export type { FetchLinks, ManuscriptSource } from "./source.ts";
@@ -109,12 +115,21 @@ export function createStudioMcpServer({
       annotations: readOnly,
     },
     async () => {
-      const manuscripts = await mapLimit(await source.list(), listingConcurrency, async (id) => ({
-        id,
-        kind: kindOf(id),
-        title: await titleOf(source, id),
-      }));
-      return json({ manuscripts });
+      const ids = await source.list();
+      const manuscripts = await mapLimit(
+        ids.slice(0, listingLimit),
+        listingConcurrency,
+        async (id) => ({
+          id,
+          kind: kindOf(id),
+          title: await titleOf(source, id),
+        }),
+      );
+      return json(
+        ids.length > listingLimit
+          ? { manuscripts, total: ids.length, truncated: true }
+          : { manuscripts },
+      );
     },
   );
 
@@ -331,12 +346,16 @@ export function createStudioMcpServer({
     "manuscript",
     new ResourceTemplate("zenn-studio://manuscripts/{+id}", {
       list: async () => ({
-        resources: await mapLimit(await source.list(), listingConcurrency, async (id) => ({
-          uri: manuscriptUri(id),
-          name: id,
-          title: await titleOf(source, id),
-          mimeType: id.endsWith(".yaml") ? "application/yaml" : "text/markdown",
-        })),
+        resources: await mapLimit(
+          (await source.list()).slice(0, listingLimit),
+          listingConcurrency,
+          async (id) => ({
+            uri: manuscriptUri(id),
+            name: id,
+            title: await titleOf(source, id),
+            mimeType: id.endsWith(".yaml") ? "application/yaml" : "text/markdown",
+          }),
+        ),
       }),
       complete: {
         id: async (value) => (await source.list()).filter((id) => id.startsWith(value)),

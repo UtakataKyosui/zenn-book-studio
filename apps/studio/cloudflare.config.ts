@@ -31,6 +31,7 @@ export default defineConfig({
       API_RATE_LIMIT_USER: bindings.rateLimit(apiRateLimits.user),
       API_RATE_LIMIT_USER_BACKGROUND: bindings.rateLimit(apiRateLimits.background),
       API_RATE_LIMIT_IP: bindings.rateLimit(apiRateLimits.ip),
+      API_RATE_LIMIT_MCP: bindings.rateLimit(apiRateLimits.mcp),
       CSP_MODE: bindings.secret(),
     },
   },

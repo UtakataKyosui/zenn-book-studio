@@ -580,7 +580,7 @@ test("リクエストは GitHub のユーザー ID ごとの上限に数え、�
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
     }),
-    { ...env, API_RATE_LIMIT_USER: { limit } } as McpEnv,
+    { ...env, API_RATE_LIMIT_MCP: { limit } } as McpEnv,
     context(),
   );
   expect(response.status).toBe(429);
