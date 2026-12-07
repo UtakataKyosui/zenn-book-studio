@@ -305,7 +305,8 @@ export function McpGuide({ online }: { online: boolean }) {
                     text={registration.claudeDesktop}
                   />
                   <p className="text-xs text-muted-foreground">
-                    claude_desktop_config.json の mcpServers に追加し、Claude Desktop を再起動します。
+                    claude_desktop_config.json の mcpServers に追加し、Claude Desktop
+                    を再起動します。
                   </p>
                 </TabsContent>
               </Tabs>
