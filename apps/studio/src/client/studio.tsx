@@ -44,7 +44,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { coverBase64 } from "../shared/book-cover";
 import { fixManuscriptSource } from "@/lib/manuscript-lint";
-import { aiCheckOnSave, autofixOnSave, wrapTerms } from "@/lib/writing-settings";
+import { aiCheckOnSave, autofixOnSave, saveCheckOnSave, wrapTerms } from "@/lib/writing-settings";
 import { describeAutoFix, type AutoFixed } from "@/lib/auto-fix";
 import { detectImage } from "../shared/image-upload";
 import { wrapMarkFor, wrapTextareaSelection } from "@/lib/selection-wrap";
@@ -328,6 +328,11 @@ export function Studio({
     setStatus(library.data?.online ? "GitHubに保存しました" : "保存しました");
   }
 
+  /** Whether saving a changed manuscript opens the pre-save check. */
+  function showsSaveCheck() {
+    return saveCheckOnSave() && (lintAvailable || aiCheckOnSave());
+  }
+
   /** `force` overrides the writer's setting: true fixes and wraps terms, false does neither. */
   function autoFixSettings(force?: boolean) {
     if (force === false) return { terms: [], autofix: false };
@@ -380,7 +385,7 @@ export function Studio({
       if (session.current !== current) return;
     }
     const source = current.current();
-    if (markdownChanged(current) && (lintAvailable || aiCheckOnSave())) {
+    if (markdownChanged(current) && showsSaveCheck()) {
       if (autoFixed) setStatus(`${describeAutoFix(autoFixed)}を適用しました（未保存）`);
       setSavePending({ session: current, source, action, afterSave, autoFixed });
       return;
@@ -418,7 +423,7 @@ export function Studio({
     if (busyRef.current) return;
     const current = session.current;
     // The pre-save check already asks before saving, so it replaces the confirmation.
-    if (current && markdownChanged(current) && (lintAvailable || aiCheckOnSave())) {
+    if (current && markdownChanged(current) && showsSaveCheck()) {
       void requestSave(() => renderPreview(pdf), "保存して表示");
       return;
     }

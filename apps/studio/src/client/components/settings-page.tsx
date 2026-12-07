@@ -6,9 +6,9 @@ import { buttonVariants, Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { followLink } from "@/lib/route";
 import {
-  aiCheckOnSave,
   autofixOnSave,
-  setAiCheckOnSave,
+  saveCheckOnSave,
+  setSaveCheckOnSave,
   parseTerms,
   setAutofixOnSave,
   setWrapTerms,
@@ -92,12 +92,12 @@ function DisplaySettings({
 function WritingSettings() {
   const [savedTerms, setSavedTerms] = useState(() => wrapTerms().join("\n"));
   const [savedAutofix, setSavedAutofix] = useState(autofixOnSave);
-  const [savedAi, setSavedAi] = useState(aiCheckOnSave);
+  const [savedCheck, setSavedCheck] = useState(saveCheckOnSave);
   const [terms, setTerms] = useState(savedTerms);
   const [autofix, setAutofix] = useState(savedAutofix);
-  const [ai, setAi] = useState(savedAi);
+  const [check, setCheck] = useState(savedCheck);
   const [saved, setSaved] = useState(false);
-  const dirty = terms !== savedTerms || autofix !== savedAutofix || ai !== savedAi;
+  const dirty = terms !== savedTerms || autofix !== savedAutofix || check !== savedCheck;
   return (
     <Section id="settings-writing" title="執筆時設定">
       <form
@@ -107,12 +107,12 @@ function WritingSettings() {
           const normalized = parseTerms(terms);
           setWrapTerms(normalized);
           setAutofixOnSave(autofix);
-          setAiCheckOnSave(ai);
+          setSaveCheckOnSave(check);
           const text = normalized.join("\n");
           setTerms(text);
           setSavedTerms(text);
           setSavedAutofix(autofix);
-          setSavedAi(ai);
+          setSavedCheck(check);
           setSaved(true);
         }}
       >
@@ -155,19 +155,19 @@ function WritingSettings() {
         <div className="grid gap-2">
           <Label className="flex items-center gap-2 font-normal">
             <input
-              id="ai-check-on-save"
+              id="save-check-on-save"
               type="checkbox"
-              checked={ai}
+              checked={check}
               onChange={(event) => {
-                setAi(event.target.checked);
+                setCheck(event.target.checked);
                 setSaved(false);
               }}
             />
-            保存のたびに AI 校正を開く
+            保存前チェック（Lint・AI 校正）を表示する
           </Label>
           <p className="text-sm text-muted-foreground">
-            オンにすると、保存前チェックで AI 校正を直接開きます。AI 校正を実行すると API
-            利用料が発生します。
+            オフにすると、保存のたびに保存前チェックを開かず、そのまま保存します。保存前チェックの「次は表示しない」でもオフになります。AI
+            校正を実行すると API 利用料が発生します。
           </p>
         </div>
         <SaveRow dirty={dirty} saved={saved} />

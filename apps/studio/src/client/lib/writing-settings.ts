@@ -1,5 +1,6 @@
 const wrapTermsKey = "zenn-studio:wrap-terms";
 const autofixKey = "zenn-studio:autofix-on-save";
+const saveCheckKey = "zenn-studio:save-check";
 const aiOnSaveKey = "zenn-studio:ai-check-on-save";
 
 /** A term is one line of text that can sit between backticks as it is. */
@@ -63,6 +64,24 @@ export function setAiCheckOnSave(value: boolean) {
   try {
     if (value) localStorage.setItem(aiOnSaveKey, "1");
     else localStorage.removeItem(aiOnSaveKey);
+  } catch {
+    /* See setWrapTerms. */
+  }
+}
+
+/** Whether saving a changed manuscript opens the pre-save check. On unless the writer hid it. */
+export function saveCheckOnSave() {
+  try {
+    return localStorage.getItem(saveCheckKey) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function setSaveCheckOnSave(value: boolean) {
+  try {
+    if (value) localStorage.removeItem(saveCheckKey);
+    else localStorage.setItem(saveCheckKey, "0");
   } catch {
     /* See setWrapTerms. */
   }

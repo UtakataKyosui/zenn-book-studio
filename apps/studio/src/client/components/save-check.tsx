@@ -13,7 +13,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { lintManuscript, type ManuscriptIssue } from "@/lib/manuscript-lint";
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
-import { aiCheckOnSave, setAiCheckOnSave } from "@/lib/writing-settings";
+import { aiCheckOnSave, setAiCheckOnSave, setSaveCheckOnSave } from "@/lib/writing-settings";
 import { describeAutoFix, type AutoFixed } from "@/lib/auto-fix";
 import type { RepositoryLint } from "../../shared/repository-lint";
 
@@ -45,6 +45,7 @@ export function SaveCheck({
   const [skipLint, setSkipLint] = useState(false);
   const [ai, setAi] = useState(aiCheckOnSave);
   const [always, setAlways] = useState(aiCheckOnSave);
+  const [hide, setHide] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const available = enabled.markdownlint || enabled.textlint;
@@ -79,6 +80,20 @@ export function SaveCheck({
         }}
       />
       保存のたびに AI 校正を開く
+    </Label>
+  );
+
+  const hideNext = (
+    <Label className="flex items-center gap-2 font-normal">
+      <input
+        type="checkbox"
+        checked={hide}
+        onChange={(event) => {
+          setHide(event.target.checked);
+          setSaveCheckOnSave(!event.target.checked);
+        }}
+      />
+      次は表示しない（設定ページでもとに戻せます）
     </Label>
   );
 
@@ -137,6 +152,7 @@ export function SaveCheck({
             <>
               {lint}
               {remember}
+              {hideNext}
             </>
           ),
         }}
@@ -178,6 +194,7 @@ export function SaveCheck({
             </p>
           )}
           {remember}
+          {hideNext}
         </div>
         <DialogFooter className="gap-2 sm:justify-between">
           <Button variant="outline" disabled={saving} onClick={() => setAi(true)}>

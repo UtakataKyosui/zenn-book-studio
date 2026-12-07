@@ -553,7 +553,7 @@ export function WritingAssist({
         </DialogHeader>
         <div className="grid gap-3">
           {saveCheck?.content}
-          <McpGuide online={online} />
+          {online && <McpGuide />}
           <div className="flex flex-wrap gap-4">
             <div className="flex items-center gap-2">
               <Label htmlFor="writing-model" className="whitespace-nowrap">
