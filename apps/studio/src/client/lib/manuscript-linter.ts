@@ -1,6 +1,7 @@
 import { TextlintKernel, type TextlintKernelRule } from "@textlint/kernel";
 import markdown from "@textlint/textlint-plugin-markdown";
 import { lint } from "markdownlint/promise";
+import { applyFixes } from "markdownlint";
 import type { Configuration } from "markdownlint";
 import technical from "textlint-rule-preset-ja-technical-writing";
 import spacing from "textlint-rule-preset-ja-spacing";
@@ -13,6 +14,7 @@ import mdConfig from "../../../../../.markdownlint.json";
 import textConfig from "../../../../../.textlintrc.json";
 import dictionary from "../../../../../prh.yml?raw";
 import type { ManuscriptIssue, ManuscriptLintResult } from "./manuscript-lint";
+import { wrapTermsRule, wrapTermsRuleId } from "./wrap-terms";
 import type { RepositoryLint } from "../../shared/repository-lint";
 
 type Preset = {
@@ -38,20 +40,22 @@ function expandPreset(
   }));
 }
 
+const lintRules: TextlintKernelRule[] = [
+  ...expandPreset(
+    "ja-technical-writing",
+    technical,
+    textConfig.rules["preset-ja-technical-writing"],
+  ),
+  ...expandPreset("ja-spacing", spacing, textConfig.rules["preset-ja-spacing"]),
+  ...expandPreset("ai-words-ja", aiWords, {}),
+  // Inline the repository dictionary; browsers must never resolve filesystem rulePaths.
+  { ruleId: "prh", rule: moduleValue(prh), options: { ruleContents: [dictionary] } },
+];
+
 const options = {
   ext: ".md",
   plugins: [{ pluginId: "markdown", plugin: moduleValue(markdown) }],
-  rules: [
-    ...expandPreset(
-      "ja-technical-writing",
-      technical,
-      textConfig.rules["preset-ja-technical-writing"],
-    ),
-    ...expandPreset("ja-spacing", spacing, textConfig.rules["preset-ja-spacing"]),
-    ...expandPreset("ai-words-ja", aiWords, {}),
-    // Inline the repository dictionary; browsers must never resolve filesystem rulePaths.
-    { ruleId: "prh", rule: moduleValue(prh), options: { ruleContents: [dictionary] } },
-  ],
+  rules: lintRules,
   filterRules: [
     { ruleId: "allowlist", rule: moduleValue(allowlist), options: textConfig.filters.allowlist },
     { ruleId: "comments", rule: moduleValue(comments), options: true },
@@ -94,4 +98,64 @@ export async function checkManuscript(
     })),
   ];
   return { issues: issues.sort((a, b) => a.line - b.line || a.column - b.column) };
+}
+
+export interface FixSettings {
+  /** Terms to put between backticks. */
+  terms: string[];
+  /** Whether to apply the fixes that Lint can make. */
+  autofix: boolean;
+}
+
+export interface FixedManuscript extends ManuscriptLintResult {
+  source: string;
+  /** How many terms were put between backticks. */
+  wrapped: number;
+  /** How many Lint findings were fixed. */
+  fixed: number;
+}
+
+/**
+ * Applies what can be fixed without asking: the writer's terms go between backticks, and Lint
+ * findings with a fix are fixed. Returns the new text and the findings that remain.
+ */
+export async function fixManuscript(
+  source: string,
+  enabled: RepositoryLint,
+  settings: FixSettings,
+): Promise<FixedManuscript> {
+  let text = source;
+  let wrapped = 0;
+  let fixed = 0;
+  const rules: TextlintKernelRule[] = [
+    ...(settings.terms.length > 0
+      ? [
+          {
+            ruleId: wrapTermsRuleId,
+            rule: wrapTermsRule(settings.terms) as TextlintKernelRule["rule"],
+          },
+        ]
+      : []),
+    ...(settings.autofix && enabled.textlint ? lintRules : []),
+  ];
+  if (rules.length > 0) {
+    const result = await new TextlintKernel().fixText(text, { ...options, rules });
+    for (const message of result.applyingMessages) {
+      if (message.ruleId === wrapTermsRuleId) wrapped++;
+      else fixed++;
+    }
+    text = result.output;
+  }
+  if (settings.autofix && enabled.markdownlint) {
+    const { manuscript } = await lint({
+      strings: { manuscript: text },
+      config: mdConfig as Configuration,
+    });
+    const fixable = manuscript.filter((issue) => issue.fixInfo);
+    if (fixable.length > 0) {
+      text = applyFixes(text, fixable);
+      fixed += fixable.length;
+    }
+  }
+  return { ...(await checkManuscript(text, enabled)), source: text, wrapped, fixed };
 }

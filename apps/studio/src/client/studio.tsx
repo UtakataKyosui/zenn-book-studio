@@ -43,6 +43,9 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { coverBase64 } from "../shared/book-cover";
+import { fixManuscriptSource } from "@/lib/manuscript-lint";
+import { autofixOnSave, wrapTerms } from "@/lib/writing-settings";
+import { describeAutoFix, type AutoFixed } from "@/lib/auto-fix";
 import { detectImage } from "../shared/image-upload";
 import { wrapMarkFor, wrapTextareaSelection } from "@/lib/selection-wrap";
 import { VditorEditor } from "@/components/vditor-editor";
@@ -148,6 +151,7 @@ export function Studio({
     source: string;
     action: string;
     afterSave?: () => Promise<void>;
+    autoFixed: AutoFixed | null;
   } | null>(null);
   /**
    * The text before the last AI suggestion was applied, and the text it produced. Undo is only
@@ -324,17 +328,62 @@ export function Studio({
     setStatus(library.data?.online ? "GitHubに保存しました" : "保存しました");
   }
 
+  function autoFixSettings() {
+    return { terms: wrapTerms(), autofix: autofixOnSave() && lintAvailable };
+  }
+
+  /**
+   * Puts the writer's terms in backticks and applies the fixes Lint can make, so the save check and
+   * the saved file both have the fixed text. Resolves with what was done, or null when nothing was.
+   */
+  async function applyAutoFix(current: ManuscriptSession): Promise<AutoFixed | null> {
+    const settings = autoFixSettings();
+    const before = current.current();
+    const result = await fixManuscriptSource(before, lint, settings, new AbortController().signal);
+    if (session.current !== current || current.current() !== before)
+      throw Error("原稿が変更されました。もう一度保存してください");
+    if (result.source === before) return null;
+    const previousMode = current.mode;
+    show("source");
+    current.setSource(result.source);
+    show(previousMode);
+    setUndo({ session: current, source: before, applied: current.current() });
+    return { wrapped: result.wrapped, fixed: result.fixed };
+  }
+
   /** Saves, first showing the pre-save check when there is Lint or the writer asked for the AI review. */
-  function requestSave(afterSave?: () => Promise<void>, action = "保存") {
+  async function requestSave(afterSave?: () => Promise<void>, action = "保存") {
     const current = session.current;
     if (busyRef.current || !current) return;
+    let autoFixed: AutoFixed | null = null;
+    const settings = autoFixSettings();
+    if (markdownChanged(current) && (settings.terms.length > 0 || settings.autofix)) {
+      busyRef.current = true;
+      setBusy(true);
+      try {
+        autoFixed = await applyAutoFix(current);
+      } catch (error) {
+        setStatus(
+          error instanceof Error
+            ? error.message
+            : "自動修正に失敗したため、保存を中止しました。設定で自動修正を無効にできます",
+        );
+        return;
+      } finally {
+        busyRef.current = false;
+        setBusy(false);
+      }
+      if (session.current !== current) return;
+    }
     const source = current.current();
     if (markdownChanged(current) && (lintAvailable || aiCheckOnSave())) {
-      setSavePending({ session: current, source, action, afterSave });
+      if (autoFixed) setStatus(`${describeAutoFix(autoFixed)}を適用しました（未保存）`);
+      setSavePending({ session: current, source, action, afterSave, autoFixed });
       return;
     }
-    void run(async () => {
+    await run(async () => {
       await save();
+      if (autoFixed) setStatus(`保存しました（${describeAutoFix(autoFixed)}）`);
       await afterSave?.();
     });
   }
@@ -366,7 +415,7 @@ export function Studio({
     const current = session.current;
     // The pre-save check already asks before saving, so it replaces the confirmation.
     if (current && markdownChanged(current) && (lintAvailable || aiCheckOnSave())) {
-      requestSave(() => renderPreview(pdf), "保存して表示");
+      void requestSave(() => renderPreview(pdf), "保存して表示");
       return;
     }
     if (
@@ -377,7 +426,7 @@ export function Studio({
       }))
     )
       return;
-    requestSave(() => renderPreview(pdf), "保存して表示");
+    void requestSave(() => renderPreview(pdf), "保存して表示");
   }
 
   async function renderPreview(pdf: boolean) {
@@ -700,7 +749,7 @@ export function Studio({
 
   const saveShortcut = useRef<() => void>(() => {});
   saveShortcut.current = () => {
-    if (!dashboard && session.current) requestSave();
+    if (!dashboard && session.current) void requestSave();
   };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1067,7 +1116,7 @@ export function Studio({
           <div className={dashboard ? "hidden" : "flex gap-2 sm:flex-wrap"}>
             <Button
               id="save"
-              onClick={() => requestSave()}
+              onClick={() => void requestSave()}
               disabled={busy || !active}
               title="保存（Ctrl+S / ⌘S）"
               aria-keyshortcuts="Control+S Meta+S"
@@ -1377,6 +1426,7 @@ export function Studio({
               <SaveCheck
                 source={savePending.source}
                 action={savePending.action}
+                autoFixed={savePending.autoFixed}
                 enabled={lint}
                 online={library.data?.online === true}
                 onClose={() => setSavePending(null)}

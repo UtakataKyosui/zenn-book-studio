@@ -1,10 +1,18 @@
 import "./lint-worker-environment";
-import { checkManuscript } from "./manuscript-linter";
+import { checkManuscript, fixManuscript, type FixSettings } from "./manuscript-linter";
 import type { RepositoryLint } from "../../shared/repository-lint";
 
-self.onmessage = async ({ data }: MessageEvent<{ source: string; enabled: RepositoryLint }>) => {
+type Request =
+  | { source: string; enabled: RepositoryLint; fix?: undefined }
+  | { source: string; enabled: RepositoryLint; fix: FixSettings };
+
+self.onmessage = async ({ data }: MessageEvent<Request>) => {
   try {
-    self.postMessage(await checkManuscript(data.source, data.enabled));
+    self.postMessage(
+      data.fix
+        ? await fixManuscript(data.source, data.enabled, data.fix)
+        : await checkManuscript(data.source, data.enabled),
+    );
   } catch (error) {
     console.error("Manuscript check failed:", error);
     self.postMessage({

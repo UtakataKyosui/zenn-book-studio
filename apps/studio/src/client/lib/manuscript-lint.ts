@@ -16,6 +16,26 @@ export function lintManuscript(
   enabled: RepositoryLint,
   signal: AbortSignal,
 ): Promise<ManuscriptLintResult> {
+  return runWorker<ManuscriptLintResult>({ source, enabled }, signal);
+}
+
+export interface FixedSource extends ManuscriptLintResult {
+  source: string;
+  wrapped: number;
+  fixed: number;
+}
+
+/** Wraps the writer's terms and applies the fixes Lint can make, in a worker of its own. */
+export function fixManuscriptSource(
+  source: string,
+  enabled: RepositoryLint,
+  fix: { terms: string[]; autofix: boolean },
+  signal: AbortSignal,
+): Promise<FixedSource> {
+  return runWorker<FixedSource>({ source, enabled, fix }, signal);
+}
+
+function runWorker<Result>(message: object, signal: AbortSignal): Promise<Result> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(new DOMException("Cancelled", "AbortError"));
     const worker = new Worker(new URL("./manuscript-lint.worker.ts", import.meta.url), {
@@ -35,7 +55,7 @@ export function lintManuscript(
       reject(Error("原稿チェックが時間内に完了しませんでした。原稿を短くして再試行してください。"));
     }, 60_000);
     signal.addEventListener("abort", abort, { once: true });
-    worker.onmessage = ({ data }: MessageEvent<ManuscriptLintResult & { error?: string }>) => {
+    worker.onmessage = ({ data }: MessageEvent<Result & { error?: string }>) => {
       finish();
       if (data.error) reject(Error(data.error));
       else resolve(data);
@@ -45,7 +65,7 @@ export function lintManuscript(
       finish();
       reject(Error("校正用ファイルを読み込めませんでした。通信状況を確認して再試行してください。"));
     };
-    worker.postMessage({ source, enabled });
+    worker.postMessage(message);
   });
 }
 import type { RepositoryLint } from "../../shared/repository-lint";

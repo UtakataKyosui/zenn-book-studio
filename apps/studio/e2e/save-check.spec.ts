@@ -1,7 +1,28 @@
 import { type Page } from "@playwright/test";
 import { test, expect } from "./fixtures.ts";
 
-async function openDraft(page: Page, online: boolean, savedKey = online, workersAi = false) {
+async function openDraft(
+  page: Page,
+  online: boolean,
+  savedKey = online,
+  workersAi = false,
+  settings: { autofix?: boolean; terms?: string[] } = {},
+) {
+  // These tests are about what the dialog reports, so saving does not fix the findings unless asked.
+  await page.addInitScript(
+    ([autofix, terms]) => {
+      const storage = (
+        globalThis as unknown as {
+          localStorage: Record<string, unknown> & {
+            setItem(key: string, value: string): void;
+          };
+        }
+      ).localStorage;
+      if (autofix !== "1") storage.setItem("zenn-studio:autofix-on-save", "0");
+      if (terms) storage.setItem("zenn-studio:wrap-terms", terms);
+    },
+    [settings.autofix ? "1" : "0", settings.terms ? JSON.stringify(settings.terms) : ""],
+  );
   let stored = "---\ntitle: 検査\n---\n# 検証\n\n元の本文です。\n";
   const writes: string[] = [];
   const reviews: Record<string, unknown>[] = [];
@@ -248,4 +269,71 @@ test("プレビューチャンクが取得できなくても原稿を保持し�
   await expect(page.locator("#source")).toHaveValue(/冗長な本文/);
   expect(writes).toHaveLength(1);
   await expect(page.getByRole("dialog", { name: "Zennプレビュー", exact: true })).toHaveCount(0);
+});
+
+test("保存すると、Lint が直せる指摘と登録した語を自動で直し、その内容を保存前チェックに示す", async ({
+  page,
+}) => {
+  const { writes } = await openDraft(page, false, false, false, {
+    autofix: true,
+    terms: ["Agentic Coding"],
+  });
+  await page
+    .locator("#source")
+    .fill("---\ntitle: 検査\n---\n# 検証\n\nGithubでAgentic Codingを使います。\n\n* 項目\n");
+  await page.locator("#save").click();
+  const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
+  await expect(dialog.getByTestId("auto-fixed")).toContainText("語の囲み 1 件");
+  await expect(dialog.getByTestId("auto-fixed")).toContainText("Lint の自動修正");
+  await expect(dialog.getByRole("region", { name: "保存前のLint" })).toContainText(
+    "指摘はありません",
+    {
+      timeout: 20_000,
+    },
+  );
+  expect(writes).toHaveLength(0);
+  await expect(page.locator("#source")).toHaveValue(/GitHubで `Agentic Coding` を使います。/);
+  await expect(page.locator("#source")).toHaveValue(/- 項目/);
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toContain("GitHubで `Agentic Coding` を使います。");
+  expect(writes[0]).toContain("- 項目");
+});
+
+test("自動修正を無効にして語も登録していなければ、原稿を書き換えずに指摘だけ示す", async ({
+  page,
+}) => {
+  const { writes } = await openDraft(page, false, false);
+  await page.locator("#save").click();
+  const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
+  await expect(dialog.getByRole("region", { name: "保存前のLint" })).toContainText("MD004", {
+    timeout: 20_000,
+  });
+  await expect(dialog.getByTestId("auto-fixed")).toHaveCount(0);
+  await expect(page.locator("#source")).toHaveValue(/\* 項目/);
+  expect(writes).toHaveLength(0);
+});
+
+test("設定ページで登録した語を覚え、保存のたびに囲む", async ({ page }) => {
+  const { writes } = await openDraft(page, false, false, false, { autofix: false });
+  await page.getByRole("link", { name: "設定", exact: true }).click();
+  const terms = page.getByLabel("保存時にバッククォートで囲む語");
+  await terms.fill("Agentic Coding\n\nMCP\n`無効`\nMCP");
+  await expect(page.getByLabel("保存時に Lint の指摘を自動で修正する")).not.toBeChecked();
+  await page.getByRole("link", { name: "編集に戻る" }).click();
+  await page.getByRole("link", { name: "設定", exact: true }).click();
+  await expect(page.getByLabel("保存時にバッククォートで囲む語")).toHaveValue(
+    "Agentic Coding\nMCP",
+  );
+  await page.getByRole("link", { name: "編集に戻る" }).click();
+  await page
+    .locator("#source")
+    .fill("---\ntitle: 検査\n---\n# 検証\n\nMCPとAgentic Codingの話です。\n");
+  await page.locator("#save").click();
+  const dialog = page.getByRole("dialog", { name: "保存前チェック", exact: true });
+  await expect(dialog.getByTestId("auto-fixed")).toContainText("語の囲み 2 件");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes[0]).toMatch(/`MCP`.*`Agentic Coding`/);
 });

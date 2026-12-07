@@ -1,0 +1,50 @@
+const wrapTermsKey = "zenn-studio:wrap-terms";
+const autofixKey = "zenn-studio:autofix-on-save";
+
+/** A term is one line of text that can sit between backticks as it is. */
+export function parseTerms(text: string): string[] {
+  const terms = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.includes("`"));
+  return [...new Set(terms)];
+}
+
+/** Terms the writer asked to wrap in backticks every time they save. */
+export function wrapTerms(): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(wrapTermsKey) ?? "[]");
+    return Array.isArray(value)
+      ? parseTerms(value.filter((term) => typeof term === "string").join("\n"))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setWrapTerms(terms: string[]) {
+  try {
+    if (terms.length === 0) localStorage.removeItem(wrapTermsKey);
+    else localStorage.setItem(wrapTermsKey, JSON.stringify(terms));
+  } catch {
+    /* Private windows may refuse storage; the setting then lasts until the page is closed. */
+  }
+}
+
+/** Whether saving also applies the fixes Lint can make. On unless the writer turned it off. */
+export function autofixOnSave() {
+  try {
+    return localStorage.getItem(autofixKey) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function setAutofixOnSave(value: boolean) {
+  try {
+    if (value) localStorage.removeItem(autofixKey);
+    else localStorage.setItem(autofixKey, "0");
+  } catch {
+    /* See setWrapTerms. */
+  }
+}
