@@ -86,7 +86,8 @@ export function HelpDialog({
           </ul>
           <p className="text-muted-foreground">
             Claude などの MCP クライアントから使う場合、Studio
-            は提案を検証するだけで、原稿には書き込みません。承認後にクライアント側が書き込みます。
+            は提案を検証するだけで、原稿には書き込みません。ローカル版は承認後にクライアント側が書き込み、オンライン版は承認後に
+            PR を作ります。
           </p>
         </section>
 

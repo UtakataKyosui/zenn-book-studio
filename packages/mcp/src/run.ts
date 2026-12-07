@@ -1,5 +1,7 @@
 import { openLibrary } from "@utakatakyosui/zenn-book-core";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { researchLinks } from "@utakatakyosui/zenn-manuscript/links-node";
+import { createLocalSource } from "./local.ts";
 import { createStudioMcpServer } from "./server.ts";
 
 /**
@@ -24,5 +26,8 @@ export async function runStdioServer(args: string[], usage: string) {
     process.exitCode = 1;
     return;
   }
-  await createStudioMcpServer({ library }).connect(new StdioServerTransport());
+  await createStudioMcpServer({
+    source: createLocalSource(library),
+    fetchLinks: researchLinks,
+  }).connect(new StdioServerTransport());
 }

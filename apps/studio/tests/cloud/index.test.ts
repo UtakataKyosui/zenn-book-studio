@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import { beforeEach, test, vi } from "vite-plus/test";
+import entry, { GithubTokenRefresh } from "../../src/cloud/index.ts";
+import { mcpApiHandler } from "../../src/cloud/mcp.ts";
+import type { McpContext, McpEnv } from "../../src/cloud/mcp-oauth.ts";
+
+// The real module imports `cloudflare:workers`, which only the Workers runtime provides.
+const provider = vi.hoisted(() => ({
+  created: [] as { options: Record<string, any> }[],
+  calls: 0,
+  respond: (): Response => new Response("provider"),
+}));
+vi.mock("@cloudflare/workers-oauth-provider", () => {
+  class ProviderError extends Error {}
+  class OAuthProvider {
+    constructor(readonly options: Record<string, any>) {
+      provider.created.push(this);
+    }
+    fetch = vi.fn(async () => {
+      provider.calls++;
+      return provider.respond();
+    });
+  }
+  return {
+    AuthorizationError: ProviderError,
+    CimdFetchError: ProviderError,
+    OAuthError: ProviderError,
+    OAuthProvider,
+    authorizationErrorRedirect: () => "",
+  };
+});
+
+const origin = "https://studio.example";
+const env = { APP_ORIGIN: origin } as McpEnv;
+const context: McpContext = { waitUntil() {}, passThroughOnException() {} };
+
+beforeEach(() => {
+  provider.respond = () => new Response("provider");
+  provider.calls = 0;
+});
+
+test("エントリは Durable Object と、プロバイダーで包んだ fetch を公開する", async () => {
+  assert.equal(typeof GithubTokenRefresh, "function");
+  const response = await entry.fetch(
+    new Request(origin + "/token", { method: "POST" }),
+    env,
+    context,
+  );
+  assert.equal(await response.text(), "provider");
+  const [created] = provider.created;
+  assert.equal(created.options.apiRoute, "/mcp");
+  assert.equal(created.options.apiHandler, mcpApiHandler);
+  assert.equal(provider.calls, 1);
+});
+
+test("公開先以外のホストと、APP_ORIGIN が不正な環境では、プロバイダーに渡さない", async () => {
+  const preview = await entry.fetch(
+    new Request("https://preview.workers.dev/token", { method: "POST" }),
+    env,
+    context,
+  );
+  assert.equal(preview.status, 403);
+  const unset = await entry.fetch(
+    new Request(origin + "/mcp"),
+    { APP_ORIGIN: "http://insecure.example" } as McpEnv,
+    context,
+  );
+  assert.equal(unset.status, 503);
+  const broken = await entry.fetch(
+    new Request(origin + "/mcp"),
+    { APP_ORIGIN: "x" } as McpEnv,
+    context,
+  );
+  assert.equal(broken.status, 503);
+  for (const response of [preview, unset, broken])
+    assert.ok(response.headers.get("Content-Security-Policy"));
+  assert.equal(provider.calls, 0);
+});
+
+test("プロバイダーの応答にもセキュリティヘッダーと no-store を付け、既にあるキャッシュ指定は残す", async () => {
+  const plain = await entry.fetch(new Request(origin + "/token", { method: "POST" }), env, context);
+  assert.equal(plain.headers.get("Cache-Control"), "no-store");
+  assert.equal(plain.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.ok(plain.headers.get("Strict-Transport-Security"));
+  assert.ok(plain.headers.get("Content-Security-Policy"));
+
+  provider.respond = () =>
+    new Response("{}", { headers: { "Cache-Control": "public, max-age=3600" } });
+  const metadata = await entry.fetch(
+    new Request(origin + "/.well-known/oauth-authorization-server"),
+    env,
+    context,
+  );
+  assert.equal(metadata.headers.get("Cache-Control"), "public, max-age=3600");
+});
+
+test("プロバイダーが例外を投げても、ログに残してセキュリティヘッダー付きの 500 を返す", async () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  provider.respond = () => {
+    throw new TypeError("secret detail");
+  };
+  const response = await entry.fetch(
+    new Request(origin + "/mcp", { method: "POST" }),
+    env,
+    context,
+  );
+  assert.equal(response.status, 500);
+  assert.ok(response.headers.get("Content-Security-Policy"));
+  assert.doesNotMatch(await response.text(), /secret/);
+  assert.deepEqual(
+    errors.mock.calls.map(([line]) => JSON.parse(line as string)),
+    [{ event: "worker_error", method: "POST", path: "/mcp", status: 500, error: "TypeError" }],
+  );
+  errors.mockRestore();
+});
+
+test("/token と /register への POST は IP ごとの上限を超えるとプロバイダーに渡さず 429 にする", async () => {
+  const limit = vi.fn(async () => ({ success: false }));
+  const limited = { ...env, API_RATE_LIMIT_OAUTH: { limit } } as McpEnv;
+  for (const path of ["/token", "/register"]) {
+    const response = await entry.fetch(
+      new Request(origin + path, {
+        method: "POST",
+        headers: { "CF-Connecting-IP": "203.0.113.5" },
+      }),
+      limited,
+      context,
+    );
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get("Retry-After"), "60");
+  }
+  assert.equal(provider.calls, 0);
+  assert.deepEqual(limit.mock.calls, [[{ key: "203.0.113.5" }], [{ key: "203.0.113.5" }]]);
+  // Other routes and methods are not counted.
+  await entry.fetch(
+    new Request(origin + "/.well-known/oauth-authorization-server"),
+    limited,
+    context,
+  );
+  assert.equal(limit.mock.calls.length, 2);
+  assert.equal(provider.calls, 1);
+});

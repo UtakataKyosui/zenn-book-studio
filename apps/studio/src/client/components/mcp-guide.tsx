@@ -205,9 +205,11 @@ export function McpGuide({ online }: { online: boolean }) {
         <Step number={1} title="Claude に登録する">
           {online ? (
             <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-800 ring-1 ring-amber-200">
-              オンライン版の画面からは MCP 連携を使えません。原稿リポジトリを手元に clone
-              し、下のコマンドの /path/to/manuscripts
-              をそのディレクトリに置き換えて登録してください。
+              オンライン版は、リモート MCP（{window.location.origin}/mcp）に接続できます。Claude
+              Code では claude mcp add --transport http zenn-book-studio {window.location.origin}
+              /mcp で登録し、接続時に原稿リポジトリとブランチを選びます。書き込みは PR
+              の作成までです。ローカルで使う場合は、原稿リポジトリを手元に clone し、下のコマンドの
+              /path/to/manuscripts をそのディレクトリに置き換えて登録してください。
             </p>
           ) : (
             <p className="text-muted-foreground">

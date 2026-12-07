@@ -2,12 +2,13 @@
 
 オンライン版は、各ユーザーがGitHubにログインし、原稿リポジトリと保存先ブランチを指定して使います。
 原稿はGitHubに保存し、PDF組版とZenn記法のプレビューはブラウザ内で実行します。別のPDFサーバーやDocker環境は不要です。
+Claude CodeなどのMCPクライアントから使えるリモートMCPエンドポイント（`/mcp`）も同じWorkerにあります。
 ローカルCLIは従来どおり利用できます。
 
 ## 構成
 
 - Cloudflare Workers（Static Assets）: Reactの編集画面、Typst Wasm、日本語フォントを配信します。
-- Worker: すべてのリクエストを受け、GitHub Appのログインと、原稿・画像の読み書きを担当します。保存時にコミットし、章と目次は一度に更新します。
+- Worker: すべてのリクエストを受け、GitHub Appのログインと、原稿・画像の読み書きを担当します。保存時にコミットし、章と目次は一度に更新します。エントリは `src/cloud/index.ts` で、OAuth 2.1の認可サーバーとリモートMCP（`/mcp`）もここで処理します。
 - ブラウザ: ZennのMarkdown変換でプレビューし、Typst Wasmで本をPDFへ組版します。組版はWeb Workerで実行し、終了・失敗・タイムアウト時に破棄します。
 
 PDF用の原稿と画像は同じGitコミットのスナップショットから取得します。
@@ -25,21 +26,34 @@ PDF用の原稿と画像は同じGitコミットのスナップショットか�
 | ------------------------------------------------------ | ---------------------------------------------------------- |
 | GitHub App name                                        | 公開用のアプリ名。同意画面とインストール画面に表示されます |
 | Homepage URL                                           | 公開するWorkerのHTTPSオリジン                              |
-| Callback URL                                           | 同じオリジンの `/auth/callback`                            |
+| Callback URL                                           | 同じオリジンの `/auth/callback` と `/auth/mcp/callback`    |
 | Expire user authorization tokens                       | 有効にする                                                 |
 | Request user authorization (OAuth) during installation | 無効にする                                                 |
 | Setup URL                                              | 同じオリジン（`/` まで）。Redirect on updateを有効にする   |
 | Webhook > Active                                       | 無効にする                                                 |
 | Repository permissions > Contents                      | Read and write                                             |
+| Repository permissions > Pull requests                 | Read and write                                             |
 | Repository permissions > Metadata                      | Read-only（Contentsを選ぶと自動で付きます）                |
 | その他のRepository・Organization・Account permissions  | 全て No access                                             |
 | Where can this GitHub App be installed                 | Any account                                                |
 
-- Contentsは原稿・画像の読み取りと、コミット・ブランチの作成に使います。MetadataはリポジトリとBranchの一覧に使います。ほかの権限は要求しません。
+- Contentsは原稿・画像の読み取りと、コミット・ブランチの作成に使います。リモートMCPでは、PRの作成と、`zenn-studio/mcp/` ブランチへの追記にも使います。Pull requestsはリモートMCPがPRを作る・読むために使います。MetadataはリポジトリとBranchの一覧に使います。ほかの権限は要求しません。
+- Callback URLは「Add Callback URL」で2件登録します。`/auth/callback` はブラウザのログイン、`/auth/mcp/callback` はMCPクライアントの接続時のログインに使います。
 - 「Request user authorization (OAuth) during installation」を有効にすると、インストール直後にstateなしでCallback URLへ戻され、ログインが400で失敗します。無効のままにして、Setup URLからStudioへ戻します。
 - 登録後、Client IDを控え、Client secretを生成します。数値のApp IDではなく、`Iv` で始まるClient IDを使います。
 - 同意画面のアプリ名、ロゴ、説明は、GitHub Appの設定画面（Display information）で公開用に整えます。
 - 利用者は、インストール先のリポジトリをGitHubのSettings → Applications → Installed GitHub Appsからいつでも追加・削除できます。
+
+### 既存のインストールへPull requestsの権限を足す
+
+Pull requestsを追加する前にインストールされたGitHub Appは、利用者が権限の追加を承認するまで、PRの作成と追記が403になります。承認前の権限で動く原稿の読み書きは、そのまま使えます。
+このときリモートMCPのツールは、次のエラー文を返します。
+
+```text
+GitHub App の Pull requests の権限（Read and write）を承認してください。GitHub の Settings → Applications → Installed GitHub Apps で承認できます
+```
+
+利用者は、GitHubのSettings → Applications → Installed GitHub Appsを開き、Studioの権限の追加の依頼を承認します。
 
 ### 認証の流れ
 
@@ -69,7 +83,23 @@ App側で「Expire user authorization tokens」を無効にしていると、更
 | `GITHUB_APP_SLUG`      | GitHub Appのslug（`github.com/apps/` の後ろ） |
 | `SESSION_SECRET`       | 32文字以上のランダムな暗号化鍵                |
 
-`RENDER_URL` や `RENDER_TOKEN` は不要です。
+`RENDER_URL` や `RENDER_TOKEN` は不要です。リモートMCPのために増やすSecretはありません。
+
+### バインディングと互換フラグ
+
+リモートMCPの認可サーバー（[`@cloudflare/workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider)）のために、`apps/studio/cloudflare.config.ts` に次を宣言しています。
+
+| 項目                                                   | 内容                                                                                                  |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `entrypoint`                                           | `./src/cloud/index.ts`。OAuthプロバイダーを前に置いたエントリです。`worker.ts` は直接デプロイしません |
+| `env.OAUTH_KV`（`bindings.kv()`）                      | プロバイダーが登録済みクライアント・認可・トークンを保存するKV namespace                              |
+| `compatibilityFlags` の `global_fetch_strictly_public` | CIMD（Client ID Metadata Document）のURLをWorkerから取得するために必要です                            |
+
+- `OAUTH_KV` は `id` を指定していないため、`cf deploy` が初回のデプロイでnamespaceを作成します（`--provision` を無効にしていない場合）。
+  2回目以降は、デプロイ済みのWorkerにある同名のバインディングのnamespaceを引き継ぎます。
+  作成にはAPIトークンに「Workers KV Storage」のEdit権限が要るため、「GitHub Actionsからのデプロイ」の `CLOUDFLARE_API_TOKEN` に足してください。
+  トークンの権限を増やさない場合は、KV namespaceを手動で作成し、`bindings.kv({ id: "<namespace ID>" })` で固定します。
+- `worker.ts` はOAuthプロバイダーを含まないWebアプリ本体で、`index.ts` から呼ばれます。`worker.ts` を直接デプロイすると、`/mcp` とMCPの認可が動きません。
 
 ### OAuth AppからGitHub Appへの移行
 
@@ -120,6 +150,72 @@ AI 執筆補助の Workers AI のモデルは、Worker の `AI` バインディ�
 互換日付は `apps/studio/cloudflare.config.ts` で `2026-11-29` を指定しています。この日付では、Mastra の実行に必要な Node.js 互換機能が既定で有効になります。
 原稿・画像を配信するすべてのルートをWorkerが認証します。`cloudflare.config.ts` の `assets.runWorkerFirst: true` を外さないでください。外すと、静的ファイルとして一致したパスが認証なしで返ります。
 利用規約（`/terms`）とプライバシーポリシー（`/privacy`）は、ログイン前にも読めるよう、`apps/studio/public/` の `terms.html`・`privacy.html` を静的アセットとして認証なしで返します。運営者や連絡先を変える場合は、この2つのファイルを編集します。
+
+## リモートMCP
+
+`<APP_ORIGIN>/mcp`（Streamable HTTP）が、MCPクライアントから使えるエンドポイントです。ローカルに何も入れなくても、自分のリポジトリの記事や本をClaude Codeなどのクライアント越しに読み、推敲や続きの執筆をさせられます。
+言語モデルを呼ぶのはクライアントで、Workerはsampling（サーバーからクライアントへのモデル呼び出しの依頼）を使いません。ローカル版（stdio）との違いは、認証があること、書き込みがPRまでであること、`fetch_linked_pages` がないことです。ローカル版は [packages/mcp/README.md](../packages/mcp/README.md) を参照してください。
+
+### 認証
+
+WorkerがOAuth 2.1の認可サーバーで、`/mcp` はその保護されたリソースです。ログインはブラウザ版と同じGitHub Appで行います。
+
+- MCPクライアントにはWorkerが発行したトークンを渡し、GitHubのトークンと更新トークンは渡しません。プロバイダーが暗号化して保存する `props` に入れ、`/mcp` の処理だけが使います。
+- クライアントの登録は、Client ID Metadata Document（CIMD）を使えます。対応しないクライアント向けに、Dynamic Client Registration（`/register`）も使えます。認可サーバーとリソースのメタデータは `/.well-known/` 以下で返します。
+- スコープは `mcp:read`（原稿と執筆ガイドの読み取り）と `mcp:write`（承認された提案をPRとして書き込む）です。クライアントが指定しなければ両方を付与します。`mcp:write` がない接続では、書き込みのツールがエラーを返します。
+- 同意画面で、アプリの名前と公開元・要求するスコープを確認し、GitHubでログインしたあとに、対象のリポジトリと元にするブランチを選びます。リポジトリは、GitHub Appをインストールした書き込み可能なものだけが並びます。選んだリポジトリとブランチは接続に固定され、ツールの入力では変えられません。別のリポジトリを使うときは、接続をやり直します。
+- MCPのアクセストークンの寿命は最長1時間です。GitHubのトークンは8時間で切れるため、その期限の5分前に収まるよう、短くなることがあります。更新トークンでアクセストークンを更新するとき、必要ならGitHubのトークンも更新します。
+- ログインは、最初の同意から最長7日です。ブラウザ版のセッションと同じで、更新しても延長しません。GitHubのトークンを更新できなくなると、クライアントが再び同意画面を開きます。
+- GitHubのSettings → Applications → Authorized GitHub Appsでアプリの認可を取り消すと、MCPの接続でもGitHubへのアクセスが止まります。
+
+### 書き込み範囲
+
+既定ブランチにも、同意画面で選んだブランチにも、直接pushしません。書き込みは、利用者が提案を承認したあとにクライアントが呼ぶ2つのツールだけで、どちらも `zenn-studio/mcp/` から始まるブランチとPRで終わります。利用者はGitHubでPRを確認してマージします。
+
+| ツール                              | 内容                                                                                                                                                                  |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create_manuscript_pull_request`    | 選んだブランチから `zenn-studio/mcp/<ID>` ブランチを作り、1コミットして、選んだブランチへのPRを作ります                                                               |
+| `read_pull_request_manuscript`      | 追記先のPRのheadブランチにある原稿を読みます（読み取り専用）。追記が `stale` を返したときに、head の最新の `revision` を得るために使います                            |
+| `append_to_manuscript_pull_request` | 既存のPRのheadブランチにコミットを1つ足します。対象は、接続先のリポジトリの開いているPRのうち、headが `zenn-studio/mcp/` で始まり、baseが選んだブランチのものだけです |
+
+- 競合は、`read_manuscript` が返した `revision` と、書く直前の内容を比べて見つけます。
+  作成では選んだブランチ、追記ではPRのheadブランチの内容と比べます。
+  食い違うとPRとコミットは作らず、利用者に確認して読み直すよう返します。ブランチの更新は `force: false` で、並行する更新を上書きしません。
+- ツールのannotationsは `destructiveHint: false`、`openWorldHint: true` です。
+- リポジトリ、ベースのブランチ、GitHubのトークンは接続から決まり、ツールの入力は受け取りません。
+- GitHub AppにPull requestsの権限がないインストールでは、PRの作成・追記が403になります。対処は「既存のインストールへPull requestsの権限を足す」を参照してください。
+
+### 公開するツール・Resources・Prompts
+
+ローカル版と同じものを、接続時に選んだブランチの原稿に対して返します。
+
+| 種類      | 名前                                                                                                                                                                                                        |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ツール    | `list_manuscripts`、`read_manuscript`、`start_writing_assist`、`pre_save_check`、`check_review_findings`、`protect_zenn_notation`、`restore_zenn_notation`、`check_suggestion`、`propose_manuscript_update` |
+| Resources | `zenn-studio://guides/zenn-markdown`、`zenn-studio://guides/yomiyasu`、`zenn-studio://guides/tsuzuri`、`zenn-studio://style-guide`、`zenn-studio://manuscripts/{+id}`                                       |
+| Prompts   | `review_manuscript`、`rewrite_manuscript`、`continue_manuscript`、`pre_save_check`、`independent_review`                                                                                                    |
+
+上の2つのPRのツールも加わります。
+
+`propose_manuscript_update` やPromptsの案内は、ファイルへ書き込む代わりに、承認後にPRのツールを呼ぶよう伝えます。
+`fetch_linked_pages` と、`start_writing_assist` の `researchLinks` は、Worker版では出しません。Workerから外部のページを取得するときに非公開アドレスを拒否する仕組みを用意してから、#162で追加します。
+Streamable HTTPはセッションを持ちません。リクエストごとにGitHubから原稿を読み、サーバーが開始する通知は送りません（`tools/list` はGitHubを呼びません）。
+
+### MCPのレート制限
+
+`/mcp` へのHTTPリクエストは、1回につき `API_RATE_LIMIT_MCP` を1カウントします。キーはGitHubのユーザーIDで、ブラウザからの `/api/*` とは別の枠です（60リクエスト/60秒）。ホスト型のMCPクライアントはIPアドレスを共有するため、IP単位の制限は使いません。超えると `429` と `Retry-After` を返します。
+
+### 接続する
+
+Claude Codeでは、次のコマンドで登録します。
+
+```sh
+claude mcp add --transport http zenn-book-studio <APP_ORIGIN>/mcp
+```
+
+登録後にClaude Code内で `/mcp` を実行し、`zenn-book-studio` の認証を選ぶと、ブラウザで同意画面が開きます。
+
+ほかのクライアントでは、リモートMCP（Streamable HTTP）のURLとして `<APP_ORIGIN>/mcp` を登録します。クライアントがOAuth 2.1の認可（CIMDまたはDynamic Client Registration）に対応している必要があります。登録の画面や設定ファイルの書き方は、各クライアントのドキュメントを確認してください。
 
 ## セキュリティヘッダー
 
@@ -191,15 +287,19 @@ Workerの例外と5xx応答は、次の形式のJSONを1行の `console.error` �
 
 `/api/*` に[Workers Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)のbindingで制限をかけます。上限を超えると `429` と `Retry-After`（秒）を返し、画面にはエラー文が出ます。
 
-| binding                          | 数える単位                                         | 上限               |
-| -------------------------------- | -------------------------------------------------- | ------------------ |
-| `API_RATE_LIMIT_USER`            | ログイン中のGitHubユーザーID                       | 30リクエスト/60秒  |
-| `API_RATE_LIMIT_USER_BACKGROUND` | ダッシュボードの起点ブランチ取得と検索用の原稿取得 | 120リクエスト/60秒 |
-| `API_RATE_LIMIT_IP`              | `CF-Connecting-IP`（未ログインの `/api/*` も対象） | 120リクエスト/60秒 |
+| binding                          | 数える単位                                              | 上限               |
+| -------------------------------- | ------------------------------------------------------- | ------------------ |
+| `API_RATE_LIMIT_USER`            | ログイン中のGitHubユーザーID                            | 30リクエスト/60秒  |
+| `API_RATE_LIMIT_USER_BACKGROUND` | ダッシュボードの起点ブランチ取得と検索用の原稿取得      | 120リクエスト/60秒 |
+| `API_RATE_LIMIT_IP`              | `CF-Connecting-IP`（未ログインの `/api/*` も対象）      | 120リクエスト/60秒 |
+| `API_RATE_LIMIT_OAUTH`           | `/token` と `/register` への POST の `CF-Connecting-IP` | 30リクエスト/60秒  |
+| `API_RATE_LIMIT_MCP`             | `/mcp` のログイン中のGitHubユーザーID                   | 60リクエスト/60秒  |
 
 値は `apps/studio/src/cloud/rate-limit.ts` の `apiRateLimits` が唯一の定義で、`cloudflare.config.ts` もこれを読みます。`namespace`（`134001`、`134002`、`134003`）はCloudflareアカウント内で一意にする必要があります。他のWorkerと重複する場合は変更してください。
 
 - 上限の根拠: GitHub APIは1ユーザーあたり1時間5,000回です。`/api` の1リクエストはGitHubを3〜5回呼びます（リポジトリのスナップショットだけで3回）。1分30回なら、最大の頻度を1時間近く続けない限り上限に届きません。通常の編集は1分10回を下回ります。GitHubの上限へ近づく前に止めます。短時間の連打で起きるGitHub側の二次制限も避けられます。
+- `/token` と `/register` への POST は `API_RATE_LIMIT_OAUTH` で、IPアドレスごとに数えます。
+- `/mcp` のリクエストは `API_RATE_LIMIT_MCP` で数えます。詳細は「リモートMCP」を参照してください。
 - ダッシュボードの起点ブランチ取得と類似検索は、編集操作とは別の枠で数えます。IP単位でもこの2種類の読み取りに専用のキーを使います。
 - bindingの上限は、1つのCloudflareロケーション内でキーごとに数えます。複数のロケーションをまたぐ総量は保証しないため、厳密な利用量の管理ではなく、短時間の過剰な要求を止めるためのものです。期間は10秒か60秒しか選べません。
 - bindingが未設定の環境（ローカル開発、テスト）では制限しません。bindingの呼び出しに失敗したときも要求は止めず、`rate_limit_unavailable` をログに出します。
@@ -277,11 +377,17 @@ Worker名は `cloudflare.config.ts` の `name`（`zenn-book-studio`）です。�
 5. Zenn記法プレビューと、日本語・画像・複数章を含むPDFの生成・ダウンロードを確認します。
 6. ログアウト後、1と同じURLに加え、実際の `/images/…` と `/manuscripts/…` のURLへキャッシュを無効にしてアクセスし、401を確認します。
 7. GitHub Appのインストール時に原稿リポジトリだけを選び、一覧にそのリポジトリだけが出ること、選ばなかったリポジトリを `owner/repo` で直接入力しても開けないことを確認します。
-8. GitHubのInstalled GitHub Appsで、権限がContentsのRead and writeとMetadataのRead-onlyだけであることを確認します。
+8. GitHubのInstalled GitHub Appsで、権限がContentsとPull requestsのRead and write、MetadataのRead-onlyだけであることを確認します。
 9. アクセストークンの期限（8時間）が過ぎた後も、再ログインなしで保存できることを確認します。
 10. `curl -I <APP_ORIGIN>/` で、`Content-Security-Policy`（`frame-ancestors 'none'` を含む）、`Strict-Transport-Security`、`Permissions-Policy` が付くことを確認します。
+11. 未ログインで `curl -i <APP_ORIGIN>/mcp` が401を返し、`<APP_ORIGIN>/.well-known/oauth-authorization-server` がJSONを返すことを確認します。
+12. MCPクライアントで `<APP_ORIGIN>/mcp` を登録し、ブラウザの同意画面でアプリ名・スコープを確認します。GitHubでログインしたあと、原稿リポジトリとテスト用のブランチを選んで許可します。
+13. 接続後、ツール一覧に `create_manuscript_pull_request` と `append_to_manuscript_pull_request` が含まれ、`fetch_linked_pages` が含まれないことを確認します。`list_manuscripts` と `read_manuscript` で、選んだブランチの原稿が読めることを確認します。
+14. クライアントに推敲を頼み、提案を承認します。PRが `zenn-studio/mcp/<ID>` ブランチから選んだブランチへ作られ、既定ブランチと選んだブランチに直接のコミットがないことを確認します。PRにコミットが1つだけあることも確認します。
+15. 続けて追記を頼み、同じPRにコミットが1つ増えることを確認します。別の画面で同じ原稿を書き換えてから、古い `revision` を渡して書くと、PRとコミットは作られず、読み直しを促す結果が返ることを確認します。
+16. Pull requestsの権限を承認する前のインストールでは、PRの作成が403になり、権限の承認を促すエラー文が返ることを確認します。
 
-公開URLが変わる場合は、同じWorkerのHTTPSオリジンをGitHub AppのHomepage URL・Setup URLと `APP_ORIGIN` に設定し、Callback URLをそのオリジンの `/auth/callback` に更新します。切り替え先ですべての動作確認が通った後に、旧Pagesプロジェクトを削除します。
+公開URLが変わる場合は、同じWorkerのHTTPSオリジンをGitHub AppのHomepage URL・Setup URLと `APP_ORIGIN` に設定し、Callback URLをそのオリジンの `/auth/callback` と `/auth/mcp/callback` に更新します。切り替え先ですべての動作確認が通った後に、旧Pagesプロジェクトを削除します。
 
 保存すると指定ブランチへ直接コミットします。Zenn連携ブランチの場合、公開設定に応じてZennの公開にも反映されます。
 保護ブランチに直接コミットできない場合は編集用ブランチを指定し、GitHubでPull Requestを作成してください。

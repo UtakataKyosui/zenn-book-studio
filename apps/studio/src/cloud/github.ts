@@ -1,5 +1,12 @@
 import { githubJson, githubErrorResponse } from "./github-request.ts";
 import { coverPath, coverBase64 } from "../shared/book-cover.ts";
+import {
+  maxStyleGuideBytes,
+  styleGuide,
+  styleGuideLink,
+  styleGuidePath,
+  styleGuideTooLarge,
+} from "../shared/style-guide.ts";
 export const manuscriptPath =
   /^(articles\/[a-z0-9][a-z0-9._-]*\.md|books\/[a-z0-9][a-z0-9._-]*\/([a-z0-9_-][a-z0-9._-]*\.md|(?:config|print)\.yaml))$/;
 export const slugPattern = /^[a-z0-9][a-z0-9._-]*$/;
@@ -198,5 +205,20 @@ export class GithubLibrary {
       "PATCH",
       { sha: commit.sha, force: false },
     );
+  }
+}
+
+/** Reads the style guide from the snapshot's tree, so a missing file is not confused with a missing branch. */
+export async function readStyleGuide(library: GithubLibrary, snapshot: Snapshot) {
+  const entry = snapshot.entries.find((e) => e.path === styleGuidePath);
+  if (!entry || entry.type !== "blob") return null;
+  if (entry.mode === "120000") throw new HttpError(400, styleGuideLink);
+  if (entry.mode !== "100644") return null;
+  if ((entry.size ?? 0) > maxStyleGuideBytes) throw new HttpError(413, styleGuideTooLarge);
+  const bytes = await library.blob(snapshot, styleGuidePath);
+  try {
+    return styleGuide(bytes);
+  } catch (error) {
+    throw new HttpError(400, error instanceof Error ? error.message : String(error));
   }
 }

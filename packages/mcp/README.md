@@ -49,7 +49,21 @@ Claude Desktop では `claude_desktop_config.json` の `mcpServers` に追加し
 }
 ```
 
-オンライン版（Cloudflare Worker）は、リモート MCP の認証設計が必要なため対象外です。
+## オンライン版（リモート MCP）
+
+オンライン版（Cloudflare Worker）は、Streamable HTTP のリモート MCP エンドポイント `<APP_ORIGIN>/mcp` を公開しています。ローカルに何も入れずに、自分のリポジトリの原稿を MCP クライアントから使えます。
+
+```sh
+claude mcp add --transport http zenn-book-studio <APP_ORIGIN>/mcp
+```
+
+ツール・リソース・プロンプトはローカル版と同じものを、接続時に選んだリポジトリとブランチの原稿に対して返します。ローカル版との違いは次のとおりです。
+
+- 認証がある。Worker が OAuth 2.1 の認可サーバーになり、GitHub でログインして、同意画面で対象のリポジトリとブランチを選びます。
+- 書き込みは PR まで。`propose_manuscript_update` で検証した提案を利用者が承認したあと、`create_manuscript_pull_request` が `zenn-studio/mcp/` のブランチと PR を作ります。`append_to_manuscript_pull_request` は、その PR に追記します。既定ブランチと選んだブランチには、直接書き込みません。
+- `fetch_linked_pages` と `start_writing_assist` の `researchLinks` はありません。
+
+認証・書き込みの範囲・Worker の設定は [Cloudflare Workers の運用手順](../../docs/cloudflare-workers.md#リモートmcp) を参照してください。
 
 ## Studio の AI 機能との対応
 
@@ -94,13 +108,26 @@ Claude Code では `/mcp__zenn-book-studio__rewrite_manuscript articles/foo.md` 
 
 ## ライブラリとして使う
 
+サーバーは原稿を `ManuscriptSource`（非同期の `list` / `read` / `styleGuide`）から読みます。`read` は存在しない原稿に対して `code: "ENOENT"` を持つ Error で失敗させてください（`pre_save_check` が新規ファイルとして扱います）。ローカルのディレクトリには `createLocalSource` が使えます。
+
 ```ts
 import { openLibrary } from "@utakatakyosui/zenn-book-core";
-import { createStudioMcpServer } from "@utakatakyosui/zenn-book-mcp";
+import { createLocalSource, createStudioMcpServer } from "@utakatakyosui/zenn-book-mcp";
+import { researchLinks } from "@utakatakyosui/zenn-manuscript/links-node";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
-const server = createStudioMcpServer({ library: openLibrary("./manuscripts") });
+const server = createStudioMcpServer({
+  source: createLocalSource(openLibrary("./manuscripts")),
+  fetchLinks: researchLinks, // 省略すると fetch_linked_pages と researchLinks は登録されません
+});
 await server.connect(new StdioServerTransport());
 ```
+
+Cloudflare Worker など Node のファイルシステムがない環境には、`node:fs` と `node:path` を含まない `@utakatakyosui/zenn-book-mcp/remote` を使います。
+
+- サーバー: `createStudioMcpServer`、`ManuscriptSource`、`revisionOf`、`serverInstructions`、`serverName`、更新案を作る純粋な関数 `proposeManuscriptUpdate`。返された `McpServer` に `registerTool` で独自のツールを足せます。
+- ツールを足すときの共通の定義: `json`、`toolError`、`ManuscriptId`、`Task`、`ProtectedBlocks`、`maxText`。入力の形と結果・エラーの形を、このパッケージのツールと揃えられます。
+- `StudioMcpOptions.pullRequests`: PR を作るツールを足すときに `true` にします。承認後は、ファイルへ書き込む代わりに PR のツールを呼ぶよう案内します。対象は、接続時の説明（`serverInstructions({ pullRequests: true })`）、`propose_manuscript_update` の説明、プロンプトです。
+- `StudioMcpOptions.instructions`: 接続時の説明を丸ごと差し替えます。
 
 MCP の実装には公式の TypeScript SDK v2（`@modelcontextprotocol/server`）を使っています。Studio の AI 執筆補助が使う Mastra にも MCP サーバー（`@mastra/mcp`）がありますが、このサーバーはエージェントやモデルを持たないため、`@mastra/core` を依存に加えずに済む公式 SDK を選んでいます。

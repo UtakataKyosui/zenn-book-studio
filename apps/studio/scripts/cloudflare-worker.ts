@@ -1,5 +1,5 @@
 import { cpSync, mkdirSync, readFileSync } from "node:fs";
-import { createRequire, isBuiltin } from "node:module";
+import { createRequire, isBuiltin, registerHooks } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
@@ -15,6 +15,28 @@ const unavailable = "\0unavailable:";
 
 const workerEnvironment = "worker";
 
+// Node cannot load `cloudflare:*`, so the import check below gets empty stand-ins for the classes.
+const cloudflareStandIns =
+  "export class WorkerEntrypoint {}\nexport class DurableObject {}\nexport const env = {};\n";
+
+async function withCloudflareStandIns<T>(run: () => Promise<T>) {
+  const hooks = registerHooks({
+    resolve: (specifier, context, nextResolve) =>
+      specifier.startsWith("cloudflare:")
+        ? { url: specifier, shortCircuit: true }
+        : nextResolve(specifier, context),
+    load: (url, context, nextLoad) =>
+      url.startsWith("cloudflare:")
+        ? { format: "module", source: cloudflareStandIns, shortCircuit: true }
+        : nextLoad(url, context),
+  });
+  try {
+    return await run();
+  } finally {
+    hooks.deregister();
+  }
+}
+
 const workerEnvironmentOptions = {
   // Workers have Web APIs but no DOM: do not select package "browser" implementations.
   resolve: { mainFields: ["module", "main"] },
@@ -28,7 +50,8 @@ const workerEnvironmentOptions = {
         // Some dependencies use CommonJS to load Node built-ins.
         banner:
           'import { createRequire as createBuiltinRequire } from "node:module";\nconst require = createBuiltinRequire(import.meta.url ?? "/worker.js");',
-        paths: (id: string) => (id.startsWith("node:") ? id : "node:" + id),
+        // `cloudflare:*` modules come from the Workers runtime itself.
+        paths: (id: string) => (/^(node|cloudflare):/.test(id) ? id : "node:" + id),
       },
     },
   },
@@ -82,7 +105,10 @@ function workerChecks(): Plugin {
       const entry = Object.values(bundle).find(
         (output) => output.type === "chunk" && output.isEntry,
       );
-      if (entry) await import(pathToFileURL(resolve(options.dir!, entry.fileName)).href);
+      if (entry)
+        await withCloudflareStandIns(
+          () => import(pathToFileURL(resolve(options.dir!, entry.fileName)).href),
+        );
     },
   };
 }

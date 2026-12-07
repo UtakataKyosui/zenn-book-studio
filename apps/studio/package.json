@@ -27,6 +27,7 @@
     "prepublishOnly": "vp run build"
   },
   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "catalog:",
     "@mastra/core": "catalog:",
     "@modelcontextprotocol/server": "catalog:",
     "@myriaddreamin/typst-ts-web-compiler": "catalog:",
@@ -42,6 +43,7 @@
     "@base-ui/react": "catalog:",
     "@cloudflare/vite-plugin": "catalog:",
     "@huggingface/transformers": "catalog:",
+    "@modelcontextprotocol/client": "catalog:",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.4",

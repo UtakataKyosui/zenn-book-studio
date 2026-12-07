@@ -1,8 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { CallToolResult } from "@modelcontextprotocol/server";
-import type { Library } from "@utakatakyosui/zenn-book-core";
 import {
   checkSuggestion,
   notationProblem,
@@ -11,10 +8,10 @@ import {
 } from "@utakatakyosui/zenn-manuscript";
 import { parse } from "yaml";
 import { z } from "zod";
+import type { ManuscriptSource } from "./source.ts";
 
 /** Characters accepted for a manuscript or a suggestion; Zenn rejects far longer articles. */
 export const maxText = 400_000;
-export const maxStyleGuideBytes = 1024 * 1024;
 export const styleGuidePath = ".zenn-studio/style.md";
 export const guideUri = "zenn-studio://guides/zenn-markdown";
 export const styleGuideUri = "zenn-studio://style-guide";
@@ -41,37 +38,17 @@ export function kindOf(id: string) {
   return "chapter";
 }
 
-export function titleOf(library: Library, id: string) {
+export async function titleOf(source: ManuscriptSource, id: string) {
   try {
-    const source = library.read(id);
+    const text = await source.read(id);
     const yaml = id.endsWith(".yaml")
-      ? source
-      : splitManuscript(source).metadata.replace(/^(?:\uFEFF)?---\r?\n|---\s*$/g, "");
+      ? text
+      : splitManuscript(text).metadata.replace(/^(?:\uFEFF)?---\r?\n|---\s*$/g, "");
     const title = (parse(yaml) as { title?: unknown } | null)?.title;
     return typeof title === "string" ? title : undefined;
   } catch {
     // A file with broken YAML is still listed; reading it shows the problem.
     return undefined;
-  }
-}
-
-/** Reads the author's style guide under the manuscript root without following links. */
-export function readStyleGuide(root: string) {
-  const [directory, file] = styleGuidePath.split("/");
-  const parent = lstatSync(join(root, directory), { throwIfNoEntry: false });
-  if (parent?.isSymbolicLink()) throw Error("スタイルガイドにリンクは使えません");
-  if (!parent?.isDirectory()) return null;
-  const stat = lstatSync(join(root, directory, file), { throwIfNoEntry: false });
-  if (stat?.isSymbolicLink()) throw Error("スタイルガイドにリンクは使えません");
-  if (!stat?.isFile()) return null;
-  if (stat.size > maxStyleGuideBytes)
-    throw Error("スタイルガイドが大きすぎます。1 MB 以下にしてください");
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(
-      readFileSync(join(root, directory, file)),
-    );
-  } catch {
-    throw Error("スタイルガイドを UTF-8 で保存してください");
   }
 }
 
@@ -100,6 +77,57 @@ export function suggestionResult(
     ...(checked.failure === "zenn-notation" && blocks?.length
       ? { markers: notationProblem(blocks, suggestion) }
       : {}),
+  };
+}
+
+/**
+ * What `propose_manuscript_update` returns for the file `source`: the whole file as it would be
+ * saved (the YAML header and line endings are kept), or why the suggestion was refused.
+ * Nothing is written. The caller rejects `.yaml` files before calling this.
+ * `revision` is the current file's, so a client that was told the file is stale can read again.
+ */
+export function proposeManuscriptUpdate(
+  source: string,
+  {
+    suggestion,
+    task,
+    blocks,
+    revision,
+  }: {
+    suggestion: string;
+    task: "rewrite" | "continue";
+    blocks?: { id: string; raw: string }[];
+    revision?: string;
+  },
+) {
+  const current = revisionOf(source);
+  if (revision && revision !== current)
+    return {
+      ok: false as const,
+      failure: "stale" as const,
+      message: "原稿が読んだ後に更新されています。read_manuscript で読み直してください",
+      revision: current,
+    };
+  const { metadata, body } = splitManuscript(source);
+  const result = suggestionResult(body, suggestion, task, blocks);
+  if (!result.ok) return { ...result, revision: current };
+  const joined =
+    task === "rewrite"
+      ? result.text.replace(/\n*$/, "\n")
+      : body.replace(/\s*$/, "") + "\n\n" + result.text.trim() + "\n";
+  // Keep the file's line endings; models answer with LF.
+  const lf = joined.replaceAll("\r\n", "\n");
+  const nextBody = source.includes("\r\n") ? lf.replaceAll("\n", "\r\n") : lf;
+  // Zenn front matter is followed by a blank line; keep one if the model dropped it.
+  const proposedSource =
+    metadata +
+    (metadata && !/^\r?\n/.test(nextBody) ? (source.includes("\r\n") ? "\r\n" : "\n") : "") +
+    nextBody;
+  return {
+    ok: true as const,
+    revision: current,
+    changed: proposedSource !== source,
+    proposedSource,
   };
 }
 

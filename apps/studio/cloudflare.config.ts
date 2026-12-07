@@ -5,8 +5,9 @@ export default defineConfig({
   worker: {
     name: "zenn-book-studio",
     compatibilityDate: "2026-11-29",
-    compatibilityFlags: ["nodejs_compat"],
-    entrypoint: "./src/cloud/worker.ts",
+    // global_fetch_strictly_public: the provider fetches client metadata documents (CIMD).
+    compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
+    entrypoint: "./src/cloud/index.ts",
     assets: {
       notFoundHandling: "single-page-application",
       runWorkerFirst: true,
@@ -19,6 +20,7 @@ export default defineConfig({
         exportName: "GithubTokenRefresh",
       }),
       ASSETS: bindings.assets(),
+      OAUTH_KV: bindings.kv(),
       APP_ORIGIN: bindings.secret(),
       GITHUB_CLIENT_ID: bindings.secret(),
       GITHUB_CLIENT_SECRET: bindings.secret(),
@@ -29,6 +31,8 @@ export default defineConfig({
       API_RATE_LIMIT_USER: bindings.rateLimit(apiRateLimits.user),
       API_RATE_LIMIT_USER_BACKGROUND: bindings.rateLimit(apiRateLimits.background),
       API_RATE_LIMIT_IP: bindings.rateLimit(apiRateLimits.ip),
+      API_RATE_LIMIT_MCP: bindings.rateLimit(apiRateLimits.mcp),
+      API_RATE_LIMIT_OAUTH: bindings.rateLimit(apiRateLimits.oauth),
       CSP_MODE: bindings.secret(),
     },
   },
