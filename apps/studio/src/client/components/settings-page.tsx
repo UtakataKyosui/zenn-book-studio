@@ -31,46 +31,122 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-function WritingSettings() {
-  const [terms, setTerms] = useState(() => wrapTerms().join("\n"));
-  const [autofix, setAutofix] = useState(autofixOnSave);
+function SaveRow({ dirty, saved }: { dirty: boolean; saved: boolean }) {
   return (
-    <Section id="settings-writing" title="執筆">
-      <div className="grid gap-2">
-        <Label htmlFor="wrap-terms">保存時にバッククォートで囲む語</Label>
-        <textarea
-          id="wrap-terms"
-          className="min-h-28 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm"
-          spellCheck={false}
-          placeholder={"Agentic Coding\nMCP"}
-          value={terms}
-          onChange={(event) => {
-            setTerms(event.target.value);
-            setWrapTerms(parseTerms(event.target.value));
-          }}
-        />
-        <p className="text-sm text-muted-foreground">
-          1 行に 1 語を書きます。保存するとき、本文にあるこれらの語を `Agentic Coding`
-          のようにインラインコードで囲みます。コードブロックやすでに囲んだ語は変えません。この設定はこのブラウザにだけ保存します。
-        </p>
-      </div>
-      <div className="grid gap-2">
-        <Label className="flex items-center gap-2 font-normal">
-          <input
-            id="autofix-on-save"
-            type="checkbox"
-            checked={autofix}
+    <div className="flex items-center gap-3">
+      <Button type="submit" disabled={!dirty}>
+        保存
+      </Button>
+      <p role="status" className="text-sm text-muted-foreground">
+        {saved && !dirty ? "保存しました" : ""}
+      </p>
+    </div>
+  );
+}
+
+function DisplaySettings({
+  previewLayout,
+  onPreviewLayoutChange,
+}: {
+  previewLayout: PreviewLayout;
+  onPreviewLayoutChange: (layout: PreviewLayout) => void;
+}) {
+  const [layout, setLayout] = useState(previewLayout);
+  const [saved, setSaved] = useState(false);
+  return (
+    <Section id="settings-display" title="表示設定">
+      <form
+        className="grid gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onPreviewLayoutChange(layout);
+          setSaved(true);
+        }}
+      >
+        <div className="grid gap-2">
+          <Label htmlFor="preview-layout">PCでのプレビュー</Label>
+          <select
+            id="preview-layout"
+            className="native-select w-full"
+            value={layout}
             onChange={(event) => {
-              setAutofix(event.target.checked);
-              setAutofixOnSave(event.target.checked);
+              setLayout(event.currentTarget.value === "side" ? "side" : "modal");
+              setSaved(false);
+            }}
+          >
+            <option value="modal">モーダルで表示</option>
+            <option value="side">執筆欄の右横に常時表示</option>
+          </select>
+          <p className="text-sm text-muted-foreground">
+            画面の幅が1024px以上のときの表示方法です。これより狭い画面ではモーダルで表示します。
+          </p>
+        </div>
+        <SaveRow dirty={layout !== previewLayout} saved={saved} />
+      </form>
+    </Section>
+  );
+}
+
+function WritingSettings() {
+  const [savedTerms, setSavedTerms] = useState(() => wrapTerms().join("\n"));
+  const [savedAutofix, setSavedAutofix] = useState(autofixOnSave);
+  const [terms, setTerms] = useState(savedTerms);
+  const [autofix, setAutofix] = useState(savedAutofix);
+  const [saved, setSaved] = useState(false);
+  const dirty = terms !== savedTerms || autofix !== savedAutofix;
+  return (
+    <Section id="settings-writing" title="執筆時設定">
+      <form
+        className="grid gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const normalized = parseTerms(terms);
+          setWrapTerms(normalized);
+          setAutofixOnSave(autofix);
+          const text = normalized.join("\n");
+          setTerms(text);
+          setSavedTerms(text);
+          setSavedAutofix(autofix);
+          setSaved(true);
+        }}
+      >
+        <div className="grid gap-2">
+          <Label htmlFor="wrap-terms">保存時にバッククォートで囲む語</Label>
+          <textarea
+            id="wrap-terms"
+            className="min-h-28 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm"
+            spellCheck={false}
+            placeholder={"Agentic Coding\nMCP"}
+            value={terms}
+            onChange={(event) => {
+              setTerms(event.target.value);
+              setSaved(false);
             }}
           />
-          保存時に Lint の指摘を自動で修正する
-        </Label>
-        <p className="text-sm text-muted-foreground">
-          保存前チェックで見つかる指摘のうち、自動で直せるもの（表記ゆれ・箇条書きの記号・空白など）を保存の前に直します。直した内容は保存前チェックの画面に件数で表示します。
-        </p>
-      </div>
+          <p className="text-sm text-muted-foreground">
+            1 行に 1 語を書きます。保存するとき、本文にあるこれらの語を `Agentic Coding`
+            のようにインラインコードで囲みます。コードブロックやすでに囲んだ語は変えません。この設定はこのブラウザにだけ保存します。
+          </p>
+        </div>
+        <div className="grid gap-2">
+          <Label className="flex items-center gap-2 font-normal">
+            <input
+              id="autofix-on-save"
+              type="checkbox"
+              checked={autofix}
+              onChange={(event) => {
+                setAutofix(event.target.checked);
+                setSaved(false);
+              }}
+            />
+            保存時に Lint の指摘を自動で修正する
+          </Label>
+          <p className="text-sm text-muted-foreground">
+            保存前チェックで見つかる指摘のうち、自動で直せるもの（表記ゆれ・箇条書きの記号・空白など）を保存の前に直します。直した内容は保存前チェックの画面に件数で表示します。
+          </p>
+        </div>
+        <SaveRow dirty={dirty} saved={saved} />
+      </form>
     </Section>
   );
 }
@@ -113,28 +189,13 @@ export function SettingsPage({
           </p>
         </div>
       </header>
-      <Section id="settings-display" title="表示">
-        <div className="grid gap-2">
-          <Label htmlFor="preview-layout">PCでのプレビュー</Label>
-          <select
-            id="preview-layout"
-            className="native-select w-full"
-            value={previewLayout}
-            onChange={(event) =>
-              onPreviewLayoutChange(event.currentTarget.value === "side" ? "side" : "modal")
-            }
-          >
-            <option value="modal">モーダルで表示</option>
-            <option value="side">執筆欄の右横に常時表示</option>
-          </select>
-          <p className="text-sm text-muted-foreground">
-            画面の幅が1024px以上のときの表示方法です。これより狭い画面ではモーダルで表示します。
-          </p>
-        </div>
-      </Section>
+      <DisplaySettings
+        previewLayout={previewLayout}
+        onPreviewLayoutChange={onPreviewLayoutChange}
+      />
       <WritingSettings />
       {user?.repo && (
-        <Section id="settings-repository" title="リポジトリ">
+        <Section id="settings-repository" title="リポジトリ設定">
           <div className="grid gap-2 text-sm">
             <p>{user.local ? "ローカル編集" : "原稿の保存先"}</p>
             <p className="break-all font-mono">
