@@ -39,6 +39,7 @@ import {
   toolError,
   type ManuscriptSource,
 } from "@utakatakyosui/zenn-book-mcp/remote";
+import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
 import { z } from "zod";
 import {
   appendToManuscriptPullRequest,
@@ -185,6 +186,40 @@ function registerPullRequestTools(
   );
 
   server.registerTool(
+    "read_pull_request_manuscript",
+    {
+      title: "PR の head の原稿を取得",
+      description: `append_to_manuscript_pull_request が stale を返したときなどに、追記先の PR（${mcpBranchPrefix} のブランチを head にした、開いている PR）の head ブランチにある原稿を読みます。read_manuscript と同じ形で、YAML ヘッダー（metadata）と本文（body）、revision を返します。追記の revision には、ここで読んだ値を渡せます。`,
+      inputSchema: z.object({
+        pullNumber: z.number().int().positive().describe("読む PR の番号"),
+        id: ManuscriptId,
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ pullNumber, id }) => {
+      try {
+        const pull = await findAppendablePullRequest(token, repo, pullNumber, baseBranch);
+        const text = await githubSource(new GithubLibrary(token, repo, pull.branch)).read(id);
+        const { metadata, body } = id.endsWith(".yaml")
+          ? { metadata: "", body: text }
+          : splitManuscript(text);
+        return json({
+          id,
+          pullNumber,
+          branch: pull.branch,
+          revision: revisionOf(text),
+          metadata,
+          body,
+        });
+      } catch (error) {
+        if (error instanceof HttpError) return toolError(error);
+        logWorkerError(request, 500, error);
+        return toolError(new Error(internalError));
+      }
+    },
+  );
+
+  server.registerTool(
     "append_to_manuscript_pull_request",
     {
       title: "既存の PR に追記",
@@ -213,7 +248,7 @@ function registerPullRequestTools(
               ? {
                   ...result,
                   message:
-                    "PR の head ブランチの原稿が、渡された revision の後に更新されています。利用者に確認し、返された revision を指定して呼び直してください",
+                    "PR の head ブランチの原稿が、渡された revision の後に更新されています。利用者に確認し、read_pull_request_manuscript で head の原稿を読み直し、返された revision を指定して呼び直してください",
                 }
               : result,
           );

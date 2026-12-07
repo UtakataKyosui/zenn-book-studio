@@ -175,6 +175,7 @@ WorkerがOAuth 2.1の認可サーバーで、`/mcp` はその保護されたリ�
 | ツール                              | 内容                                                                                                                                                                  |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `create_manuscript_pull_request`    | 選んだブランチから `zenn-studio/mcp/<ID>` ブランチを作り、1コミットして、選んだブランチへのPRを作ります                                                               |
+| `read_pull_request_manuscript`      | 追記先のPRのheadブランチにある原稿を読みます（読み取り専用）。追記が `stale` を返したときに、head の最新の `revision` を得るために使います                            |
 | `append_to_manuscript_pull_request` | 既存のPRのheadブランチにコミットを1つ足します。対象は、接続先のリポジトリの開いているPRのうち、headが `zenn-studio/mcp/` で始まり、baseが選んだブランチのものだけです |
 
 - 競合は、`read_manuscript` が返した `revision` と、書く直前の内容を比べて見つけます。
@@ -286,16 +287,18 @@ Workerの例外と5xx応答は、次の形式のJSONを1行の `console.error` �
 
 `/api/*` に[Workers Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)のbindingで制限をかけます。上限を超えると `429` と `Retry-After`（秒）を返し、画面にはエラー文が出ます。
 
-| binding                          | 数える単位                                         | 上限               |
-| -------------------------------- | -------------------------------------------------- | ------------------ |
-| `API_RATE_LIMIT_USER`            | ログイン中のGitHubユーザーID                       | 30リクエスト/60秒  |
-| `API_RATE_LIMIT_USER_BACKGROUND` | ダッシュボードの起点ブランチ取得と検索用の原稿取得 | 120リクエスト/60秒 |
-| `API_RATE_LIMIT_IP`              | `CF-Connecting-IP`（未ログインの `/api/*` も対象） | 120リクエスト/60秒 |
-| `API_RATE_LIMIT_MCP`             | `/mcp` のログイン中のGitHubユーザーID              | 60リクエスト/60秒  |
+| binding                          | 数える単位                                              | 上限               |
+| -------------------------------- | ------------------------------------------------------- | ------------------ |
+| `API_RATE_LIMIT_USER`            | ログイン中のGitHubユーザーID                            | 30リクエスト/60秒  |
+| `API_RATE_LIMIT_USER_BACKGROUND` | ダッシュボードの起点ブランチ取得と検索用の原稿取得      | 120リクエスト/60秒 |
+| `API_RATE_LIMIT_IP`              | `CF-Connecting-IP`（未ログインの `/api/*` も対象）      | 120リクエスト/60秒 |
+| `API_RATE_LIMIT_OAUTH`           | `/token` と `/register` への POST の `CF-Connecting-IP` | 30リクエスト/60秒  |
+| `API_RATE_LIMIT_MCP`             | `/mcp` のログイン中のGitHubユーザーID                   | 60リクエスト/60秒  |
 
 値は `apps/studio/src/cloud/rate-limit.ts` の `apiRateLimits` が唯一の定義で、`cloudflare.config.ts` もこれを読みます。`namespace`（`134001`、`134002`、`134003`）はCloudflareアカウント内で一意にする必要があります。他のWorkerと重複する場合は変更してください。
 
 - 上限の根拠: GitHub APIは1ユーザーあたり1時間5,000回です。`/api` の1リクエストはGitHubを3〜5回呼びます（リポジトリのスナップショットだけで3回）。1分30回なら、最大の頻度を1時間近く続けない限り上限に届きません。通常の編集は1分10回を下回ります。GitHubの上限へ近づく前に止めます。短時間の連打で起きるGitHub側の二次制限も避けられます。
+- `/token` と `/register` への POST は `API_RATE_LIMIT_OAUTH` で、IPアドレスごとに数えます。
 - `/mcp` のリクエストは `API_RATE_LIMIT_MCP` で数えます。詳細は「リモートMCP」を参照してください。
 - ダッシュボードの起点ブランチ取得と類似検索は、編集操作とは別の枠で数えます。IP単位でもこの2種類の読み取りに専用のキーを使います。
 - bindingの上限は、1つのCloudflareロケーション内でキーごとに数えます。複数のロケーションをまたぐ総量は保証しないため、厳密な利用量の管理ではなく、短時間の過剰な要求を止めるためのものです。期間は10秒か60秒しか選べません。

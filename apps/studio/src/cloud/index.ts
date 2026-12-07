@@ -5,9 +5,10 @@
  *
  * Order of handling:
  * 1. `APP_ORIGIN` must be valid and the request must be addressed to it, for every route.
- * 2. The provider: `/authorize`, `/token`, `/register` and the `/.well-known/*` metadata, and `/mcp`
+ * 2. `/token` and `/register` are rate limited per IP before they reach the provider.
+ * 3. The provider: `/authorize`, `/token`, `/register` and the `/.well-known/*` metadata, and `/mcp`
  *    for a request with a valid token (`mcp.ts`).
- * 3. Everything else goes to the default handler: the sign-in pages (`/auth/mcp/*`), then the web app,
+ * 4. Everything else goes to the default handler: the sign-in pages (`/auth/mcp/*`), then the web app,
  *    which has its own Origin check for browser requests.
  *
  * The security headers and `Cache-Control: no-store` are set on whatever answers, unless the
@@ -17,6 +18,7 @@ import { appOriginResponse } from "./app-origin.ts";
 import { mcpApiHandler } from "./mcp.ts";
 import { createMcpOAuthProvider, type McpContext, type McpEnv } from "./mcp-oauth.ts";
 import { logWorkerError } from "./observability.ts";
+import { rateLimitOAuth } from "./rate-limit.ts";
 import { applySecurityHeaders, cspMode } from "./security-headers.ts";
 import worker from "./worker.ts";
 
@@ -26,7 +28,11 @@ const provider = createMcpOAuthProvider({ apiHandler: mcpApiHandler, defaultHand
 
 async function answer(request: Request, env: McpEnv, ctx: McpContext) {
   try {
-    return appOriginResponse(request, env) ?? (await provider.fetch(request, env, ctx));
+    return (
+      appOriginResponse(request, env) ??
+      (await rateLimitOAuth(request, env)) ??
+      (await provider.fetch(request, env, ctx))
+    );
   } catch (error) {
     // The web app logs the 5xx responses it makes; this is for what the provider or `/mcp` throws.
     logWorkerError(request, 500, error);

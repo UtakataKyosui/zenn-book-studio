@@ -222,7 +222,12 @@ test("ローカル版のツールと PR を作る 2 つのツールを公開し�
   const { tools } = await client!.listTools();
   const local = mcpTools.map(({ name }) => name).filter((name) => name !== "fetch_linked_pages");
   expect(tools.map(({ name }) => name).sort()).toEqual(
-    [...local, "append_to_manuscript_pull_request", "create_manuscript_pull_request"].sort(),
+    [
+      ...local,
+      "append_to_manuscript_pull_request",
+      "create_manuscript_pull_request",
+      "read_pull_request_manuscript",
+    ].sort(),
   );
   for (const tool of tools) {
     if (tool.name.endsWith("_pull_request"))
@@ -480,6 +485,24 @@ test("PR を作る: GitHub への接続が失敗しても内部の情報は返�
   expect(JSON.stringify(result)).not.toContain(token);
   expect(JSON.stringify(errors.mock.calls)).not.toContain(token);
   errors.mockRestore();
+});
+
+test("PR の head の原稿を読み、その revision で追記できる", async () => {
+  stubGithub({ pulls: { 12: {} } });
+  await connect();
+  const read = await call("read_pull_request_manuscript", { pullNumber: 12, id: "articles/a.md" });
+  expect(read.isError).toBeFalsy();
+  expect(read.structuredContent).toMatchObject({
+    id: "articles/a.md",
+    pullNumber: 12,
+    branch: "zenn-studio/mcp/exist1234",
+    revision: revisionOf(headArticle),
+  });
+  const missing = await call("read_pull_request_manuscript", {
+    pullNumber: 99,
+    id: "articles/a.md",
+  });
+  expect(missing.isError).toBe(true);
 });
 
 test("PR に追記する: PR の head ブランチの内容と revision を比べ、head ブランチにコミットを足す", async () => {

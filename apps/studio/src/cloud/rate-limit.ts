@@ -11,6 +11,7 @@ export interface RateLimitEnv {
   API_RATE_LIMIT_IP?: RateLimiter;
   API_RATE_LIMIT_USER_BACKGROUND?: RateLimiter;
   API_RATE_LIMIT_MCP?: RateLimiter;
+  API_RATE_LIMIT_OAUTH?: RateLimiter;
 }
 
 /**
@@ -25,6 +26,7 @@ export const apiRateLimits = {
   background: { namespace: "134003", simple: { limit: 120, period: 60 } },
   ip: { namespace: "134002", simple: { limit: 120, period: 60 } },
   mcp: { namespace: "134004", simple: { limit: 60, period: 60 } },
+  oauth: { namespace: "134005", simple: { limit: 30, period: 60 } },
 } as const;
 
 /** The caller is identified by the GitHub user ID once signed in; an unauthenticated request has only its IP. */
@@ -33,7 +35,7 @@ export interface RateLimitCaller {
 }
 
 type Check = readonly [
-  scope: "ip" | "user" | "mcp",
+  scope: "ip" | "user" | "mcp" | "oauth",
   limiter: RateLimiter | undefined,
   key: string | null,
 ];
@@ -97,4 +99,20 @@ export async function rateLimitApi(
  */
 export function rateLimitMcp(request: Request, env: RateLimitEnv, user: string | number) {
   return rejectOverLimit(request, [["mcp", env.API_RATE_LIMIT_MCP, String(user)]], false);
+}
+
+/**
+ * Counts a POST to the sign-in provider's `/token` and `/register` against a per-IP limit. These
+ * accept unauthenticated requests, so the address is the only key. A hosted MCP client may share an
+ * address with others, which is why the limit allows a normal sign-in many times over.
+ */
+export function rateLimitOAuth(request: Request, env: RateLimitEnv) {
+  if (request.method !== "POST") return null;
+  const { pathname } = new URL(request.url);
+  if (pathname !== "/token" && pathname !== "/register") return null;
+  return rejectOverLimit(
+    request,
+    [["oauth", env.API_RATE_LIMIT_OAUTH, request.headers.get("CF-Connecting-IP")]],
+    false,
+  );
 }

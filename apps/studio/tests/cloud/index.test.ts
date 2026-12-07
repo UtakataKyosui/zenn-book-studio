@@ -113,3 +113,30 @@ test("プロバイダーが例外を投げても、ログに残してセキュ�
   );
   errors.mockRestore();
 });
+
+test("/token と /register への POST は IP ごとの上限を超えるとプロバイダーに渡さず 429 にする", async () => {
+  const limit = vi.fn(async () => ({ success: false }));
+  const limited = { ...env, API_RATE_LIMIT_OAUTH: { limit } } as McpEnv;
+  for (const path of ["/token", "/register"]) {
+    const response = await entry.fetch(
+      new Request(origin + path, {
+        method: "POST",
+        headers: { "CF-Connecting-IP": "203.0.113.5" },
+      }),
+      limited,
+      context,
+    );
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get("Retry-After"), "60");
+  }
+  assert.equal(provider.calls, 0);
+  assert.deepEqual(limit.mock.calls, [[{ key: "203.0.113.5" }], [{ key: "203.0.113.5" }]]);
+  // Other routes and methods are not counted.
+  await entry.fetch(
+    new Request(origin + "/.well-known/oauth-authorization-server"),
+    limited,
+    context,
+  );
+  assert.equal(limit.mock.calls.length, 2);
+  assert.equal(provider.calls, 1);
+});
