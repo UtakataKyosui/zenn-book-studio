@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -5,10 +6,18 @@ import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import {
   applyDesignForm,
+  deletePreset,
+  emptyDesignForm,
   fieldChoices,
   fieldKind,
   inheritedValue,
+  isDesignTheme,
+  presetDesign,
+  presetNamePattern,
+  printPresetsId,
   readDesignForm,
+  readPresets,
+  savePreset,
   validateDesignForm,
   type DesignField,
   type DesignForm,
@@ -115,8 +124,34 @@ export function PrintDesign({
 }) {
   const [form, setForm] = useState<DesignForm>(() => readDesignForm(getSource()));
   const [preview, setPreview] = useState<Preview>({ state: "idle" });
+  const [presetName, setPresetName] = useState("");
+  const [presetLabel, setPresetLabel] = useState("");
+  const [presetStatus, setPresetStatus] = useState<{ error: boolean; message: string } | null>(
+    null,
+  );
+  const [savingPreset, setSavingPreset] = useState(false);
+  const queryClient = useQueryClient();
+  // A missing file reads as no presets; saving it then creates the file.
+  const presetsFile = useQuery({
+    queryKey: ["print-presets"],
+    queryFn: () =>
+      api
+        .read(printPresetsId)
+        .then((source) => ({ source, original: source as string | null }))
+        .catch(() => ({ source: "", original: null })),
+  });
+  const { presets, error: presetsError } = readPresets(presetsFile.data?.source ?? "");
   const errors = validateDesignForm(form);
+  if (
+    !errors.theme &&
+    form.theme &&
+    !isDesignTheme(form.theme) &&
+    presetsFile.isSuccess &&
+    !presets.has(form.theme)
+  )
+    errors.theme = `「${form.theme}」は作成したプリセットにありません`;
   const invalid = Object.keys(errors).length > 0;
+  const userTheme = form.theme && presets.has(form.theme) ? form.theme : "";
 
   const url = preview.state === "ready" ? preview.url : undefined;
   useEffect(() => {
@@ -147,9 +182,71 @@ export function PrintDesign({
     }
   }
 
+  function replaceForm(next: DesignForm) {
+    setForm(next);
+    try {
+      setSource(applyDesignForm(getSource(), next));
+    } catch {
+      // print.yaml itself is unreadable; the raw editor shows the problem.
+    }
+  }
+
+  async function writePresets(update: (source: string) => string, done: string) {
+    setSavingPreset(true);
+    setPresetStatus(null);
+    try {
+      const file = presetsFile.data ?? { source: "", original: null };
+      await api.write(printPresetsId, update(file.source), file.original);
+      await queryClient.invalidateQueries({ queryKey: ["print-presets"] });
+      setPresetStatus({ error: false, message: done });
+      return true;
+    } catch (error) {
+      setPresetStatus({
+        error: true,
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    } finally {
+      setSavingPreset(false);
+    }
+  }
+
+  /** Saves the current settings as a preset and switches this book to it. */
+  async function saveAsPreset() {
+    const name = presetName.trim();
+    if (
+      presets.has(name) &&
+      !window.confirm(`プリセット「${name}」を現在の設定で上書きします。よろしいですか？`)
+    )
+      return;
+    const design = presetDesign(form, presets);
+    const saved = await writePresets(
+      (source) => savePreset(source, name, presetLabel, design),
+      `プリセット「${name}」を ${printPresetsId} に保存しました。この本は「${name}」を使います（print.yaml は「保存」で確定します）`,
+    );
+    if (!saved) return;
+    replaceForm({ ...emptyDesignForm, theme: name });
+    setPresetName("");
+    setPresetLabel("");
+  }
+
+  async function removePreset(name: string) {
+    if (
+      !window.confirm(
+        `プリセット「${name}」を削除します。ほかの本がこのプリセットを使っている場合、その本のPDFは組版できなくなります。よろしいですか？`,
+      )
+    )
+      return;
+    const deleted = await writePresets(
+      (source) => deletePreset(source, name),
+      `プリセット「${name}」を削除しました`,
+    );
+    if (deleted) replaceForm({ ...form, theme: "" });
+  }
+
   /** The value an empty field falls back to, shown so the user knows what "not set" means. */
   function inherited(field: DesignField) {
-    const value = inheritedValue(form.theme, field);
+    const value = inheritedValue(form.theme, field, presets);
     return value === undefined ? undefined : choiceLabel(field, value);
   }
 
@@ -227,13 +324,32 @@ export function PrintDesign({
           onChange={(event) => change("theme", event.currentTarget.value)}
         >
           <option value="">指定しない</option>
-          {fieldChoices("theme").map((theme) => (
-            <option key={theme} value={theme}>
-              {choiceLabel("theme", theme)}
-            </option>
-          ))}
+          <optgroup label="組み込み">
+            {fieldChoices("theme").map((theme) => (
+              <option key={theme} value={theme}>
+                {choiceLabel("theme", theme)}
+              </option>
+            ))}
+          </optgroup>
+          {presets.size > 0 && (
+            <optgroup label="作成したプリセット">
+              {[...presets].map(([name, preset]) => (
+                <option key={name} value={name}>
+                  {preset.label === name ? name : `${preset.label}（${name}）`}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {form.theme && !isDesignTheme(form.theme) && !presets.has(form.theme) && (
+            <option value={form.theme}>{form.theme}（見つかりません）</option>
+          )}
         </select>
         {errors.theme && <p className="text-sm text-destructive">{errors.theme}</p>}
+        {presetsError && (
+          <p className="text-sm text-destructive">
+            {printPresetsId} を読み取れません: {presetsError}
+          </p>
+        )}
       </div>
       {groups.map((group) => (
         <section key={group.title} className="grid gap-2">
@@ -249,6 +365,77 @@ export function PrintDesign({
           </div>
         </section>
       ))}
+      <section className="grid gap-2 rounded-md bg-muted/40 p-3" aria-label="プリセットの作成">
+        <h3 className="text-sm font-semibold">現在の設定をプリセットとして保存</h3>
+        <p className="text-sm text-muted-foreground">
+          選んだプリセットと入力した項目をまとめて {printPresetsId}{" "}
+          に保存し、ほかの本でも選べるようにします。
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-1">
+            <Label htmlFor="design-preset-name">プリセット名（英小文字・数字・ハイフン）</Label>
+            <Input
+              id="design-preset-name"
+              value={presetName}
+              placeholder="my-book"
+              aria-invalid={!!presetName && !presetNamePattern.test(presetName.trim())}
+              onChange={(event) => setPresetName(event.currentTarget.value)}
+            />
+            {presetName.trim() && isDesignTheme(presetName.trim()) && (
+              <p className="text-sm text-destructive">組み込みのプリセットと同じ名前は使えません</p>
+            )}
+          </div>
+          <div className="grid gap-1">
+            <Label htmlFor="design-preset-label">表示名（任意）</Label>
+            <Input
+              id="design-preset-label"
+              value={presetLabel}
+              placeholder="自分用の技術書"
+              onChange={(event) => setPresetLabel(event.currentTarget.value)}
+            />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            id="design-preset-save"
+            type="button"
+            size="sm"
+            disabled={
+              invalid ||
+              savingPreset ||
+              !presetsFile.isSuccess ||
+              !!presetsError ||
+              !presetNamePattern.test(presetName.trim()) ||
+              isDesignTheme(presetName.trim())
+            }
+            onClick={() => void saveAsPreset()}
+          >
+            {presets.has(presetName.trim()) ? "上書き保存" : "プリセットを保存"}
+          </Button>
+          {userTheme && (
+            <Button
+              id="design-preset-delete"
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={savingPreset || !!presetsError}
+              onClick={() => void removePreset(userTheme)}
+            >
+              プリセット「{userTheme}」を削除
+            </Button>
+          )}
+        </div>
+        {presetStatus && (
+          <p
+            role={presetStatus.error ? "alert" : "status"}
+            className={
+              "text-sm " + (presetStatus.error ? "text-destructive" : "text-muted-foreground")
+            }
+          >
+            {presetStatus.message}
+          </p>
+        )}
+      </section>
       <div className="flex flex-wrap items-center gap-2">
         <Button
           id="design-preview"

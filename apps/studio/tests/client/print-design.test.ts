@@ -1,9 +1,13 @@
 import { expect, test } from "vite-plus/test";
 import {
   applyDesignForm,
+  deletePreset,
   emptyDesignForm,
   inheritedValue,
+  presetDesign,
   readDesignForm,
+  readPresets,
+  savePreset,
   validateDesignForm,
 } from "../../src/client/lib/print-design.ts";
 
@@ -52,7 +56,7 @@ test("designを足す・全部消すとキーごと取り除く", () => {
 test("coreと同じ規則で入力を検証する", () => {
   expect(validateDesignForm(emptyDesignForm)).toEqual({});
   const errors = validateDesignForm(
-    form({ theme: "fancy", marginX: "18", fontSize: "9px", leading: "0.9em", accentColor: "red" }),
+    form({ theme: "Fancy", marginX: "18", fontSize: "9px", leading: "0.9em", accentColor: "red" }),
   );
   expect(Object.keys(errors).sort()).toEqual(["accentColor", "fontSize", "marginX", "theme"]);
   expect(() => applyDesignForm("size: B5\n", form({ fontSize: "9px" }))).toThrow();
@@ -101,4 +105,47 @@ test("新しい項目も検証し、空欄の値はプリセットか既定値�
   expect(inheritedValue("", "runningHead")).toBe("false");
   expect(inheritedValue("", "accentColor")).toBeUndefined();
   expect(inheritedValue("", "theme")).toBeUndefined();
+});
+
+test("現在の設定をプリセットとして保存・上書き・削除し、コメントと他のプリセットを保つ", () => {
+  const empty = readPresets("").presets;
+  const design = presetDesign(
+    form({ theme: "technical", accentColor: "#8a2be2", codeLineNumbers: "false", marginX: "20mm" }),
+    empty,
+  );
+  expect(design).toEqual({
+    theme: "technical",
+    accentColor: "#8a2be2",
+    code: { lineNumbers: false },
+    margin: { x: "20mm" },
+  });
+  const created = savePreset("", "my-tech", "自分用", design);
+  expect(created).toContain("presets:\n  my-tech:\n    label: 自分用\n    design:\n");
+  const withComment =
+    "# 共有のプリセット\n" + savePreset(created, "note", "", { fontSize: "10pt" });
+  const { presets } = readPresets(withComment);
+  expect([...presets.keys()]).toEqual(["my-tech", "note"]);
+  expect(presets.get("note")?.label).toBe("note");
+  expect(inheritedValue("my-tech", "accentColor", presets)).toBe("#8a2be2");
+  expect(inheritedValue("my-tech", "chapterStyle", presets)).toBe("band");
+  expect(inheritedValue("missing", "fontSize", presets)).toBe("9pt");
+  // A preset built on a user preset copies that preset's values and keeps its built-in base.
+  expect(presetDesign(form({ theme: "my-tech", fontSize: "8pt" }), presets)).toEqual({
+    ...design,
+    fontSize: "8pt",
+  });
+  const overwritten = savePreset(withComment, "my-tech", "自分用", { fontSize: "11pt" });
+  expect(overwritten).toContain("# 共有のプリセット");
+  expect(readPresets(overwritten).presets.get("my-tech")?.design).toEqual({ fontSize: "11pt" });
+  const removed = deletePreset(overwritten, "my-tech");
+  expect([...readPresets(removed).presets.keys()]).toEqual(["note"]);
+  expect(() => savePreset("", "technical", "", {})).toThrow(/組み込み/);
+  expect(() => savePreset("", "Bad", "", {})).toThrow(/英小文字/);
+  expect(() => savePreset("presets: [", "a", "", {})).toThrow(/読み取れない/);
+  expect(readPresets("presets: [a]\n").error).toMatch(/presets/);
+});
+
+test("作成したプリセット名をthemeとして書ける", () => {
+  expect(validateDesignForm(form({ theme: "my-tech" }))).toEqual({});
+  expect(applyDesignForm("", form({ theme: "my-tech" }))).toBe("design:\n  theme: my-tech\n");
 });

@@ -2,8 +2,13 @@ import {
   designChoices,
   designDefaults,
   designThemes,
+  isDesignTheme,
   parseDesign,
+  parsePresets,
+  presetNamePattern,
+  printPresetsId,
   resolveDesign,
+  type UserPresets,
 } from "@utakatakyosui/zenn-book-core/browser";
 import { isScalar, parse, parseDocument } from "yaml";
 
@@ -121,14 +126,90 @@ export function validateDesignForm(form: DesignForm): Partial<Record<DesignField
 }
 
 /** The value an empty field falls back to: the selected preset's, else the built-in one. */
-export function inheritedValue(theme: string, field: DesignField): string | undefined {
+export function inheritedValue(
+  theme: string,
+  field: DesignField,
+  presets?: UserPresets,
+): string | undefined {
   if (field === "theme") return undefined;
   const { path } = definitions[field];
-  const value = lookup(resolveDesign(theme ? { theme } : {}), path) ?? lookup(designDefaults, path);
+  let resolved: unknown = {};
+  try {
+    resolved = resolveDesign(theme ? { theme } : {}, presets);
+  } catch {
+    // An unknown preset falls back to the built-in values; the theme field shows the error.
+  }
+  const value = lookup(resolved, path) ?? lookup(designDefaults, path);
   return value === undefined ? undefined : String(value);
 }
 
-export { designThemes };
+export { designThemes, isDesignTheme, presetNamePattern, printPresetsId, type UserPresets };
+
+/** The presets in `.zenn-studio/print-presets.yaml`; an unreadable file is reported, not thrown. */
+export function readPresets(source: string): { presets: UserPresets; error?: string } {
+  try {
+    return { presets: parsePresets(source) };
+  } catch (error) {
+    return { presets: new Map(), error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/**
+ * The design a new preset saves: the set form fields laid over the selected preset. A user preset
+ * cannot start from another user preset, so its own values are copied and its built-in base is kept.
+ */
+export function presetDesign(form: DesignForm, presets: UserPresets): Record<string, unknown> {
+  const base =
+    form.theme && !isDesignTheme(form.theme) ? presets.get(form.theme)?.design : undefined;
+  const design = structuredClone(base ?? {}) as Record<string, unknown>;
+  if (form.theme && isDesignTheme(form.theme)) design.theme = form.theme;
+  for (const field of fields) {
+    const value = form[field].trim();
+    if (field === "theme" || !value) continue;
+    const [first, second] = definitions[field].path;
+    if (second)
+      design[first] = {
+        ...(design[first] as object | undefined),
+        [second]: yamlValue(field, value),
+      };
+    else design[first] = yamlValue(field, value);
+  }
+  return design;
+}
+
+/** Adds or replaces a preset in the presets file text, keeping its other presets and comments. */
+export function savePreset(
+  source: string,
+  name: string,
+  label: string,
+  design: Record<string, unknown>,
+): string {
+  if (!presetNamePattern.test(name))
+    throw Error("プリセット名は英小文字・数字・ハイフンの40文字以内で指定してください");
+  if (isDesignTheme(name)) throw Error("組み込みのプリセットと同じ名前は使えません");
+  const document = parseDocument(source);
+  if (document.errors.length)
+    throw Error(printPresetsId + " を読み取れないため、プリセットを保存できません");
+  if (document.contents === null) document.contents = document.createNode({}) as never;
+  const presets = document.get("presets", true);
+  if (isScalar(presets) && presets.value === null) document.delete("presets");
+  document.setIn(
+    ["presets", name],
+    document.createNode({ ...(label.trim() && { label: label.trim() }), design }),
+  );
+  const next = document.toString();
+  parsePresets(next);
+  return next;
+}
+
+/** Removes a preset from the presets file text. */
+export function deletePreset(source: string, name: string): string {
+  const document = parseDocument(source);
+  if (document.errors.length)
+    throw Error(printPresetsId + " を読み取れないため、プリセットを削除できません");
+  document.deleteIn(["presets", name]);
+  return document.toString();
+}
 
 function isEmptyMap(node: unknown) {
   return !!node && typeof node === "object" && "items" in node && !(node.items as unknown[]).length;

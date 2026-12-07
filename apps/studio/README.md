@@ -130,7 +130,7 @@ colophon: |
 
 ```yaml
 design:
-  theme: default # プリセット名（default / compact / readable / technical / elegant / modern）。下の項目で上書きできる
+  theme: default # プリセット名（default / compact / readable / technical / elegant / modern、または作成したプリセット）。下の項目で上書きできる
   margin: { x: 18mm, y: 20mm } # 余白（左右・上下）
   fontSize: 9pt # 本文の文字サイズ
   leading: 0.9em # 行間
@@ -170,7 +170,7 @@ design:
 
 #### プリセット（`design.theme`）
 
-`theme` にプリセット名を指定すると、まとめて紙面の雰囲気を切り替えられます。同じ `design` に個別のキーも書いた場合は、プリセットの値より個別の指定が優先されます（例: `theme: compact` と `fontSize: 9pt` なら、本文だけ9ptで余白と行間は `compact` の値）。未知のテーマ名は保存時にエラーになります。
+`theme` にプリセット名を指定すると、まとめて紙面の雰囲気を切り替えられます。同じ `design` に個別のキーも書いた場合は、プリセットの値より個別の指定が優先されます（例: `theme: compact` と `fontSize: 9pt` なら、本文だけ9ptで余白と行間は `compact` の値）。どのプリセットにもない名前は組版時にエラーになります。
 
 | `theme`     | 用途                     | 設定内容                                                                                                          |
 | ----------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
@@ -187,6 +187,22 @@ design:
   accentColor: "#8a2be2" # technical のアクセント色だけ変える
   code: { lineNumbers: false } # 行番号だけ外す
 ```
+
+#### 作成したプリセット（`.zenn-studio/print-presets.yaml`）
+
+組み込みのプリセットに加えて、自分でプリセットを作って複数の本で使い回せます。Studioの「PDFデザイン」で項目を設定し、「現在の設定をプリセットとして保存」にプリセット名（英小文字・数字・ハイフン）と表示名を入れて保存します。保存先は原稿リポジトリの `.zenn-studio/print-presets.yaml` で、保存した本はそのプリセットを使うように切り替わります。作成したプリセットは「プリセット」の一覧から選べ、選んでいるときは削除もできます。
+
+```yaml
+presets:
+  my-tech: # print.yaml では design.theme: my-tech と書く
+    label: 自分用の技術書 # 一覧に出す名前（任意）
+    design: # print.yaml の design と同じ項目
+      theme: technical # 土台にする組み込みプリセット（任意）
+      accentColor: "#8a2be2"
+      code: { lineNumbers: false }
+```
+
+値は、組み込みプリセット、作成したプリセット、`print.yaml` の個別指定の順に重なります。作成したプリセットの `theme` で指定できるのは組み込みプリセットだけです。組み込みと同じ名前は使えません。作成できるのは50個までです。削除したプリセットを使っている本は、PDFの組版でエラーになります。
 
 `runningHead` の柱は直前の章タイトルを表示するため、奥付のページにも最後の章名が入ります。Studioの「デザインをプレビュー」は最初の章の冒頭だけを組むので、`titlePage` の違いはPDF出力で確認してください。
 

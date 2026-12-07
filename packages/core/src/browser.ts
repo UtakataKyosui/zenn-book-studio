@@ -15,6 +15,7 @@ export {
   designChoices,
   designDefaults,
   designThemes,
+  isDesignTheme,
   presetNamePattern,
   printPresetsId,
   resolveDesign,

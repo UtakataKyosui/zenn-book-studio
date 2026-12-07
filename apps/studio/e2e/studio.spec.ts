@@ -225,6 +225,77 @@ test("PDFデザインを設定して、保存せずに冒頭だけプレビュ�
   expect(saved).toContain("size: A5 # 本文\n");
 });
 
+test("現在のPDFデザインをプリセットとして保存し、選んで組版し、削除できる", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const printUrl = "/api/source?id=books/demo/print.yaml";
+  const presetsUrl = "/api/source?id=.zenn-studio/print-presets.yaml";
+  const existing = await request.get(printUrl);
+  const before = existing.ok() ? await existing.text() : null;
+  expect(
+    (
+      await request.put(printUrl, {
+        headers: { Origin: "http://127.0.0.1:44310" },
+        data: { source: "size: B5\n", original: before },
+      })
+    ).ok(),
+  ).toBe(true);
+  await page.goto("/");
+  await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();
+  await page
+    .locator("#print-options")
+    .getByRole("button", { name: /紙の本の設定/ })
+    .click();
+  const design = page.locator("#print-design");
+  await design.locator("#design-theme").selectOption("technical");
+  await design.locator("#design-accentColor-text").fill("#8a2be2");
+  await design.locator("#design-codeLineNumbers").selectOption("false");
+  await expect(design.locator("#design-preset-save")).toBeDisabled();
+  await design.locator("#design-preset-name").fill("technical");
+  await expect(design.getByText("組み込みのプリセットと同じ名前は使えません")).toBeVisible();
+  await design.locator("#design-preset-name").fill("my-tech");
+  await design.locator("#design-preset-label").fill("自分用の技術書");
+  await design.locator("#design-preset-save").click();
+  await expect(design.getByRole("status")).toContainText("プリセット「my-tech」");
+
+  const presets = await (await request.get(presetsUrl)).text();
+  expect(presets).toContain("my-tech:");
+  expect(presets).toContain("label: 自分用の技術書");
+  expect(presets).toContain("theme: technical");
+  expect(presets).toContain('accentColor: "#8a2be2"');
+  expect(presets).toContain("lineNumbers: false");
+  // The book now uses the new preset, and the values moved into it.
+  await expect(design.locator("#design-theme")).toHaveValue("my-tech");
+  await expect(design.locator("#design-theme option[value=my-tech]")).toHaveText(
+    "自分用の技術書（my-tech）",
+  );
+  await expect(design.locator("#design-accentColor-text")).toHaveValue("");
+  await expect(design.locator("#design-accentColor-text")).toHaveAttribute(
+    "placeholder",
+    "#8a2be2",
+  );
+  await expect(page.locator("#print-settings")).toHaveValue(/theme: my-tech/);
+
+  await design.locator("#design-preview").click();
+  await expect(design.locator("#design-preview-frame")).toHaveAttribute("src", /^blob:/, {
+    timeout: 30_000,
+  });
+  await page.locator("#save").click();
+  await expect(page.locator("#status")).toHaveText("保存しました");
+  const saved = await (await request.get(printUrl)).text();
+  expect(saved).toContain("theme: my-tech");
+  expect(saved).not.toContain("accentColor");
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await design.locator("#design-preset-delete").click();
+  await expect(design.getByRole("status")).toContainText("削除しました");
+  expect(await (await request.get(presetsUrl)).text()).not.toContain("my-tech");
+  await expect(design.locator("#design-theme")).toHaveValue("");
+});
+
 test("執筆補助は未保存の本文を使い、確認した提案だけをエディターに反映する", async ({
   page,
   request,
