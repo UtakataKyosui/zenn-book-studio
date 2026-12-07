@@ -124,13 +124,20 @@ AI 執筆補助で Workers AI を使うとき、アカウント ID と API ト�
 2. スコープは `ai.read`、`aig.run`、`account-settings.read` を登録します。`ai.read` が Workers AI の実行、`aig.run` が AI Gateway の Run、`account-settings.read` がログイン後のアカウント ID の取得に必要です。`account-settings.read` がないと、アカウントの一覧が空で返り、ログインに失敗します。スコープの一覧は `GET https://api.cloudflare.com/client/v4/oauth/scopes` で確認できます。
 3. Client ID と Client secret を、`cf workers secrets update <名前> --worker zenn-book-studio --text <値>` で Worker の Secret に設定します。
 
+登録するクライアントとリダイレクト URL は、版ごとに別です。認証方式が異なる（オンライン版は `client_secret_basic`、ローカル版は secret なしの PKCE）ため、クライアントは分けます。
+
+| 版         | 認証方式              | リダイレクト URL                                |
+| ---------- | --------------------- | ----------------------------------------------- |
+| オンライン | `client_secret_basic` | `<APP_ORIGIN>/auth/cloudflare/callback`         |
+| ローカル   | `none`（PKCE）        | `http://127.0.0.1:<PORT>/callback`（既定 4310） |
+
 要求するスコープは上の3つが既定です。別のスコープで登録したクライアントを使う場合だけ、スペース区切りの `CLOUDFLARE_OAUTH_SCOPES` で上書きできます。上書きする変数は `cloudflare.config.ts` では宣言していないため、デプロイで消えます。必要なら宣言を追加してください。
 
 - ログインは同じタブで進み、完了すると開いていた画面（`returnTo`。同じオリジンのパスだけ）に戻ります。以後、アカウント ID と API トークンの入力は不要です。未保存の変更があるときは、離れる前にブラウザが確認します。
 - アクセストークンは、ログイン中の GitHub アカウントごとに暗号化した Cookie（`__Host-studio-cloudflare-<ユーザー ID>`）へ入れます。ブラウザの JavaScript には返しません。更新トークンは使わず、有効期間は最長1時間です。切れたら、もう一度ログインします。
 - 同意画面で選んだアカウントのうち、最初の1件を使います。利用料はそのアカウントに課金されます。
 - 手入力した資格情報があれば、そちらを優先します。
-- ローカル版は OAuth のコールバックを持たないため、ログインは使えません。
+- ローカル版は別のクライアント（公開クライアント、PKCE）でログインします。設定は [writing-assist.md](writing-assist.md) の「ローカル版の Cloudflare ログイン」を参照してください。
 - 新しいクライアントは非公開で、作成したアカウントのメンバーだけが認可できます。他の人にも使わせるには、クライアントを公開にします。公開には、クライアント URL のドメイン所有確認（DNS の TXT レコード）が必要です。`*.workers.dev` では TXT レコードを設定できないため、独自ドメインで公開します。
 
 ### Workers AI
