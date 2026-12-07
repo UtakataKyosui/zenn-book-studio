@@ -712,6 +712,37 @@ test("認証済みの本をブラウザ組版用のスナップショットと�
     (await worker.fetch(new Request(origin + "/api/book-snapshot?book=demo"), env)).status,
     401,
   );
+  const mine = "design:\n  theme: my-tech\n";
+  const missing = await call(
+    "/api/book-snapshot?book=demo&preview=1&print=" + encodeURIComponent(mine),
+  );
+  assert.equal(missing.status, 400);
+  assert.match(await missing.text(), /my-tech/);
+  const presetsId = ".zenn-studio/print-presets.yaml";
+  assert.equal(
+    (await call("/api/source?id=" + presetsId, "PUT", { source: "presets: [a]\n", original: null }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (
+      await call("/api/source?id=" + presetsId, "PUT", {
+        source:
+          'presets:\n  my-tech:\n    design:\n      theme: technical\n      accentColor: "#8a2be2"\n',
+        original: null,
+      })
+    ).status,
+    200,
+  );
+  assert.match(await (await call("/api/source?id=" + presetsId)).text(), /my-tech/);
+  const withPreset = await call(
+    "/api/book-snapshot?book=demo&preview=1&print=" + encodeURIComponent(mine),
+  );
+  assert.equal(withPreset.status, 200);
+  assert.match(((await withPreset.json()) as { source: string }).source, /rgb\("#8a2be2"\)/);
+  // The presets file is not a manuscript, so the library does not list it.
+  const listed = (await (await call("/api/library")).json()) as { files: string[] };
+  assert.ok(!listed.files.includes(presetsId));
   const preview = await call("/api/preview?id=books/demo/config.yaml");
   assert.equal(preview.status, 200);
   assert.deepEqual(await preview.json(), {

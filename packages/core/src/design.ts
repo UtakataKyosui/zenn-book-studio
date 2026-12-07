@@ -105,7 +105,7 @@ const presets = {
   },
 } satisfies Record<string, PrintDesign>;
 
-/** Names accepted by `design.theme`, in display order. */
+/** Names of the built-in presets, in display order. */
 export const designThemes = Object.keys(presets) as DesignTheme[];
 
 export type DesignTheme = keyof typeof presets;
@@ -114,15 +114,42 @@ export function isDesignTheme(name: string): name is DesignTheme {
   return Object.hasOwn(presets, name);
 }
 
-/** The preset's values with the explicit `design` fields laid over them. */
-export function resolveDesign(design: PrintDesign = {}): PrintDesign {
-  const preset: PrintDesign =
-    design.theme !== undefined && isDesignTheme(design.theme) ? presets[design.theme] : {};
+/** Where a manuscript repository keeps the presets its writer created. */
+export const printPresetsId = ".zenn-studio/print-presets.yaml";
+
+/** Names a user preset may have. Built-in names are excluded separately. */
+export const presetNamePattern = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** A preset the writer saved. Its `design.theme`, when set, is a built-in preset it starts from. */
+export interface UserPreset {
+  label: string;
+  design: PrintDesign;
+}
+
+export type UserPresets = Map<string, UserPreset>;
+
+function merge(base: PrintDesign, over: PrintDesign): PrintDesign {
   return {
-    ...preset,
-    ...design,
-    margin: { ...preset.margin, ...design.margin },
-    headings: { ...preset.headings, ...design.headings },
-    code: { ...preset.code, ...design.code },
+    ...base,
+    ...over,
+    margin: { ...base.margin, ...over.margin },
+    headings: { ...base.headings, ...over.headings },
+    code: { ...base.code, ...over.code },
   };
+}
+
+/**
+ * The preset's values with the explicit `design` fields laid over them. A user preset is laid over
+ * its built-in base first. An unknown `theme` throws, so a deleted or renamed preset is reported.
+ */
+export function resolveDesign(design: PrintDesign = {}, userPresets?: UserPresets): PrintDesign {
+  const theme = design.theme;
+  if (theme === undefined || isDesignTheme(theme))
+    return merge(theme === undefined ? {} : presets[theme], design);
+  const user = userPresets?.get(theme);
+  if (!user)
+    throw Error(
+      `print.yaml の design.theme「${theme}」は組み込みのプリセットにも ${printPresetsId} にもありません`,
+    );
+  return merge(resolveDesign(user.design), { ...design, theme: user.design.theme });
 }

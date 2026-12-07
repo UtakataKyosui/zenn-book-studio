@@ -1,6 +1,14 @@
 import { parse, parseDocument, stringify } from "yaml";
 import zennModel from "zenn-model";
-import { designChoices, designThemes, isDesignTheme, type DesignChoice } from "./design.ts";
+import {
+  designChoices,
+  designThemes,
+  isDesignTheme,
+  presetNamePattern,
+  printPresetsId,
+  type DesignChoice,
+  type UserPresets,
+} from "./design.ts";
 import type { PrintDesign } from "./typst.ts";
 
 export { parseDocument, stringify };
@@ -104,8 +112,15 @@ export function configAfterChapterDeletion(source: string, chapter: string) {
 const designLength = /^\d+(\.\d+)?(mm|pt|em)$/;
 const designColor = /^#[0-9a-fA-F]{6}$/;
 
-/** Checks print.yaml's `design` and returns it. Lengths and colours are restricted so they cannot inject Typst. */
-export function parseDesign(value: unknown): PrintDesign | undefined {
+/**
+ * Checks print.yaml's `design` and returns it. Lengths and colours are restricted so they cannot inject Typst.
+ * `theme` may name a user preset; whether it exists is checked when the book is typeset.
+ * With `builtinTheme`, as in a user preset, `theme` must be a built-in preset.
+ */
+export function parseDesign(
+  value: unknown,
+  { builtinTheme = false }: { builtinTheme?: boolean } = {},
+): PrintDesign | undefined {
   if (value === undefined || value === null) return undefined;
   const object = (v: unknown, name: string, keys: string[]) => {
     if (!v || typeof v !== "object" || Array.isArray(v))
@@ -159,10 +174,13 @@ export function parseDesign(value: unknown): PrintDesign | undefined {
   ]);
   if (
     design.theme !== undefined &&
-    (typeof design.theme !== "string" || !isDesignTheme(design.theme))
+    (typeof design.theme !== "string" ||
+      !(isDesignTheme(design.theme) || (!builtinTheme && presetNamePattern.test(design.theme))))
   )
     throw Error(
-      `print.yaml の design.theme は ${designThemes.join(" / ")} のいずれかで指定してください`,
+      builtinTheme
+        ? `プリセットの theme は組み込みのプリセット（${designThemes.join(" / ")}）で指定してください`
+        : `print.yaml の design.theme は ${designThemes.join(" / ")} か、作成したプリセットの名前（英小文字・数字・ハイフン）で指定してください`,
     );
   if (design.margin !== undefined) {
     const margin = object(design.margin, "design.margin", ["x", "y"]);
@@ -201,7 +219,55 @@ export function parseDesign(value: unknown): PrintDesign | undefined {
   return design as PrintDesign;
 }
 
+const maxUserPresets = 50;
+
+/** Reads `.zenn-studio/print-presets.yaml`. Every preset is checked like print.yaml's `design`. */
+export function parsePresets(source: string): UserPresets {
+  const presets: UserPresets = new Map();
+  const config = parse(source);
+  if (config === null || config === undefined) return presets;
+  if (typeof config !== "object" || Array.isArray(config))
+    throw Error(`${printPresetsId} はYAMLオブジェクトで指定してください`);
+  const unknown = Object.keys(config).find((key) => key !== "presets");
+  if (unknown) throw Error(`${printPresetsId} の ${unknown} は指定できません`);
+  const entries = config.presets ?? {};
+  if (typeof entries !== "object" || Array.isArray(entries))
+    throw Error(`${printPresetsId} の presets はオブジェクトで指定してください`);
+  const names = Object.keys(entries);
+  if (names.length > maxUserPresets) throw Error(`プリセットは ${maxUserPresets} 個までです`);
+  for (const name of names) {
+    if (!presetNamePattern.test(name))
+      throw Error(
+        `プリセット名「${name}」は英小文字・数字・ハイフンの40文字以内で指定してください`,
+      );
+    if (isDesignTheme(name))
+      throw Error(`プリセット名「${name}」は組み込みのプリセットと同じ名前のため使えません`);
+    const entry = entries[name];
+    if (!entry || typeof entry !== "object" || Array.isArray(entry))
+      throw Error(`プリセット「${name}」はオブジェクトで指定してください`);
+    const extra = Object.keys(entry).find((key) => key !== "label" && key !== "design");
+    if (extra) throw Error(`プリセット「${name}」の ${extra} は指定できません`);
+    if (entry.label !== undefined && (typeof entry.label !== "string" || entry.label.length > 60))
+      throw Error(`プリセット「${name}」の label は60文字以内の文字列で指定してください`);
+    let design: PrintDesign | undefined;
+    try {
+      design = parseDesign(entry.design, { builtinTheme: true });
+    } catch (error) {
+      throw Error(
+        `プリセット「${name}」: ` +
+          (error instanceof Error ? error.message : String(error)).replace(/^print\.yaml の /, ""),
+      );
+    }
+    presets.set(name, { label: entry.label || name, design: design ?? {} });
+  }
+  return presets;
+}
+
 export function validateSource(id: string, source: string) {
+  if (id === printPresetsId) {
+    parsePresets(source);
+    return;
+  }
   if (id.endsWith("/config.yaml")) {
     parseBookConfig(source);
     return;

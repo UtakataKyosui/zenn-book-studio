@@ -4,20 +4,26 @@ import {
   orderedBookChapters,
   parseBookConfig,
   parseDesign,
+  parsePresets,
   validateSource,
   type CoverFilename,
 } from "./config.ts";
 import { typstSource, type PrintBook } from "./typst.ts";
 
-export { parseDesign };
+export { parseDesign, parsePresets };
 export {
   designChoices,
   designDefaults,
   designThemes,
+  presetNamePattern,
+  printPresetsId,
   resolveDesign,
   type DesignChoice,
   type DesignTheme,
+  type UserPreset,
+  type UserPresets,
 } from "./design.ts";
+import { printPresetsId } from "./design.ts";
 
 /** Portable inputs for the browser's isolated Wasm compiler. */
 export interface BrowserBook {
@@ -51,6 +57,7 @@ export function browserBook(
     edition: settings.edition || "",
     colophon: settings.colophon || "",
     design: parseDesign(settings.design),
+    presets: files[printPresetsId] === undefined ? undefined : parsePresets(files[printPresetsId]),
     preview: options.preview,
     chapters: orderedBookChapters(dir, config.chapters, Object.keys(files)).map(({ id, slug }) => {
       const { metadata, body } = splitManuscript(printMarkdown(read(id)));

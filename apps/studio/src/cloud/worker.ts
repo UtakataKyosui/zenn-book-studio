@@ -82,6 +82,7 @@ import {
   HttpError,
   imagePath,
   manuscriptPath,
+  printPresetsPath,
   readStyleGuide,
   slugPattern,
   type Snapshot,
@@ -160,6 +161,17 @@ async function bookSnapshot(request: Request, library: GithubLibrary, snapshot: 
     size += new TextEncoder().encode(files[path]).length;
     if (size > maxBody / 2) throw new HttpError(413, "本が大きすぎます");
   }
+  // A book's design may name one of the writer's presets.
+  if (
+    snapshot.entries.some(
+      (e) => e.path === printPresetsPath && e.type === "blob" && e.mode === "100644",
+    )
+  ) {
+    files[printPresetsPath] = await library.read(snapshot, printPresetsPath);
+    size += new TextEncoder().encode(files[printPresetsPath]).length;
+    if (size > maxBody / 2) throw new HttpError(413, "本が大きすぎます");
+    validateSource(printPresetsPath, files[printPresetsPath]);
+  }
   const configId = `books/${book}/config.yaml`;
   if (files[configId] === undefined)
     throw new HttpError(400, "本のconfig.yamlが見つかりません。原稿リポジトリを確認してください");
@@ -188,10 +200,16 @@ async function bookSnapshot(request: Request, library: GithubLibrary, snapshot: 
       break;
     } catch {}
   }
-  const document = browserBook(files, book, {
-    cover: cover?.filename,
-    preview: new URL(request.url).searchParams.get("preview") === "1",
-  });
+  let document: ReturnType<typeof browserBook>;
+  try {
+    document = browserBook(files, book, {
+      cover: cover?.filename,
+      preview: new URL(request.url).searchParams.get("preview") === "1",
+    });
+  } catch (error) {
+    // The book's own settings are wrong (e.g. a preset that was deleted); the message is for the writer.
+    throw new HttpError(400, error instanceof Error ? error.message : String(error));
+  }
   const images: Record<string, string> = {};
   for (const [path, shadow] of Object.entries(document.images)) {
     const bytes = path === cover?.path ? cover.bytes : await library.blob(snapshot, path);

@@ -2,7 +2,7 @@ import type { PhrasingContent, Root, RootContent } from "mdast";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfm } from "micromark-extension-gfm";
-import { designDefaults, resolveDesign } from "./design.ts";
+import { designDefaults, resolveDesign, type UserPresets } from "./design.ts";
 
 /** Typesetting options from print.yaml's `design`. Every field is optional and defaults to the built-in look. */
 export interface PrintDesign {
@@ -56,6 +56,8 @@ export interface PrintBook {
   /** Absolute directory of extra fonts, already checked to be inside the library. */
   fontDir?: string;
   design?: PrintDesign;
+  /** The writer's presets from `.zenn-studio/print-presets.yaml`, which `design.theme` may name. */
+  presets?: UserPresets;
   /** Typeset only the start of the first chapter (no cover, contents or colophon) to check the design quickly. */
   preview?: boolean;
   chapters: { title: string; markdown: string }[];
@@ -73,7 +75,7 @@ export function typstSource(book: PrintBook, image: (src: string) => string | nu
   const writer = new TypstWriter(image);
   const [width, height] = pageSizes[book.size];
   const fontList = "(" + fonts.map(string).join(", ") + ",)";
-  const design = resolveDesign(book.design);
+  const design = resolveDesign(book.design, book.presets);
   const color = (value: string) => `rgb(${string(value)})`;
   const accent = design.accentColor ? color(design.accentColor) : null;
   const heading = (size: string) => `size: ${size}${accent ? ", fill: " + accent : ""}`;

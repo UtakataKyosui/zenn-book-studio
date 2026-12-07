@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { onTestFinished, test } from "vite-plus/test";
 import { openLibrary, renderBookPdf } from "../src/index.ts";
 import { browserBook, designThemes } from "../src/browser.ts";
-import { parseDesign } from "../src/config.ts";
+import { parseDesign, parsePresets } from "../src/config.ts";
 import { typstSource, type PrintBook, type PrintDesign } from "../src/typst.ts";
 
 function book(design?: PrintDesign): PrintBook {
@@ -219,7 +219,13 @@ test("プリセットの値を個別指定が上書きし、defaultは従来と�
 });
 
 test("未知のテーマ名と不正な装飾指定は日本語のエラーで拒否する", () => {
-  assert.throws(() => parseDesign({ theme: "fancy" }), /print\.yaml の design\.theme .*technical/);
+  // A name that could be a user preset passes the isolated check; typesetting reports it as missing.
+  assert.deepEqual(parseDesign({ theme: "fancy" }), { theme: "fancy" });
+  assert.throws(
+    () => typstSource(book({ theme: "fancy" }), () => null),
+    /design\.theme「fancy」は組み込みのプリセットにも \.zenn-studio\/print-presets\.yaml にもありません/,
+  );
+  assert.throws(() => parseDesign({ theme: "Fancy" }), /print\.yaml の design\.theme .*technical/);
   assert.throws(() => parseDesign({ theme: "toString" }), /design\.theme/);
   assert.throws(() => parseDesign({ headingUnderline: "yes" }), /headingUnderline/);
   assert.throws(() => parseDesign({ code: { leftBorder: 1 } }), /leftBorder/);
@@ -312,5 +318,103 @@ test("renderBookPdfは未保存のprint.yamlでプレビューを組版し、不
   await assert.rejects(
     renderBookPdf(library, "demo", { preview: true, printSource: "design:\n  fontSize: 9px\n" }),
     /design\.fontSize/,
+  );
+});
+
+const presetsSource = `# 自分のプリセット
+presets:
+  my-tech:
+    label: 自分用の技術書
+    design:
+      theme: technical
+      accentColor: "#8a2be2"
+      code: { lineNumbers: false }
+  plain-note:
+    design:
+      fontSize: 10pt
+`;
+
+test("作成したプリセットを読み、組み込み→作成したプリセット→個別指定の順に重ねる", async () => {
+  const presets = parsePresets(presetsSource);
+  assert.deepEqual([...presets.keys()], ["my-tech", "plain-note"]);
+  assert.equal(presets.get("my-tech")?.label, "自分用の技術書");
+  assert.equal(presets.get("plain-note")?.label, "plain-note");
+  const source = (design: PrintDesign) => typstSource({ ...book(design), presets }, () => null);
+  const mine = source({ theme: "my-tech" });
+  // From technical, the base built-in.
+  assert.match(mine, /CHAPTER/);
+  assert.match(mine, /calc\.even\(y\)/);
+  // From the user preset.
+  assert.match(mine, /rgb\("#8a2be2"\)/);
+  assert.doesNotMatch(mine, /raw\.line/);
+  assert.match(mine, /stroke: \(left: 2pt \+ rgb\("#8a2be2"\)\)/);
+  // Explicit keys win over the user preset.
+  assert.match(source({ theme: "my-tech", accentColor: "#112233" }), /rgb\("#112233"\)/);
+  assert.doesNotMatch(source({ theme: "my-tech", accentColor: "#112233" }), /8a2be2/);
+  assert.match(source({ theme: "plain-note" }), /size: 10pt\)/);
+  assert.equal(parsePresets("").size, 0);
+  assert.equal(parsePresets("presets: {}\n").size, 0);
+  const { renderTypst } = await import("../src/pdf.ts");
+  const pdf = await renderTypst({ ...book({ theme: "my-tech" }), presets });
+  assert.equal(Buffer.from(pdf).subarray(0, 5).toString(), "%PDF-");
+});
+
+test("不正なプリセットファイルは日本語のエラーで拒否する", () => {
+  const invalid: [string, RegExp][] = [
+    ["- a\n", /YAMLオブジェクト/],
+    ["other: 1\n", /other は指定できません/],
+    ["presets: [a]\n", /presets はオブジェクト/],
+    ["presets:\n  Bad:\n    design: {}\n", /プリセット名「Bad」/],
+    ["presets:\n  technical:\n    design: {}\n", /組み込みのプリセットと同じ名前/],
+    [
+      "presets:\n  a:\n    design:\n      theme: b\n",
+      /プリセット「a」: プリセットの theme は組み込み/,
+    ],
+    ["presets:\n  a:\n    design:\n      fontSize: 9px\n", /プリセット「a」: design\.fontSize/],
+    ["presets:\n  a:\n    style: {}\n", /style は指定できません/],
+    ["presets:\n  a:\n    label: 1\n", /label/],
+    ["presets:\n  a: 1\n", /オブジェクト/],
+  ];
+  for (const [source, message] of invalid)
+    assert.throws(() => parsePresets(source), message, source);
+  assert.throws(
+    () =>
+      parsePresets("presets:\n" + Array.from({ length: 51 }, (_, i) => `  p${i}: {}\n`).join("")),
+    /50 個まで/,
+  );
+});
+
+test("ライブラリとブラウザ組版は .zenn-studio/print-presets.yaml を読む", async () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-presets-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const library = openLibrary(root);
+  library.save("books/demo/config.yaml", "title: 本\nchapters:\n  - a\n", null);
+  library.save("books/demo/a.md", "---\ntitle: 章\n---\n\n本文\n", null);
+  await assert.rejects(
+    renderBookPdf(library, "demo", { preview: true, printSource: "design:\n  theme: my-tech\n" }),
+    /my-tech/,
+  );
+  assert.throws(
+    () => library.save(".zenn-studio/print-presets.yaml", "presets: [a]\n", null),
+    /presets/,
+  );
+  library.save(".zenn-studio/print-presets.yaml", presetsSource, null);
+  assert.equal(library.read(".zenn-studio/print-presets.yaml"), presetsSource);
+  // The presets file is not a manuscript, so it is not listed.
+  assert.ok(!library.list().includes(".zenn-studio/print-presets.yaml"));
+  const pdf = await renderBookPdf(library, "demo", {
+    preview: true,
+    printSource: "design:\n  theme: my-tech\n",
+  });
+  assert.equal(Buffer.from(pdf).subarray(0, 5).toString(), "%PDF-");
+  const files = {
+    "books/demo/config.yaml": "title: 本\nchapters: [a]\n",
+    "books/demo/a.md": "---\ntitle: 章\n---\n\n本文\n",
+    "books/demo/print.yaml": "design:\n  theme: my-tech\n",
+  };
+  assert.throws(() => browserBook(files, "demo"), /my-tech/);
+  assert.match(
+    browserBook({ ...files, ".zenn-studio/print-presets.yaml": presetsSource }, "demo").source,
+    /rgb\("#8a2be2"\)/,
   );
 });
