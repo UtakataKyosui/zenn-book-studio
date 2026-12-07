@@ -16,3 +16,4 @@ GitHub Issueに移したら、この項目を削除してください。いず�
 - [ ] 存在しない画像の要求に、`readAsset` が400と絶対パス付きのENOENTを返す。404にしてパスを含めない
 - [ ] BOM付きの原稿で、`renderZenn` がYAMLヘッダーを本文として出力する。`splitManuscript` を使う
 - [ ] `--repo` が `ssh://git@github.com/...`、`https://user@github.com/...`、SSHのホスト別名のoriginを持つ作業コピーを開けず、「owner/repo で指定してください」と誤ったエラーを出す
+- [ ] e2e「ローカル版は Cloudflare のクライアントが未設定なら、ログインを無効にして理由を示し、手入力を残す」（`apps/studio/e2e/studio.spec.ts`）が不安定。`openWorkersAi` で Workers AI のモデルを選んだあと、モデルが Claude のままに戻ることがあり、`Cloudflare でログイン` ボタンが見つからず失敗する。`f8c0213` でも `--repeat-each=8` で 4 回失敗した。`/api/cloudflare/status` の応答で選択が初期化される競合を疑うが、未検証

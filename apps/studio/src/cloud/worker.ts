@@ -8,6 +8,7 @@ import {
   GetOriginBranchQueryParams,
   ListBranchesQueryParams,
   UpdateBookCoverBody,
+  UploadImageBody,
   RenameBookBody,
   SelectRepositoryBody,
   WriteSourceBody,
@@ -19,6 +20,7 @@ import { memoRead } from "../shared/memo-read.ts";
 import { libraryMetadata } from "../shared/publication-status.ts";
 import { maxLintManifestBytes, repositoryLint } from "../shared/repository-lint.ts";
 import { decodeCover, maxCoverBytes, validateCover } from "../shared/book-cover.ts";
+import { decodeImage } from "../shared/image-upload.ts";
 import { styleGuideStatus } from "../shared/style-guide.ts";
 import { originBranch, originBranchId } from "../shared/origin-branch.ts";
 import { decode } from "../shared/validate.ts";
@@ -601,6 +603,23 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
     }
     await library.updateCover(snapshot, slug(url.searchParams.get("book")), bytes, data.original);
     return text("表紙を保存しました");
+  }
+  if (url.pathname === "/api/image" && request.method === "PUT") {
+    const data = decode(
+      UploadImageBody,
+      await body(request),
+      () => new HttpError(400, "画像のデータを確認してください"),
+    );
+    let image: ReturnType<typeof decodeImage>;
+    try {
+      image = decodeImage(data.image);
+    } catch (error) {
+      throw new HttpError(
+        400,
+        error instanceof Error ? error.message : "画像のデータを確認してください",
+      );
+    }
+    return text(await library.addImage(snapshot, data.name, image.bytes, image.extension));
   }
   if (url.pathname === "/api/source" && request.method === "PUT") {
     const data = decode(

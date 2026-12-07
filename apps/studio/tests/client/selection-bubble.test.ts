@@ -80,3 +80,20 @@ test("見えている範囲の外へ出た選択範囲では Tooltip を出さ�
   expect(isSelectionVisible(line(200), line(200), editor)).toBe(true);
   expect(isSelectionVisible(line(200), line(200), { ...editor, width: 0 })).toBe(false);
 });
+
+test("上を優先すると、選択範囲の上に小さな間隔で置く", () => {
+  const place = placeBubble({
+    first: line(300),
+    last: line(300),
+    bubble,
+    viewport,
+    prefer: "above",
+    aboveGap: 8,
+  });
+  expect(place).toEqual({ top: 300 - 8 - 52, left: 150 - 110, placement: "above" });
+});
+
+test("上を優先しても、上に入らなければ下に置く", () => {
+  const place = placeBubble({ first: line(10), last: line(10), bubble, viewport, prefer: "above" });
+  expect(place.placement).toBe("below");
+});

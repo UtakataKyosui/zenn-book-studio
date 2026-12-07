@@ -13,6 +13,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { lintManuscript, type ManuscriptIssue } from "@/lib/manuscript-lint";
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
+import { describeAutoFix, type AutoFixed } from "@/lib/auto-fix";
 import type { RepositoryLint } from "../../shared/repository-lint";
 
 const aiOnSaveKey = "zenn-studio:ai-check-on-save";
@@ -41,12 +42,23 @@ interface Props {
   online: boolean;
   /** The save button's label, e.g. "保存" or "保存して表示". */
   action: string;
+  /** What was fixed automatically just before this check, or null when nothing was. */
+  autoFixed: AutoFixed | null;
   onClose: () => void;
   onApply: (task: "rewrite" | "continue", suggestion: string) => void;
   onSave: () => Promise<void>;
 }
 
-export function SaveCheck({ source, enabled, online, action, onClose, onApply, onSave }: Props) {
+export function SaveCheck({
+  source,
+  enabled,
+  online,
+  action,
+  autoFixed,
+  onClose,
+  onApply,
+  onSave,
+}: Props) {
   const [issues, setIssues] = useState<ManuscriptIssue[] | null>(null);
   const [error, setError] = useState("");
   const [skipLint, setSkipLint] = useState(false);
@@ -91,6 +103,12 @@ export function SaveCheck({ source, enabled, online, action, onClose, onApply, o
 
   const lint = (
     <section aria-label="保存前のLint" className="grid gap-2 rounded-md border p-3 text-sm">
+      {autoFixed && (
+        <p role="status" data-testid="auto-fixed">
+          自動修正: {describeAutoFix(autoFixed)}
+          。直した内容は、この画面を閉じたあと「元に戻す」で戻せます。
+        </p>
+      )}
       <p role="status">
         {!available
           ? "このリポジトリには Lint（表記ルールの自動チェック）が導入されていないため、省略します。"
@@ -168,7 +186,7 @@ export function SaveCheck({ source, enabled, online, action, onClose, onApply, o
         <DialogHeader>
           <DialogTitle>保存前チェック</DialogTitle>
           <DialogDescription>
-            指摘があっても保存できます。原稿は自動では書き換えません。
+            指摘があっても保存できます。自動修正を設定している場合を除き、原稿は自動では書き換えません。
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">

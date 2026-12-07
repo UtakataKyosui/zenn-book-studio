@@ -1,10 +1,17 @@
 import { ArrowLeft } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PreviewLayout } from "@/components/live-zenn-preview";
 import { RepositorySettings } from "@/components/repository-settings";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { followLink } from "@/lib/route";
+import {
+  autofixOnSave,
+  parseTerms,
+  setAutofixOnSave,
+  setWrapTerms,
+  wrapTerms,
+} from "@/lib/writing-settings";
 
 type SettingsUser = {
   login: string | null;
@@ -21,6 +28,50 @@ function Section({ id, title, children }: { id: string; title: string; children:
       </h2>
       {children}
     </section>
+  );
+}
+
+function WritingSettings() {
+  const [terms, setTerms] = useState(() => wrapTerms().join("\n"));
+  const [autofix, setAutofix] = useState(autofixOnSave);
+  return (
+    <Section id="settings-writing" title="執筆">
+      <div className="grid gap-2">
+        <Label htmlFor="wrap-terms">保存時にバッククォートで囲む語</Label>
+        <textarea
+          id="wrap-terms"
+          className="min-h-28 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm"
+          spellCheck={false}
+          placeholder={"Agentic Coding\nMCP"}
+          value={terms}
+          onChange={(event) => {
+            setTerms(event.target.value);
+            setWrapTerms(parseTerms(event.target.value));
+          }}
+        />
+        <p className="text-sm text-muted-foreground">
+          1 行に 1 語を書きます。保存するとき、本文にあるこれらの語を `Agentic Coding`
+          のようにインラインコードで囲みます。コードブロックやすでに囲んだ語は変えません。この設定はこのブラウザにだけ保存します。
+        </p>
+      </div>
+      <div className="grid gap-2">
+        <Label className="flex items-center gap-2 font-normal">
+          <input
+            id="autofix-on-save"
+            type="checkbox"
+            checked={autofix}
+            onChange={(event) => {
+              setAutofix(event.target.checked);
+              setAutofixOnSave(event.target.checked);
+            }}
+          />
+          保存時に Lint の指摘を自動で修正する
+        </Label>
+        <p className="text-sm text-muted-foreground">
+          保存前チェックで見つかる指摘のうち、自動で直せるもの（表記ゆれ・箇条書きの記号・空白など）を保存の前に直します。直した内容は保存前チェックの画面に件数で表示します。
+        </p>
+      </div>
+    </Section>
   );
 }
 
@@ -81,6 +132,7 @@ export function SettingsPage({
           </p>
         </div>
       </Section>
+      <WritingSettings />
       {user?.repo && (
         <Section id="settings-repository" title="リポジトリ">
           <div className="grid gap-2 text-sm">

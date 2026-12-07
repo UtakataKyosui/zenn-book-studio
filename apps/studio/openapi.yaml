@@ -600,6 +600,35 @@ paths:
           $ref: "#/components/responses/Message"
         default:
           $ref: "#/components/responses/Error"
+  /api/image:
+    put:
+      operationId: uploadImage
+      summary: Adds an image under images/ without replacing an existing file, and answers with the path to write in the manuscript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, image]
+              properties:
+                name:
+                  type: string
+                  maxLength: 255
+                  description: The file name chosen on the writer's computer; it is turned into a safe name.
+                image:
+                  type: string
+                  maxLength: 5592408
+                  description: Base64 encoded PNG, JPEG, GIF or WebP, at most 4 MiB.
+      responses:
+        "200":
+          description: The saved path, such as /images/photo.png
+          content:
+            text/plain:
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/Error"
   /api/book-snapshot:
     get:
       operationId: getBookSnapshot
