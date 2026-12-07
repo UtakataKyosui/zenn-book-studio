@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vite-plus/test";
-import { browserBook } from "../src/browser.ts";
+import { browserBook, designThemes } from "../src/browser.ts";
 import { parseDesign } from "../src/config.ts";
 import { typstSource, type PrintBook, type PrintDesign } from "../src/typst.ts";
 
@@ -110,5 +110,59 @@ test("ブラウザ組版はdesignを検証して反映する", () => {
   assert.throws(
     () => browserBook(files('design:\n  fontSize: "9px"\n'), "demo"),
     /design\.fontSize/,
+  );
+});
+
+test("designThemesはブラウザ用エントリからも参照でき、全プリセットが組版できる", async () => {
+  assert.deepEqual(designThemes, ["default", "compact", "readable", "technical"]);
+  const { renderTypst } = await import("../src/pdf.ts");
+  for (const theme of designThemes) {
+    const source = typstSource(book({ theme }), () => null);
+    assert.match(source, /^#set document/);
+    const pdf = await renderTypst(book({ theme }));
+    assert.equal(Buffer.from(pdf).subarray(0, 5).toString(), "%PDF-", theme);
+  }
+});
+
+test("プリセットの値を個別指定が上書きし、defaultは従来と同じになる", () => {
+  const source = (design: PrintDesign) => typstSource(book(design), () => null);
+  assert.equal(source({ theme: "default" }), source({}));
+  assert.match(source({ theme: "compact" }), /margin: \(x: 14mm, y: 16mm\)/);
+  assert.match(source({ theme: "compact" }), /size: 8\.5pt\)/);
+  assert.match(source({ theme: "compact" }), /leading: 0\.8em/);
+  assert.match(source({ theme: "readable" }), /size: 10pt\)/);
+  assert.match(source({ theme: "readable" }), /leading: 1em/);
+  const overridden = source({ theme: "compact", fontSize: "9pt", margin: { x: "10mm" } });
+  assert.match(overridden, /margin: \(x: 10mm, y: 16mm\)/);
+  assert.match(overridden, /size: 9pt\)/);
+  assert.match(overridden, /leading: 0\.8em/);
+  const technical = source({ theme: "technical", accentColor: "#aa0000" });
+  assert.match(technical, /stroke: \(left: 2pt \+ rgb\("#aa0000"\)\)/);
+  assert.match(technical, /level: 1\): it => stack\(.*rgb\("#aa0000"\)/);
+  assert.match(technical, /level: 2\): it => stack/);
+  assert.doesNotMatch(source({ theme: "technical", headingUnderline: false }), /stack\(/);
+  assert.doesNotMatch(source({}), /stack\(|left: 2pt/);
+});
+
+test("未知のテーマ名と不正な装飾指定は日本語のエラーで拒否する", () => {
+  assert.throws(() => parseDesign({ theme: "fancy" }), /print\.yaml の design\.theme .*technical/);
+  assert.throws(() => parseDesign({ theme: "toString" }), /design\.theme/);
+  assert.throws(() => parseDesign({ headingUnderline: "yes" }), /headingUnderline/);
+  assert.throws(() => parseDesign({ code: { leftBorder: 1 } }), /leftBorder/);
+  assert.deepEqual(parseDesign({ theme: "technical", code: { leftBorder: false } }), {
+    theme: "technical",
+    code: { leftBorder: false },
+  });
+  assert.throws(
+    () =>
+      browserBook(
+        {
+          "books/demo/config.yaml": "title: 本\nchapters: [a]\n",
+          "books/demo/a.md": "---\ntitle: 章\n---\n\n本文\n",
+          "books/demo/print.yaml": "design:\n  theme: fancy\n",
+        },
+        "demo",
+      ),
+    /design\.theme/,
   );
 });

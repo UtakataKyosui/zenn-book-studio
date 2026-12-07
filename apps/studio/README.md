@@ -130,15 +130,16 @@ colophon: |
 
 ```yaml
 design:
-  theme: default # 予約（テーマのプリセット名。現在は効果なし）
+  theme: default # プリセット名（default / compact / readable / technical）。下の項目で上書きできる
   margin: { x: 18mm, y: 20mm } # 余白（左右・上下）
   fontSize: 9pt # 本文の文字サイズ
   leading: 0.9em # 行間
   indent: 1em # 段落の字下げ
   headings: { h1: 18pt, h2: 13pt, h3: 11pt } # 見出しの文字サイズ
   accentColor: "#1f4e79" # 見出しの色とコードブロックの枠線。省略すると色は変わらない
+  headingUnderline: false # true で見出し1・2の下に罫線を引く
   pageNumbering: "1" # "1" / "- 1 -" / none
-  code: { background: "#f5f5f5" } # コードブロックの背景色。既定はluma(245)
+  code: { background: "#f5f5f5", leftBorder: false } # コードブロックの背景色と、枠を左ボーダーにするか。既定はluma(245)
 ```
 
 | キー                              | 形式                       | 既定値                   |
@@ -149,9 +150,28 @@ design:
 | `indent`                          | 長さ                       | `1em`                    |
 | `headings.h1` / `h2` / `h3`       | 長さ                       | `18pt` / `13pt` / `11pt` |
 | `accentColor` / `code.background` | `#rrggbb`                  | 色なし / `luma(245)`     |
+| `headingUnderline`                | `true` / `false`           | `false`                  |
+| `code.leftBorder`                 | `true` / `false`           | `false`                  |
 | `pageNumbering`                   | `"1"`、`"- 1 -"`、`none`   | `"1"`                    |
 
 長さは `18mm`、`9.5pt`、`0.9em` のような数値と単位だけ、色は `#` と16進数6桁だけを指定できます。それ以外の値や未知のキーは保存時にエラーになります。
+
+#### プリセット（`design.theme`）
+
+`theme` にプリセット名を指定すると、まとめて紙面の雰囲気を切り替えられます。同じ `design` に個別のキーも書いた場合は、プリセットの値より個別の指定が優先されます（例: `theme: compact` と `fontSize: 9pt` なら、本文だけ9ptで余白と行間は `compact` の値）。未知のテーマ名は保存時にエラーになります。
+
+| `theme`     | 用途               | 設定内容                                                                                |
+| ----------- | ------------------ | --------------------------------------------------------------------------------------- |
+| `default`   | 現行の紙面（既定） | 既定値のまま                                                                            |
+| `compact`   | ページ数を抑える   | 本文 `8.5pt`、行間 `0.8em`、余白 `14mm` / `16mm`                                        |
+| `readable`  | 読みやすさ重視     | 本文 `10pt`、行間 `1em`、余白 `22mm` / `24mm`                                           |
+| `technical` | 技術書らしい見た目 | `accentColor: "#1f4e79"`、`headingUnderline: true`、コードは背景 `#f5f7fa` と左ボーダー |
+
+```yaml
+design:
+  theme: technical
+  accentColor: "#8a2be2" # technical のアクセント色だけ変える
+```
 
 本文や設定を編集して「保存」し、ZennとPDFをそれぞれ確認してください。Zenn向けの原稿自体は変換せず、PDF生成時だけ紙面用に変換します。
 

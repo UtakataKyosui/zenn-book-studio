@@ -8,6 +8,8 @@ import {
 } from "./config.ts";
 import { typstSource, type PrintBook } from "./typst.ts";
 
+export { designThemes, type DesignTheme } from "./design.ts";
+
 /** Portable inputs for the browser's isolated Wasm compiler. */
 export interface BrowserBook {
   source: string;
