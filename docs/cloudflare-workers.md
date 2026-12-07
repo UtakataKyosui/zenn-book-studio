@@ -287,23 +287,25 @@ Workerの例外と5xx応答は、次の形式のJSONを1行の `console.error` �
 
 `/api/*` に[Workers Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)のbindingで制限をかけます。上限を超えると `429` と `Retry-After`（秒）を返し、画面にはエラー文が出ます。
 
-| binding                          | 数える単位                                              | 上限               |
-| -------------------------------- | ------------------------------------------------------- | ------------------ |
-| `API_RATE_LIMIT_USER`            | ログイン中のGitHubユーザーID                            | 30リクエスト/60秒  |
-| `API_RATE_LIMIT_USER_BACKGROUND` | ダッシュボードの起点ブランチ取得と検索用の原稿取得      | 120リクエスト/60秒 |
-| `API_RATE_LIMIT_IP`              | `CF-Connecting-IP`（未ログインの `/api/*` も対象）      | 120リクエスト/60秒 |
-| `API_RATE_LIMIT_OAUTH`           | `/token` と `/register` への POST の `CF-Connecting-IP` | 30リクエスト/60秒  |
-| `API_RATE_LIMIT_MCP`             | `/mcp` のログイン中のGitHubユーザーID                   | 60リクエスト/60秒  |
+| binding                          | 数える単位                                                                     | 上限               |
+| -------------------------------- | ------------------------------------------------------------------------------ | ------------------ |
+| `API_RATE_LIMIT_USER`            | ログイン中のGitHubユーザーID                                                   | 30リクエスト/60秒  |
+| `API_RATE_LIMIT_USER_BACKGROUND` | ダッシュボードの起点ブランチ取得と検索用の原稿取得                             | 120リクエスト/60秒 |
+| `API_RATE_LIMIT_IP`              | `CF-Connecting-IP`（未ログインの `/api/*` も対象）                             | 120リクエスト/60秒 |
+| `API_RATE_LIMIT_OAUTH`           | `/token`・`/register` への POST と `/authorize` への GET の `CF-Connecting-IP` | 30リクエスト/60秒  |
+| `API_RATE_LIMIT_MCP`             | `/mcp` のログイン中のGitHubユーザーID                                          | 60リクエスト/60秒  |
+| `API_RATE_LIMIT_MCP_IP`          | Bearerトークン付きの `/mcp` の `CF-Connecting-IP`                              | 300リクエスト/60秒 |
 
-値は `apps/studio/src/cloud/rate-limit.ts` の `apiRateLimits` が唯一の定義で、`cloudflare.config.ts` もこれを読みます。`namespace`（`134001`、`134002`、`134003`）はCloudflareアカウント内で一意にする必要があります。他のWorkerと重複する場合は変更してください。
+値は `apps/studio/src/cloud/rate-limit.ts` の `apiRateLimits` が唯一の定義で、`cloudflare.config.ts` もこれを読みます。`namespace`（`134001` から `134006`）はCloudflareアカウント内で一意にする必要があります。他のWorkerと重複する場合は変更してください。
 
 - 上限の根拠: GitHub APIは1ユーザーあたり1時間5,000回です。`/api` の1リクエストはGitHubを3〜5回呼びます（リポジトリのスナップショットだけで3回）。1分30回なら、最大の頻度を1時間近く続けない限り上限に届きません。通常の編集は1分10回を下回ります。GitHubの上限へ近づく前に止めます。短時間の連打で起きるGitHub側の二次制限も避けられます。
-- `/token` と `/register` への POST は `API_RATE_LIMIT_OAUTH` で、IPアドレスごとに数えます。
+- `/token` と `/register` への POST、`/authorize` への GET は `API_RATE_LIMIT_OAUTH` で、IPアドレスごとに数えます。`/authorize` はクライアントがClient ID Metadata Documentを使うと、Workerが `client_id` のURLを外部へ取りに行くためです。
+- Bearerトークン付きの `/mcp` は、プロバイダーがトークンをKVで引く前に `API_RATE_LIMIT_MCP_IP` でIPごとに数えます。無効なトークンを送り続ける要求がKVを読み続けるのを止めるためです。ホスト型のMCPクライアントはIPを共有するので、上限はユーザー単位より大きくしています。トークンなしの要求はKVを読まずに401になるため数えません。
 - `/mcp` のリクエストは `API_RATE_LIMIT_MCP` で数えます。詳細は「リモートMCP」を参照してください。
 - ダッシュボードの起点ブランチ取得と類似検索は、編集操作とは別の枠で数えます。IP単位でもこの2種類の読み取りに専用のキーを使います。
 - bindingの上限は、1つのCloudflareロケーション内でキーごとに数えます。複数のロケーションをまたぐ総量は保証しないため、厳密な利用量の管理ではなく、短時間の過剰な要求を止めるためのものです。期間は10秒か60秒しか選べません。
 - bindingが未設定の環境（ローカル開発、テスト）では制限しません。bindingの呼び出しに失敗したときも要求は止めず、`rate_limit_unavailable` をログに出します。
-- 制限に達した要求は `rate_limited` をログ（`console.warn`）に出し、`scope` が `user` か `ip` かを区別できます。
+- 制限に達した要求は `rate_limited` をログ（`console.warn`）に出し、`scope`（`user`、`ip`、`mcp`、`oauth`、`mcpIp`）で枠を区別できます。
 - 上限を変えるときは `apiRateLimits` の値を変更してデプロイします。ダッシュボードの「Workers & Pages」から `zenn-book-studio` の「Settings」「Bindings」で、設定した値を確認できます。
 
 429の確認は、デプロイ後にログインしたブラウザの開発者ツールで、`/api/session` へ1分間に30回を超えて要求します。上限を超えた要求に `429` と `Retry-After: 60` が返り、1分ほどで戻ります。

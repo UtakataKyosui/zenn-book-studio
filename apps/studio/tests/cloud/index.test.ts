@@ -140,3 +140,29 @@ test("/token と /register への POST は IP ごとの上限を超えるとプ�
   assert.equal(limit.mock.calls.length, 2);
   assert.equal(provider.calls, 1);
 });
+
+test("GET /authorize と、Bearer トークン付きの /mcp は上限を超えるとプロバイダーに渡さず 429 にする", async () => {
+  const limit = vi.fn(async () => ({ success: false }));
+  const headers = { "CF-Connecting-IP": "203.0.113.5" };
+  const oauth = await entry.fetch(
+    new Request(origin + "/authorize", { headers }),
+    { ...env, API_RATE_LIMIT_OAUTH: { limit } } as McpEnv,
+    context,
+  );
+  const mcp = await entry.fetch(
+    new Request(origin + "/mcp", { headers: { ...headers, Authorization: "Bearer a:b:c" } }),
+    { ...env, API_RATE_LIMIT_MCP_IP: { limit } } as McpEnv,
+    context,
+  );
+  assert.equal(oauth.status, 429);
+  assert.equal(mcp.status, 429);
+  assert.equal(provider.calls, 0);
+  // Without a token the provider answers and nothing is counted.
+  await entry.fetch(
+    new Request(origin + "/mcp", { headers }),
+    { ...env, API_RATE_LIMIT_MCP_IP: { limit } } as McpEnv,
+    context,
+  );
+  assert.equal(limit.mock.calls.length, 2);
+  assert.equal(provider.calls, 1);
+});

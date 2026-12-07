@@ -8,7 +8,7 @@ type LogEvent = "worker_error" | "rate_limited" | "rate_limit_unavailable";
 interface LogFields {
   status?: number;
   error?: unknown;
-  scope?: "user" | "ip" | "mcp" | "oauth";
+  scope?: "user" | "ip" | "mcp" | "oauth" | "mcpIp";
 }
 
 const maxPathLength = 200;
@@ -34,7 +34,7 @@ export function logWorkerError(request: Request, status: number, error?: unknown
   if (status >= 500) console.error(logLine("worker_error", request, { status, error }));
 }
 
-export function logRateLimited(request: Request, scope: "user" | "ip" | "mcp" | "oauth") {
+export function logRateLimited(request: Request, scope: "user" | "ip" | "mcp" | "oauth" | "mcpIp") {
   console.warn(logLine("rate_limited", request, { status: 429, scope }));
 }
 

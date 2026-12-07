@@ -12,6 +12,7 @@ export interface RateLimitEnv {
   API_RATE_LIMIT_USER_BACKGROUND?: RateLimiter;
   API_RATE_LIMIT_MCP?: RateLimiter;
   API_RATE_LIMIT_OAUTH?: RateLimiter;
+  API_RATE_LIMIT_MCP_IP?: RateLimiter;
 }
 
 /**
@@ -27,6 +28,7 @@ export const apiRateLimits = {
   ip: { namespace: "134002", simple: { limit: 120, period: 60 } },
   mcp: { namespace: "134004", simple: { limit: 60, period: 60 } },
   oauth: { namespace: "134005", simple: { limit: 30, period: 60 } },
+  mcpIp: { namespace: "134006", simple: { limit: 300, period: 60 } },
 } as const;
 
 /** The caller is identified by the GitHub user ID once signed in; an unauthenticated request has only its IP. */
@@ -35,7 +37,7 @@ export interface RateLimitCaller {
 }
 
 type Check = readonly [
-  scope: "ip" | "user" | "mcp" | "oauth",
+  scope: "ip" | "user" | "mcp" | "oauth" | "mcpIp",
   limiter: RateLimiter | undefined,
   key: string | null,
 ];
@@ -102,17 +104,37 @@ export function rateLimitMcp(request: Request, env: RateLimitEnv, user: string |
 }
 
 /**
- * Counts a POST to the sign-in provider's `/token` and `/register` against a per-IP limit. These
- * accept unauthenticated requests, so the address is the only key. A hosted MCP client may share an
+ * Counts the unauthenticated routes of the sign-in provider against a per-IP limit: a POST to
+ * `/token` and `/register`, and a GET to `/authorize` (which makes the Worker fetch the URL of a
+ * Client ID Metadata Document). The address is the only key. A hosted MCP client may share an
  * address with others, which is why the limit allows a normal sign-in many times over.
  */
 export function rateLimitOAuth(request: Request, env: RateLimitEnv) {
-  if (request.method !== "POST") return null;
   const { pathname } = new URL(request.url);
-  if (pathname !== "/token" && pathname !== "/register") return null;
+  const counted =
+    request.method === "POST"
+      ? pathname === "/token" || pathname === "/register"
+      : request.method === "GET" && pathname === "/authorize";
+  if (!counted) return null;
   return rejectOverLimit(
     request,
     [["oauth", env.API_RATE_LIMIT_OAUTH, request.headers.get("CF-Connecting-IP")]],
+    false,
+  );
+}
+
+/**
+ * Counts a request to `/mcp` that carries a bearer token against a per-IP limit, before the provider
+ * looks the token up in KV, because an invalid token costs that read and `rateLimitMcp` only counts
+ * after a valid one. The limit is far above the per-user one since hosted MCP clients share addresses.
+ * A request without a bearer token is refused by the provider without reading KV, so it is not counted.
+ */
+export function rateLimitMcpToken(request: Request, env: RateLimitEnv) {
+  if (new URL(request.url).pathname !== "/mcp") return null;
+  if (!/^Bearer\s+\S/i.test(request.headers.get("Authorization") ?? "")) return null;
+  return rejectOverLimit(
+    request,
+    [["mcpIp", env.API_RATE_LIMIT_MCP_IP, request.headers.get("CF-Connecting-IP")]],
     false,
   );
 }

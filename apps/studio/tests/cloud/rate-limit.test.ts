@@ -5,6 +5,8 @@ import {
   apiRateLimits,
   rateLimitApi,
   rateLimitMcp,
+  rateLimitMcpToken,
+  rateLimitOAuth,
   type RateLimiter,
 } from "../../src/cloud/rate-limit.ts";
 import worker from "../../src/cloud/worker.ts";
@@ -256,4 +258,33 @@ test("GitHub への接続失敗などの 5xx 応答も記録し、4xx は記録�
   error.mockClear();
   assert.equal((await worker.fetch(api("/api/library"), env)).status, 401);
   assert.equal(error.mock.calls.length, 0);
+});
+
+test("GET /authorize も /token と同じ IP の枠で数え、他の GET は数えない", async () => {
+  const oauth = limiter(1);
+  const limited = { ...env, API_RATE_LIMIT_OAUTH: oauth.binding };
+  assert.equal(await rateLimitOAuth(api("/authorize"), limited), null);
+  const response = await rateLimitOAuth(api("/authorize"), limited);
+  assert.equal(response?.status, 429);
+  assert.equal(response?.headers.get("Retry-After"), String(apiRateLimits.oauth.simple.period));
+  assert.equal(await rateLimitOAuth(api("/.well-known/oauth-authorization-server"), limited), null);
+  assert.deepEqual(oauth.keys, ["203.0.113.7", "203.0.113.7"]);
+});
+
+test("Bearer トークン付きの /mcp だけを IP ごとに数え、トークンなしは数えない", async () => {
+  const ip = limiter(1);
+  const limited = { ...env, API_RATE_LIMIT_MCP_IP: ip.binding };
+  const mcp = (headers: Record<string, string> = {}) => api("/mcp", headers);
+  assert.equal(await rateLimitMcpToken(mcp(), limited), null);
+  assert.equal(await rateLimitMcpToken(mcp({ Authorization: "Basic abc" }), limited), null);
+  assert.deepEqual(ip.keys, []);
+  assert.equal(await rateLimitMcpToken(mcp({ Authorization: "Bearer a:b:c" }), limited), null);
+  const response = await rateLimitMcpToken(mcp({ Authorization: "Bearer a:b:c" }), limited);
+  assert.equal(response?.status, 429);
+  assert.equal(response?.headers.get("Retry-After"), String(apiRateLimits.mcpIp.simple.period));
+  assert.equal(
+    await rateLimitMcpToken(api("/api/session", { Authorization: "Bearer x" }), limited),
+    null,
+  );
+  assert.equal(await rateLimitMcpToken(mcp({ Authorization: "Bearer x" }), env), null);
 });
