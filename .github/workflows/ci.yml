@@ -150,14 +150,6 @@ jobs:
           path: apps/studio/node_modules/.cache/studio-fonts
           key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
       - run: vp run @utakatakyosui/zenn-book-studio#build:worker
-      - uses: actions/upload-artifact@v7.0.2
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.deploy == 'true'
-        with:
-          name: worker-${{ github.sha }}
-          path: apps/studio/.cloudflare/output
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 1
   e2e:
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
@@ -243,21 +235,23 @@ jobs:
       group: deploy-worker
       cancel-in-progress: false
     steps:
-      # Deploy only the Build Output produced by this main push run; no checkout, install, or build.
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/checkout@v7.0.1
         with:
-          node-version: "24"
-          package-manager-cache: false
-      - uses: actions/download-artifact@v8.0.2
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
-          name: worker-${{ github.sha }}
-          path: ${{ runner.temp }}/deploy/.cloudflare/output
+          node-version-file: .node-version
+          # The deployed Worker is built without restoring dependency/build caches.
+          cache: false
+      # Cached font bytes are always checked against the SHA-256 hashes in this script.
+      - uses: actions/cache@v6.1.0
+        with:
+          path: apps/studio/node_modules/.cache/studio-fonts
+          key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
+      # Builds the workspace packages that the Worker bundles; `void deploy` then builds the Worker itself.
+      - run: vp run @utakatakyosui/zenn-book-studio#build:worker
       - name: Deploy
-        # cf reads .cloudflare/output from the working directory, outside the pnpm workspace,
-        # where npm does not check devEngines.
-        working-directory: ${{ runner.temp }}/deploy
-        run: npx --yes cf@1.0.0-rc.6 deploy --prebuilt --mode production --message "$GITHUB_SHA"
+        run: vp run @utakatakyosui/zenn-book-studio#deploy:cloudflare
         env:
-          CF_SEND_TELEMETRY: "false"
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

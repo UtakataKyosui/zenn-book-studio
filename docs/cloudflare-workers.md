@@ -362,9 +362,8 @@ Typst・typst.tsはApache-2.0、NotoフォントはSIL Open Font License 1.1で�
 
 ## GitHub Actionsからのデプロイ
 
-`worker` ジョブが `vp build` でWorkerをビルドします。デプロイは `void deploy` に移行します。`ci.yml` の `deploy` ジョブは `cf` を使うため、`void deploy` に替えるまでは使えません。
+`worker` ジョブが `vp build` でWorkerをビルドします。`main` へのpushでCIが全て成功すると、`deploy` ジョブが `void deploy --platform cloudflare` でProductionへデプロイします。`CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` をリポジトリのSecretに設定してください。`void-deploy.yml` は二重デプロイを避けるため、手動実行（`workflow_dispatch`）だけにしています。
 プルリクエストやマージキューではデプロイしません。
-`deploy` ジョブはリポジトリをチェックアウトせず、`cf` のバージョンは `1.0.0-rc.6` に固定しています。
 
 GitHubのリポジトリに次を設定します。`deploy` ジョブは `production` Environmentで実行されるため、シークレットはそのEnvironmentに登録します。
 
