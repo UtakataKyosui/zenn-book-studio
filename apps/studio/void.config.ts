@@ -2,8 +2,7 @@ import { defineConfig } from "void/config";
 import { apiRateLimits } from "./src/cloud/rate-limit.ts";
 
 export default defineConfig({
-  // Void provisions the KV namespace of the OAuth provider under the name the code already uses.
-  inference: { appType: "void", bindings: { kv: "OAUTH_KV" } },
+  inference: { appType: "void", bindings: { kv: false } },
   worker: {
     compatibility_date: "2026-11-29",
     // global_fetch_strictly_public: the provider fetches client metadata documents (CIMD).
@@ -12,6 +11,8 @@ export default defineConfig({
   cloudflare: {
     name: "zenn-book-studio",
     // The existing Worker is served from workers.dev and has preview URLs; Void keeps what it finds in the config.
+    kv_namespaces: [{ binding: "OAUTH_KV", id: "05a0521c826e44808684fd6ae4a8d5b8" }],
+    routes: [],
     workers_dev: true,
     preview_urls: true,
     observability: { enabled: true },
