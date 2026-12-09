@@ -333,16 +333,15 @@ vp install
 vp run @utakatakyosui/zenn-book-studio#build:worker
 ```
 
-このタスクは `apps/studio` で `cf build` を実行します。`cf build` はVite+の `vp build` を呼び、Cloudflare Vite pluginがBuild Outputを `apps/studio/.cloudflare/output/v1` に書きます。
-`workers/default/bundle/index.js` がWorker本体、`workers/default/assets/` が静的ファイルです。
-Worker本体を公開しないよう、`assets/` の外に置いています。`dist/client` や `dist/server` はデプロイしないでください。
-ビルド後、`apps/studio` で `vp exec cf deploy --prebuilt --mode production` を実行します。Viteのビルドは `production` モードを記録するため、`--mode production` が必要です。`--dry-run` を付けると、アップロードせずに検証だけ実行します。
+このタスクは `apps/studio` で `vp build` を実行します。Voidのプラグインが、Worker本体を `apps/studio/dist/ssr`、静的ファイルを `apps/studio/dist/client` に書きます。
+`dist/ssr/index.js` がWorker本体、`dist/ssr/wrangler.json` がデプロイ設定です。`dist/server` はnpmパッケージ用なのでデプロイしないでください。
+デプロイは、リポジトリのルートで `pnpm run deploy`（`apps/studio` の `deploy:cloudflare`、中身は `void deploy --platform cloudflare`）を実行します。初回は、既存のWorker `zenn-book-studio` を `void deploy` の対話リンクで引き継ぎ、できた `apps/studio/void.lock.json` をコミットします。
 設定は `apps/studio/void.config.ts`、ビルドの設定は `apps/studio/vite.config.ts` と `apps/studio/scripts/cloudflare-worker.ts` です。
 [Static Assets](https://developers.cloudflare.com/workers/static-assets/)の `not_found_handling` は Void の既定の `none` です。画面のパスは `worker.ts` が `index.html` に読み替えて返します。
 
-npmパッケージ用の画面は `vp build --mode package` で `dist/client` に出力します。それ以外の `vp build`（`cf build` を含む）はCloudflare用のビルドです。開発サーバーとテストでは、Cloudflare Vite pluginを使いません。
+npmパッケージ用の画面は `vp build --mode package` で `dist/client` に出力します。それ以外の `vp build`はCloudflare用のビルドです。開発サーバーとテストでは、Voidのプラグインを使いません。
 
-執筆補助のMastra Agentを含め、Workerは1つの `index.js`（約6.4MB、gzipで約1.7MB）にまとめます。移行時の基準はgzipで3MiB以内です。`--dry-run` の `Total Upload` にあるgzipサイズで確認できます。
+執筆補助のMastra Agentを含め、Workerは1つの `index.js`（約6.4MB、gzipで約1.7MB）にまとめます。移行時の基準はgzipで3MiB以内です。`void deploy` の出力にあるアップロードサイズで確認できます。
 Mastraが任意で読み込む `xxhash-wasm`（Memoryのsemantic recall用）とChat SDK（`chat` など）はWorkerで使わないため、ビルド時に呼ぶと失敗するスタブへ差し替えます。
 デプロイ時に解決できないimportがあると止まるため、ビルド後に `index.js` にパッケージ名のimportが残っていればビルドを失敗させます。DOMのない環境で `index.js` を読み込めることも確認します。
 
@@ -363,8 +362,7 @@ Typst・typst.tsはApache-2.0、NotoフォントはSIL Open Font License 1.1で�
 
 ## GitHub Actionsからのデプロイ
 
-`worker` ジョブがBuild Output（`apps/studio/.cloudflare/output`）を作り、`cf deploy --prebuilt --mode production --dry-run` で検証します。
-`main` へのpushでCIが全て成功すると、`deploy` ジョブがそのBuild Outputを `cf deploy --prebuilt --mode production` でProductionへデプロイします。
+`worker` ジョブが `vp build` でWorkerをビルドします。デプロイは `void deploy` に移行します。`ci.yml` の `deploy` ジョブは `cf` を使うため、`void deploy` に替えるまでは使えません。
 プルリクエストやマージキューではデプロイしません。
 `deploy` ジョブはリポジトリをチェックアウトせず、`cf` のバージョンは `1.0.0-rc.6` に固定しています。
 

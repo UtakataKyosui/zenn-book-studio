@@ -150,9 +150,6 @@ jobs:
           path: apps/studio/node_modules/.cache/studio-fonts
           key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
       - run: vp run @utakatakyosui/zenn-book-studio#build:worker
-      # Vite builds record the production mode, so the deploy must pass --mode production.
-      - run: vp exec cf deploy --prebuilt --mode production --dry-run
-        working-directory: apps/studio
       - uses: actions/upload-artifact@v7.0.2
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.deploy == 'true'
         with:
