@@ -89,24 +89,26 @@ App側で「Expire user authorization tokens」を無効にしていると、更
 
 リモートMCPの認可サーバー（[`@cloudflare/workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider)）のために、`apps/studio/void.config.ts` に次を宣言しています。
 
-| 項目                                                    | 内容                                                                          |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `middleware/01.worker.ts`                               | OAuthプロバイダーを前に置いたエントリです。`worker.ts` は直接デプロイしません |
-| `kv_namespaces` の `OAUTH_KV`                           | プロバイダーが登録済みクライアント・認可・トークンを保存するKV namespace      |
-| `compatibility_flags` の `global_fetch_strictly_public` | CIMD（Client ID Metadata Document）のURLをWorkerから取得するために必要です    |
+| 項目                                                    | 内容                                                                                      |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `middleware/01.worker.ts`                               | OAuthプロバイダーを前に置いたエントリです。Origin・認証・レート制限の検査もここで行います |
+| `kv_namespaces` の `OAUTH_KV`                           | プロバイダーが登録済みクライアント・認可・トークンを保存するKV namespace                  |
+| `compatibility_flags` の `global_fetch_strictly_public` | CIMD（Client ID Metadata Document）のURLをWorkerから取得するために必要です                |
 
 - `OAUTH_KV` は `id` を指定していないため、デプロイが初回にnamespaceを作成します。
   2回目以降は、デプロイ済みのWorkerにある同名のバインディングのnamespaceを引き継ぎます。
   作成にはAPIトークンに「Workers KV Storage」のEdit権限が要るため、「GitHub Actionsからのデプロイ」の `CLOUDFLARE_API_TOKEN` に足してください。
   トークンの権限を増やさない場合は、KV namespaceを手動で作成し、`void.config.ts` の `kv_namespaces` に `id` を書いて固定します。
-- `worker.ts` はOAuthプロバイダーを含まないWebアプリ本体で、`middleware/01.worker.ts` から呼ばれます。`worker.ts` を直接デプロイすると、`/mcp` とMCPの認可が動きません。
+- 画面のファイルとAPIは `apps/studio/routes/` が返します。`/api/*` の各エンドポイントは `routes/api/` の1ファイル1エンドポイントで、処理本体は `src/cloud/api/`（`account.ts` / `library.ts` / `write.ts` / `writing.ts`）にあります。ミドルウェアが検査とセッションの読み取りを済ませ、`routes/_private.ts` がGitHubトークンの更新とCookieの再発行を行います。
+- `routes/[...path].ts` と `routes/index.ts` は、他のルートが返さないパス（画面のパス、静的ファイル）を `src/cloud/worker.ts` の `route` に渡します。`worker.ts` はこの静的ファイルの配信と、テストから呼ぶ `fetch` だけを持つ薄いアダプターです。
+- 新しいエンドポイントは、`src/cloud/api/` にハンドラーを書き、`routes/api/` にファイルを足し、`src/cloud/api/routes.ts` の表に登録します。表はテストが `worker.fetch` で同じハンドラーを呼ぶために使います。
 
 ### Void 構成の注意
 
 - Durable Object のクラス名は Void が `GithubTokenRefreshDurableObject` に決めます。旧 `GithubTokenRefresh` からの入れ替えは、本番で一度だけ手作業で行いました（バインディングを外して旧クラスを削除し、`void deploy --atomic` で新クラスを作成）。
 - クラスの作成を含むデプロイは、Void が `--atomic` を求めます。クラスを変えない通常のデプロイは `void deploy` だけで通ります。
 - 本番の `OAUTH_KV` は `void.config.ts` の `kv_namespaces` に ID を書いて固定しています。namespace を消すとデプロイが `10041` で失敗するので、消さないでください。
-- `middleware/` があるため、静的ファイルを含むすべてのリクエストでWorkerが起動します。移行後は Cloudflare の使用量でリクエスト数とCPU時間を確認してください。
+- `middleware/` があるため、静的ファイルを含むすべてのリクエストでWorkerが起動します。OAuth（`/authorize`、`/token`、`/register`、`/.well-known/*`）と `/mcp` が `/api` の外にあり、レート制限もミドルウェアで行うため、`/api` だけをWorker経由にする構成にはできません。移行後は Cloudflare の使用量でリクエスト数とCPU時間を確認してください。
 - ローカルの `vp dev` は、ローカルの原稿を扱うStudioの開発サーバーで、`middleware/` は動きません。
 
 ### OAuth AppからGitHub Appへの移行
@@ -338,7 +340,7 @@ vp run @utakatakyosui/zenn-book-studio#build:worker
 `dist/ssr/index.js` がWorker本体、`dist/ssr/wrangler.json` がデプロイ設定です。`dist/server` はnpmパッケージ用なのでデプロイしないでください。
 デプロイは、リポジトリのルートで `pnpm run deploy`（`apps/studio` の `deploy:cloudflare`、中身は `void deploy --platform cloudflare`）を実行します。初回は、既存のWorker `zenn-book-studio` を `void deploy` の対話リンクで引き継ぎ、できた `apps/studio/void.lock.json` をコミットします。
 設定は `apps/studio/void.config.ts`、ビルドの設定は `apps/studio/vite.config.ts` と `apps/studio/scripts/cloudflare-worker.ts` です。
-[Static Assets](https://developers.cloudflare.com/workers/static-assets/)の `not_found_handling` は Void の既定の `none` です。画面のパスは `worker.ts` が `index.html` に読み替えて返します。
+[Static Assets](https://developers.cloudflare.com/workers/static-assets/)の `not_found_handling` は Void の既定の `none` です。画面のパスは `routes/[...path].ts` を通って `worker.ts` が `index.html` に読み替えて返します。
 
 npmパッケージ用の画面は `vp build --mode package` で `dist/client` に出力します。それ以外の `vp build`はCloudflare用のビルドです。開発サーバーとテストでは、Voidのプラグインを使いません。
 

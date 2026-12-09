@@ -16,7 +16,7 @@
 
 ## Workers AI
 
-Worker では、`workers-ai/@cf/...` のモデルを `agents/models/ai-sdk` の `createAI({ accountId, apiToken, collectLog: false })` で作り、Agent の `model` に渡します。`createAI` は AI SDK v7 のモデル（`LanguageModelV4`）を返し、Mastra が受け取れます。`apps/studio/src/cloud/worker.ts` だけが `agents` を読み込み、生成したモデルを `generate-writing.ts` の `workersAi` として渡します。
+Worker では、`workers-ai/@cf/...` のモデルを `agents/models/ai-sdk` の `createAI({ accountId, apiToken, collectLog: false })` で作り、Agent の `model` に渡します。`createAI` は AI SDK v7 のモデル（`LanguageModelV4`）を返し、Mastra が受け取れます。`apps/studio/src/cloud/api/writing.ts` だけが `agents` を読み込み、生成したモデルを `generate-writing.ts` の `workersAi` として渡します。
 
 ローカル版は Node のサーバーで、`apps/studio/src/server/workers-ai-rest.ts` が `createAI({ accountId, apiToken, collectLog: false })` で Cloudflare の REST API（`api.cloudflare.com/client/v4/accounts/<アカウント ID>/ai/run/<モデル>`）を呼ぶモデルを作ります。アカウント ID は `^[0-9a-f]{32}$` に合うものだけを受け付けます（URL のパスに入るため）。資格情報はリクエストごとに受け取り、保存しません。`agents` は devDependency のまま `tsdown` が `dist/server` の別チャンク（約 170 KB）に取り込み、Workers AI のモデルを選んだときだけ動的 import で読み込みます。`dist/server` は 432 KB から 604 KB になりますが、利用者に追加の依存はありません。
 
