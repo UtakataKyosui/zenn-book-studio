@@ -24,12 +24,5 @@ export default defineConfig({
       API_RATE_LIMIT_OAUTH: apiRateLimits.oauth,
       API_RATE_LIMIT_MCP_IP: apiRateLimits.mcpIp,
     }).map(([name, { namespace, simple }]) => ({ name, namespace_id: namespace, simple })),
-    migrations: [
-      {
-        tag: "void-durable-github-token-refresh-v1",
-        new_sqlite_classes: ["GithubTokenRefreshDurableObject"],
-      },
-      { tag: "delete-github-token-refresh", deleted_classes: ["GithubTokenRefresh"] },
-    ],
   },
 });
