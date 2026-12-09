@@ -1,6 +1,6 @@
 /**
  * The Worker's entry. It puts the OAuth 2.1 provider of the remote MCP endpoint in front of the
- * web app (`src/cloud/worker.ts`), which stays importable without the provider (the library needs
+ * web app (`routes/`), which stays importable without the provider (the library needs
  * `cloudflare:workers`, which only the Workers runtime has).
  *
  * Order of handling:
@@ -9,8 +9,8 @@
  *    before they reach the provider.
  * 3. The provider: `/authorize`, `/token`, `/register` and the `/.well-known/*` metadata, and `/mcp`
  *    for a request with a valid token (`src/cloud/mcp.ts`).
- * 4. Everything else goes to the default handler: the sign-in pages (`/auth/mcp/*`), then the web app,
- *    which has its own Origin check for browser requests.
+ * 4. Everything else goes to the default handler: the sign-in pages (`/auth/mcp/*`), then the checks
+ *    in front of the web app (`prepare` in `src/cloud/worker.ts`) and the routes (`routes/`).
  *
  * The security headers and `Cache-Control: no-store` are set on whatever answers, unless the
  * response already has them.
@@ -22,7 +22,8 @@ import { createMcpOAuthProvider, type McpContext, type McpEnv } from "../src/clo
 import { logWorkerError } from "../src/cloud/observability.ts";
 import { rateLimitMcpToken, rateLimitOAuth } from "../src/cloud/rate-limit.ts";
 import { applySecurityHeaders, cspMode } from "../src/cloud/security-headers.ts";
-import worker from "../src/cloud/worker.ts";
+import "../src/cloud/route-context.ts";
+import { prepare } from "../src/cloud/worker.ts";
 
 const fallthroughHeader = "x-fallthrough";
 
@@ -39,30 +40,50 @@ function oauthProvider() {
   }));
 }
 
-async function answer(request: Request, env: McpEnv, ctx: McpContext) {
-  try {
-    const early =
-      appOriginResponse(request, env) ??
-      (await rateLimitOAuth(request, env)) ??
-      (await rateLimitMcpToken(request, env));
-    if (early) return early;
-    const response = await oauthProvider().fetch(request, env, ctx);
-    return response.headers.has(fallthroughHeader) ? await worker.fetch(request, env) : response;
-  } catch (error) {
-    // The web app logs the 5xx responses it makes; this is for what the provider or `/mcp` throws.
-    logWorkerError(request, 500, error);
-    return new Response("サーバー内部でエラーが発生しました。時間をおいて再試行してください", {
-      status: 500,
-      headers: { "Content-Type": "text/plain; charset=utf-8" },
-    });
-  }
+type Answer = { response: Response; next?: undefined } | { response?: undefined; next: true };
+
+async function answer(request: Request, env: McpEnv, ctx: McpContext): Promise<Answer> {
+  const early =
+    appOriginResponse(request, env) ??
+    (await rateLimitOAuth(request, env)) ??
+    (await rateLimitMcpToken(request, env));
+  if (early) return { response: early };
+  const response = await oauthProvider().fetch(request, env, ctx);
+  return response.headers.has(fallthroughHeader) ? { next: true } : { response };
 }
 
-export default defineMiddleware(async (c) => {
-  const env = c.env as unknown as McpEnv & { CSP_MODE?: string };
-  const response = await answer(c.req.raw, env, c.executionCtx);
-  const result = new Response(c.req.method === "HEAD" ? null : response.body, response);
+function finish(request: Request, response: Response, env: { CSP_MODE?: string }) {
+  const result = new Response(request.method === "HEAD" ? null : response.body, response);
   if (!result.headers.has("Cache-Control")) result.headers.set("Cache-Control", "no-store");
   applySecurityHeaders(result.headers, cspMode(env.CSP_MODE));
   return result;
+}
+
+const serverError = () =>
+  new Response("サーバー内部でエラーが発生しました。時間をおいて再試行してください", {
+    status: 500,
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
+
+export default defineMiddleware(async (c, next): Promise<Response | void> => {
+  const env = c.env as unknown as McpEnv & { CSP_MODE?: string };
+  const request = c.req.raw;
+  try {
+    const answered = await answer(request, env, c.executionCtx);
+    if (answered.response) return finish(request, answered.response, env);
+    // The web app: its checks, then the route that answers.
+    const prepared = await prepare(request, env);
+    if ("response" in prepared) return finish(request, prepared.response, env);
+    c.set("githubSession", prepared.session);
+    await next();
+    // A response the routes did not give (a thrown error) is Hono's own 500; the log has the cause.
+    logWorkerError(request, c.res.status, c.get("failure"));
+    // Hono ignores what a middleware returns once `next()` has produced the response.
+    c.res = finish(request, c.res, env);
+    return;
+  } catch (error) {
+    // The web app logs the 5xx responses it makes; this is for what the provider or `/mcp` throws.
+    logWorkerError(request, 500, error);
+    return finish(request, serverError(), env);
+  }
 });

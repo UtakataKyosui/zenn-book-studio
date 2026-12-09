@@ -3,6 +3,7 @@ import { beforeEach, test, vi } from "vite-plus/test";
 import middleware from "../../middleware/01.worker.ts";
 import { mcpApiHandler } from "../../src/cloud/mcp.ts";
 import type { McpContext, McpEnv } from "../../src/cloud/mcp-oauth.ts";
+import { errorResponse, route } from "../../src/cloud/worker.ts";
 
 // Void's runtime is only needed to build the app; the middleware is a plain function here.
 vi.mock("void", () => ({ defineMiddleware: (handler: unknown) => handler }));
@@ -37,13 +38,36 @@ const origin = "https://studio.example";
 const env = { APP_ORIGIN: origin } as McpEnv;
 const context: McpContext = { waitUntil() {}, passThroughOnException() {} };
 
-type Handler = (c: unknown, next: () => Promise<void>) => Promise<Response>;
+type Context = {
+  env: McpEnv;
+  req: { raw: Request; method: string };
+  executionCtx: McpContext;
+  res?: Response;
+  set(key: string, value: unknown): void;
+  get(key: string): unknown;
+};
+type Handler = (c: Context, next: () => Promise<void>) => Promise<Response | void>;
+// `next` runs the catch-all route, as Void does after the middleware.
 const entry = {
-  fetch: (request: Request, env: McpEnv, executionCtx: McpContext) =>
-    (middleware as unknown as Handler)(
-      { env, req: { raw: request, method: request.method }, executionCtx },
-      async () => {},
-    ),
+  fetch: async (request: Request, env: McpEnv, executionCtx: McpContext) => {
+    const values = new Map<string, unknown>();
+    const c: Context = {
+      env,
+      req: { raw: request, method: request.method },
+      executionCtx,
+      set: (key, value) => void values.set(key, value),
+      get: (key) => values.get(key),
+    };
+    // Like Hono, the response is what the middleware returns before `next()`, else `c.res` after it.
+    const returned = await (middleware as unknown as Handler)(c, async () => {
+      const fail = (error: unknown) => {
+        c.set("failure", error);
+        return errorResponse(error);
+      };
+      c.res = await route(request, env as never, c.get("githubSession") as never, fail);
+    });
+    return returned ?? c.res!;
+  },
 };
 
 beforeEach(() => {
