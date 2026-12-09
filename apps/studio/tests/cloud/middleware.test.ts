@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { beforeEach, test, vi } from "vite-plus/test";
-import entry, { GithubTokenRefresh } from "../../src/cloud/index.ts";
+import middleware from "../../middleware/01.worker.ts";
 import { mcpApiHandler } from "../../src/cloud/mcp.ts";
 import type { McpContext, McpEnv } from "../../src/cloud/mcp-oauth.ts";
+
+// Void's runtime is only needed to build the app; the middleware is a plain function here.
+vi.mock("void", () => ({ defineMiddleware: (handler: unknown) => handler }));
 
 // The real module imports `cloudflare:workers`, which only the Workers runtime provides.
 const provider = vi.hoisted(() => ({
@@ -34,13 +37,21 @@ const origin = "https://studio.example";
 const env = { APP_ORIGIN: origin } as McpEnv;
 const context: McpContext = { waitUntil() {}, passThroughOnException() {} };
 
+type Handler = (c: unknown, next: () => Promise<void>) => Promise<Response>;
+const entry = {
+  fetch: (request: Request, env: McpEnv, executionCtx: McpContext) =>
+    (middleware as unknown as Handler)(
+      { env, req: { raw: request, method: request.method }, executionCtx },
+      async () => {},
+    ),
+};
+
 beforeEach(() => {
   provider.respond = () => new Response("provider");
   provider.calls = 0;
 });
 
-test("エントリは Durable Object と、プロバイダーで包んだ fetch を公開する", async () => {
-  assert.equal(typeof GithubTokenRefresh, "function");
+test("ミドルウェアはリクエストをプロバイダーに渡す", async () => {
   const response = await entry.fetch(
     new Request(origin + "/token", { method: "POST" }),
     env,
@@ -165,4 +176,19 @@ test("GET /authorize と、Bearer トークン付きの /mcp は上限を超え�
   );
   assert.equal(limit.mock.calls.length, 2);
   assert.equal(provider.calls, 1);
+});
+
+test("プロバイダーが扱わないリクエストは Web アプリに渡し、目印のヘッダーは応答に残さない", async () => {
+  provider.respond = () => new Response(null, { status: 204, headers: { "x-fallthrough": "1" } });
+  const assets = vi.fn(async () => new Response("asset"));
+  const response = await entry.fetch(
+    new Request(origin + "/robots.txt"),
+    { ...env, ASSETS: { fetch: assets } } as unknown as McpEnv,
+    context,
+  );
+  assert.equal(await response.text(), "asset");
+  assert.equal(response.headers.get("x-fallthrough"), null);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.ok(response.headers.get("Content-Security-Policy"));
+  assert.equal(assets.mock.calls.length, 1);
 });
