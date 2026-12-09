@@ -293,37 +293,58 @@ async function previewSource(request: Request, library: GithubLibrary, snapshot:
   }
   return json({ id, source: await library.read(snapshot, id) });
 }
-async function handle(
+/** The pinned Typst assets never change under their versioned path. */
+function typstVendorCache(pathname: string, asset: Response) {
+  if (!pathname.startsWith("/vendor/typst/v0.7.0-noto2.003/") || !asset.ok) return asset;
+  const cached = new Response(asset.body, asset);
+  cached.headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  return cached;
+}
+
+/** The checks every request passes, in front of the routes. `response` ends the request here. */
+export async function prepare(
   request: Request,
   env: CloudEnv,
-  fail: (error: unknown) => Response,
-): Promise<Response> {
+): Promise<{ response: Response } | { session: Session | null }> {
   const url = new URL(request.url);
   const foreign = appOriginResponse(request, env);
-  if (foreign) return foreign;
+  if (foreign) return { response: foreign };
   if (
     !["GET", "HEAD"].includes(request.method) &&
     (request.headers.get("Origin") !== env.APP_ORIGIN ||
       request.headers.get("Content-Type") !== "application/json") &&
     url.pathname !== "/auth/logout"
   )
-    return text("Forbidden", 403);
+    return { response: text("Forbidden", 403) };
   const auth = await authRoute(request, env);
-  if (auth) return auth;
+  if (auth) return { response: auth };
   const session = await readSession(request, env);
   const cloudflare = await cloudflareRoute(request, env, session);
-  if (cloudflare) return cloudflare;
+  if (cloudflare) return { response: cloudflare };
   const limited = await rateLimitApi(request, env, {
     user: session && (session.userId ?? session.login),
   });
-  if (limited) return limited;
+  if (limited) return { response: limited };
   if (url.pathname === "/api/session")
-    return json({
-      online: true,
-      login: session?.login ?? null,
-      repo: session?.repo ?? null,
-      branch: session?.branch ?? null,
-    });
+    return {
+      response: json({
+        online: true,
+        login: session?.login ?? null,
+        repo: session?.repo ?? null,
+        branch: session?.branch ?? null,
+      }),
+    };
+  return { session };
+}
+
+/** Answers what `prepare` let through: the web app's files, or the signed-in user's API. */
+export async function route(
+  request: Request,
+  env: CloudEnv,
+  session: Session | null,
+  fail: (error: unknown) => Response,
+): Promise<Response> {
+  const url = new URL(request.url);
   const privateRoute =
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/preview/") ||
@@ -344,9 +365,9 @@ async function handle(
     ) {
       return text("アプリのファイルが更新されました。画面を開き直してください", 404);
     }
-    return url.pathname === "/" || url.pathname === "/index.html"
-      ? withOgp(asset, env.APP_ORIGIN)
-      : asset;
+    if (url.pathname === "/" || url.pathname === "/index.html")
+      return withOgp(asset, env.APP_ORIGIN);
+    return typstVendorCache(url.pathname, asset);
   }
   if (!session) return text("GitHubにログインしてください", 401);
   const fresh = await refreshSession(session, env);
@@ -789,7 +810,7 @@ async function createBranch(token: string, repo: string, branch: string, base: s
   await github.api("/git/refs", "POST", { ref: "refs/heads/" + branch, sha: from.object.sha });
 }
 
-function errorResponse(error: unknown) {
+export function errorResponse(error: unknown) {
   if (error instanceof HttpError || error instanceof WritingGenerationError)
     return text(error.message, error.status);
   return text("サーバー内部でエラーが発生しました。時間をおいて再試行してください", 500);
@@ -804,18 +825,17 @@ export default {
       return errorResponse(error);
     };
     try {
-      response = await handle(request, env, fail);
+      const prepared = await prepare(request, env);
+      response =
+        "response" in prepared
+          ? prepared.response
+          : await route(request, env, prepared.session, fail);
     } catch (error) {
       response = fail(error);
     }
     logWorkerError(request, response.status, failure);
     const result = new Response(request.method === "HEAD" ? null : response.body, response);
-    result.headers.set(
-      "Cache-Control",
-      new URL(request.url).pathname.startsWith("/vendor/typst/v0.7.0-noto2.003/") && response.ok
-        ? "public, max-age=31536000, immutable"
-        : (response.headers.get("Cache-Control") ?? "no-store"),
-    );
+    result.headers.set("Cache-Control", response.headers.get("Cache-Control") ?? "no-store");
     applySecurityHeaders(result.headers, cspMode(env.CSP_MODE));
     return result;
   },
