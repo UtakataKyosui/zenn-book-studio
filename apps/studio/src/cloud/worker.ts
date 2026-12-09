@@ -3,15 +3,10 @@ import {
   CreateChapterBody,
   DeleteChapterBody,
   GenerateWritingSuggestionBody,
-  UpdateWritingKeyBody,
-  ListRepositoriesQueryParams,
-  GetOriginBranchQueryParams,
-  ListBranchesQueryParams,
   UpdateBookCoverBody,
   UploadImageBody,
   RenameBookBody,
   RenameChapterBody,
-  SelectRepositoryBody,
   WriteSourceBody,
 } from "../shared/api.zod.ts";
 import { articleTitles } from "../shared/article-titles.ts";
@@ -23,18 +18,13 @@ import { maxLintManifestBytes, repositoryLint } from "../shared/repository-lint.
 import { decodeCover, maxCoverBytes, validateCover } from "../shared/book-cover.ts";
 import { decodeImage } from "../shared/image-upload.ts";
 import { styleGuideStatus } from "../shared/style-guide.ts";
-import { originBranch, originBranchId } from "../shared/origin-branch.ts";
 import { decode } from "../shared/validate.ts";
 import { writingProvider } from "../shared/writing-assist.ts";
 import { writingProgressType } from "../shared/writing-progress.ts";
 import { streamWritingSuggestion } from "../server/writing-progress.ts";
 import { createAI, type CloudflareLanguageModelId } from "agents/models/ai-sdk";
-import { readWritingKey, writeWritingKey } from "./writing-keys.ts";
-import {
-  cloudflareLoginConfigured,
-  cloudflareRoute,
-  readCloudflareLogin,
-} from "./cloudflare-auth.ts";
+import { readWritingKey } from "./writing-keys.ts";
+import { cloudflareRoute, readCloudflareLogin } from "./cloudflare-auth.ts";
 import {
   generateWritingReview,
   generateWritingSuggestion,
@@ -43,14 +33,6 @@ import {
   type WorkersAiModel,
 } from "../server/generate-writing.ts";
 import { isAppRoutePath } from "../shared/app-route.ts";
-import { repositoryChoices } from "../shared/repositories.ts";
-import {
-  branchPage,
-  newBranchRule,
-  validBranch,
-  validNewBranch,
-  validRepository,
-} from "../shared/repository-branches.ts";
 import {
   ChapterConflictError,
   chapterFileStem,
@@ -68,17 +50,12 @@ import {
 } from "@utakatakyosui/zenn-book-core/config";
 import { browserBook } from "@utakatakyosui/zenn-book-core/browser";
 import { splitManuscript } from "@utakatakyosui/zenn-manuscript";
-import {
-  authRoute,
-  readSession,
-  refreshSession,
-  sessionCookie,
-  writeSession,
-  type CloudEnv,
-  type Session,
-} from "./auth.ts";
+import { authRoute, readSession, type CloudEnv, type Session } from "./auth.ts";
+import { writingKeys } from "./api/account.ts";
+import { body, json, maxBody, required, slug, text } from "./api/common.ts";
+import { runPrivate } from "./api/private.ts";
+import { privateRoutes } from "./api/routes.ts";
 import { appOriginResponse } from "./app-origin.ts";
-import { installationRepositories, installUrl } from "./github-app.ts";
 import { logWorkerError } from "./observability.ts";
 import { rateLimitApi } from "./rate-limit.ts";
 import {
@@ -88,62 +65,12 @@ import {
   manuscriptPath,
   printPresetsPath,
   readStyleGuide,
-  slugPattern,
   type Snapshot,
 } from "./github.ts";
 import { withOgp } from "./ogp.ts";
 import { applySecurityHeaders, cspMode } from "./security-headers.ts";
 
 export { GithubTokenRefresh } from "./auth.ts";
-
-const maxBody = 8 * 1024 * 1024;
-
-function text(body: string, status = 200) {
-  return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
-}
-function json(body: unknown) {
-  return Response.json(body);
-}
-function required(value: unknown, label: string): string {
-  if (typeof value !== "string" || !value.trim()) throw new HttpError(400, label + "が必要です");
-  return value;
-}
-function slug(value: unknown) {
-  const s = required(value, "ID");
-  if (!slugPattern.test(s)) throw new HttpError(400, "IDが正しくありません");
-  return s;
-}
-async function body(request: Request) {
-  const reader = request.body?.getReader();
-  if (!reader) throw new HttpError(400, "JSONが必要です");
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > maxBody) {
-      await reader.cancel();
-      throw new HttpError(413, "原稿が大きすぎます");
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  let data: unknown;
-  try {
-    data = JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    throw new HttpError(400, "JSONの形式が正しくありません");
-  }
-  if (!data || typeof data !== "object" || Array.isArray(data))
-    throw new HttpError(400, "JSONオブジェクトが必要です");
-  return data as Record<string, unknown>;
-}
 
 function validateSource(id: string, source: string) {
   try {
@@ -369,129 +296,15 @@ export async function route(
       return withOgp(asset, env.APP_ORIGIN);
     return typstVendorCache(url.pathname, asset);
   }
-  if (!session) return text("GitHubにログインしてください", 401);
-  const fresh = await refreshSession(session, env);
-  if (!fresh) return text("GitHubの認証が切れています。再ログインしてください", 401);
-  const response = await privateApi(request, env, fresh.session).catch(fail);
-  if (
-    !fresh.cookie ||
-    response.headers.getSetCookie().some((value) => value.startsWith(sessionCookie + "="))
-  )
-    return response;
-  const renewed = new Response(response.body, response);
-  renewed.headers.append("Set-Cookie", fresh.cookie);
-  return renewed;
+  return runPrivate(request, env, session, privateApi, fail);
 }
-
-const repositoryPageSize = 100;
 
 async function privateApi(request: Request, env: CloudEnv, session: Session) {
   const url = new URL(request.url);
-  if (url.pathname === "/api/repositories" && request.method === "GET") {
-    const { page } = decode(
-      ListRepositoriesQueryParams,
-      Object.fromEntries(url.searchParams),
-      () => new HttpError(400, "ページ番号が正しくありません"),
-    );
-    const choices = repositoryChoices(await installationRepositories(session.token));
-    const start = (page - 1) * repositoryPageSize;
-    return json({
-      repositories: choices.slice(start, start + repositoryPageSize),
-      nextPage: choices.length > start + repositoryPageSize ? page + 1 : null,
-      installUrl: installUrl(env),
-    });
-  }
-  if (url.pathname === "/api/branches" && request.method === "GET") {
-    const { repo, page } = decode(
-      ListBranchesQueryParams,
-      Object.fromEntries(url.searchParams),
-      () => new HttpError(400, "リポジトリとページ番号を確認してください"),
-    );
-    if (!validRepository(repo)) throw new HttpError(400, "owner/repo形式で指定してください");
-    const raw = await new GithubLibrary(session.token, repo, "").api<unknown>(
-      `/branches?per_page=100&page=${page}`,
-    );
-    try {
-      return json(branchPage(raw, page));
-    } catch {
-      throw new HttpError(502, "GitHubのブランチ一覧の形式が正しくありません");
-    }
-  }
-  if (url.pathname === "/api/repository" && request.method === "PUT") {
-    const data = decode(
-      SelectRepositoryBody,
-      await body(request),
-      () => new HttpError(400, "リポジトリが必要です"),
-    );
-    const repo = required(data.repo, "リポジトリ");
-    if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repo))
-      throw new HttpError(400, "owner/repo形式で指定してください");
-    const installed = await installationRepositories(session.token);
-    if (!installed.some((item) => item.full_name.toLowerCase() === repo.toLowerCase()))
-      throw new HttpError(
-        403,
-        "GitHub Appをインストールしたリポジトリを指定してください。インストール先のリポジトリはGitHubのInstalled GitHub Appsで変更できます",
-      );
-    const info = await new GithubLibrary(session.token, repo, "").api<{
-      default_branch: string;
-      permissions?: { push?: boolean };
-    }>("");
-    if (!info.permissions?.push)
-      throw new HttpError(403, "書き込み権限のあるリポジトリを指定してください");
-    const branch = data.branch?.trim() || info.default_branch;
-    if (!validBranch(branch)) throw new HttpError(400, "ブランチ名を確認してください");
-    if (data.create)
-      await createBranch(session.token, repo, branch, data.base?.trim() || info.default_branch);
-    await new GithubLibrary(session.token, repo, branch).snapshot();
-    return new Response("リポジトリを開きました", {
-      headers: { "Set-Cookie": await writeSession({ ...session, repo, branch }, env) },
-    });
-  }
-  if (url.pathname === "/api/writing-keys") {
-    if (!session.userId)
-      throw new HttpError(409, "API キーを保存するには GitHub に再ログインしてください");
-    if (request.method === "GET") {
-      const [anthropic, openai] = await Promise.all([
-        readWritingKey(request, env, session, "anthropic"),
-        readWritingKey(request, env, session, "openai"),
-      ]);
-      const login = cloudflareLoginConfigured(env)
-        ? await readCloudflareLogin(request, env, session)
-        : undefined;
-      return json({
-        anthropic: !!anthropic,
-        openai: !!openai,
-        ...(login !== undefined && {
-          cloudflareLogin: true,
-          workersAi: !!login,
-          ...(login && { cloudflareAccountId: login.accountId }),
-        }),
-      });
-    }
-    if (request.method === "PUT") {
-      const { provider, apiKey } = decode(
-        UpdateWritingKeyBody,
-        await body(request),
-        () => new HttpError(400, invalidWritingRequest),
-      );
-      return new Response(null, {
-        status: 204,
-        headers: { "Set-Cookie": await writeWritingKey(env, session.userId, provider, apiKey) },
-      });
-    }
-    return text("Method not allowed", 405);
-  }
+  const migrated = privateRoutes[request.method + " " + url.pathname];
+  if (migrated) return migrated(request, env, session);
+  if (url.pathname === "/api/writing-keys") return writingKeys(request, env, session);
   if (!session.repo || !session.branch) throw new HttpError(409, "原稿リポジトリを開いてください");
-  if (url.pathname === "/api/origin-branch" && request.method === "GET") {
-    const { id } = decode(
-      GetOriginBranchQueryParams,
-      Object.fromEntries(url.searchParams),
-      () => new HttpError(400, "原稿のパスが正しくありません"),
-    );
-    if (!originBranchId.test(id)) throw new HttpError(400, "原稿のパスが正しくありません");
-    const library = new GithubLibrary(session.token, session.repo, session.branch);
-    return json({ branch: await originBranch((path) => library.api(path), session.branch, id) });
-  }
   if (url.pathname === "/api/writing-assist" && request.method === "POST") {
     const input = decode(
       GenerateWritingSuggestionBody,
@@ -788,26 +601,6 @@ async function repositoryRoute(request: Request, env: CloudEnv, session: Session
     return json({ id });
   }
   return text("Not found", 404);
-}
-
-const refPath = (branch: string) =>
-  "/git/ref/heads/" + branch.split("/").map(encodeURIComponent).join("/");
-
-/** Creates `branch` on GitHub from the tip of `base`, refusing names outside the convention. */
-async function createBranch(token: string, repo: string, branch: string, base: string) {
-  if (!validNewBranch(branch)) throw new HttpError(400, newBranchRule);
-  if (!validBranch(base)) throw new HttpError(400, "作成元のブランチ名を確認してください");
-  const github = new GithubLibrary(token, repo, "");
-  const exists = await github.api(refPath(branch)).then(
-    () => true,
-    (error: unknown) => {
-      if (error instanceof HttpError && error.status === 404) return false;
-      throw error;
-    },
-  );
-  if (exists) throw new HttpError(409, "同じ名前のブランチがあります。別の名前にしてください");
-  const from = await github.api<{ object: { sha: string } }>(refPath(base));
-  await github.api("/git/refs", "POST", { ref: "refs/heads/" + branch, sha: from.object.sha });
 }
 
 export function errorResponse(error: unknown) {
