@@ -103,8 +103,9 @@ App側で「Expire user authorization tokens」を無効にしていると、更
 
 ### Void 構成の注意
 
-- Durable Object のクラス名は Void が `GithubTokenRefreshDurableObject` に決めます。本番では、旧 `GithubTokenRefresh` から新クラスへの入れ替えを `cf deploy --prebuilt` で一度だけ行いました。
-- この Worker では、`void deploy` のバージョンアップロードが Cloudflare のエラー `10041` で失敗します。Void が `new_sqlite_classes` の migration を必ず送りますが、クラスはすでに宣言的な `exports` で作成済みで、タグの履歴が無いためです。そのため、現状では `ci.yml` の `deploy` ジョブ（`void deploy`）も同じエラーで失敗します。解消するには、旧来の `cf deploy --prebuilt` に戻すか、クラスを一度削除して Void に作り直させます。
+- Durable Object のクラス名は Void が `GithubTokenRefreshDurableObject` に決めます。旧 `GithubTokenRefresh` からの入れ替えは、本番で一度だけ手作業で行いました（バインディングを外して旧クラスを削除し、`void deploy --atomic` で新クラスを作成）。
+- クラスの作成を含むデプロイは、Void が `--atomic` を求めます。クラスを変えない通常のデプロイは `void deploy` だけで通ります。
+- 本番の `OAUTH_KV` は `void.config.ts` の `kv_namespaces` に ID を書いて固定しています。namespace を消すとデプロイが `10041` で失敗するので、消さないでください。
 - `middleware/` があるため、静的ファイルを含むすべてのリクエストでWorkerが起動します。移行後は Cloudflare の使用量でリクエスト数とCPU時間を確認してください。
 - ローカルの `vp dev` は、ローカルの原稿を扱うStudioの開発サーバーで、`middleware/` は動きません。
 

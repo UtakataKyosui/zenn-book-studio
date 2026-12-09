@@ -11,7 +11,7 @@ export default defineConfig({
   cloudflare: {
     name: "zenn-book-studio",
     // The existing Worker is served from workers.dev and has preview URLs; Void keeps what it finds in the config.
-    kv_namespaces: [{ binding: "OAUTH_KV", id: "05a0521c826e44808684fd6ae4a8d5b8" }],
+    kv_namespaces: [{ binding: "OAUTH_KV", id: "36aae3019a664ec88556ce19f60c0f61" }],
     routes: [],
     workers_dev: true,
     preview_urls: true,

@@ -5,7 +5,7 @@
     "kv_namespaces": [
       {
         "binding": "OAUTH_KV",
-        "id": "05a0521c826e44808684fd6ae4a8d5b8"
+        "id": "36aae3019a664ec88556ce19f60c0f61"
       }
     ],
     "routes": [],
@@ -70,7 +70,7 @@
     "kv_namespaces": [
       {
         "binding": "OAUTH_KV",
-        "id": "05a0521c826e44808684fd6ae4a8d5b8"
+        "id": "36aae3019a664ec88556ce19f60c0f61"
       }
     ],
     "routes": [],
@@ -147,5 +147,5 @@
       }
     ]
   },
-  "text": "{\n  \"name\": \"zenn-book-studio\",\n  \"kv_namespaces\": [\n    {\n      \"binding\": \"OAUTH_KV\",\n      \"id\": \"05a0521c826e44808684fd6ae4a8d5b8\"\n    }\n  ],\n  \"routes\": [],\n  \"workers_dev\": true,\n  \"preview_urls\": true,\n  \"observability\": {\n    \"enabled\": true\n  },\n  \"ratelimits\": [\n    {\n      \"name\": \"API_RATE_LIMIT_USER\",\n      \"namespace_id\": \"134001\",\n      \"simple\": {\n        \"limit\": 30,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_USER_BACKGROUND\",\n      \"namespace_id\": \"134003\",\n      \"simple\": {\n        \"limit\": 120,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_IP\",\n      \"namespace_id\": \"134002\",\n      \"simple\": {\n        \"limit\": 120,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_MCP\",\n      \"namespace_id\": \"134004\",\n      \"simple\": {\n        \"limit\": 60,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_OAUTH\",\n      \"namespace_id\": \"134005\",\n      \"simple\": {\n        \"limit\": 30,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_MCP_IP\",\n      \"namespace_id\": \"134006\",\n      \"simple\": {\n        \"limit\": 300,\n        \"period\": 60\n      }\n    }\n  ],\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"GITHUB_TOKEN_REFRESH\",\n        \"class_name\": \"GithubTokenRefreshDurableObject\"\n      }\n    ]\n  },\n  \"account_id\": \"a5fe722b1d3ed1cb2dd9665abafcd39e\",\n  \"migrations\": [\n    {\n      \"tag\": \"void-durable-github-token-refresh-v1\",\n      \"new_sqlite_classes\": [\n        \"GithubTokenRefreshDurableObject\"\n      ]\n    }\n  ]\n}\n"
+  "text": "{\n  \"name\": \"zenn-book-studio\",\n  \"kv_namespaces\": [\n    {\n      \"binding\": \"OAUTH_KV\",\n      \"id\": \"36aae3019a664ec88556ce19f60c0f61\"\n    }\n  ],\n  \"routes\": [],\n  \"workers_dev\": true,\n  \"preview_urls\": true,\n  \"observability\": {\n    \"enabled\": true\n  },\n  \"ratelimits\": [\n    {\n      \"name\": \"API_RATE_LIMIT_USER\",\n      \"namespace_id\": \"134001\",\n      \"simple\": {\n        \"limit\": 30,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_USER_BACKGROUND\",\n      \"namespace_id\": \"134003\",\n      \"simple\": {\n        \"limit\": 120,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_IP\",\n      \"namespace_id\": \"134002\",\n      \"simple\": {\n        \"limit\": 120,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_MCP\",\n      \"namespace_id\": \"134004\",\n      \"simple\": {\n        \"limit\": 60,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_OAUTH\",\n      \"namespace_id\": \"134005\",\n      \"simple\": {\n        \"limit\": 30,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_MCP_IP\",\n      \"namespace_id\": \"134006\",\n      \"simple\": {\n        \"limit\": 300,\n        \"period\": 60\n      }\n    }\n  ],\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"GITHUB_TOKEN_REFRESH\",\n        \"class_name\": \"GithubTokenRefreshDurableObject\"\n      }\n    ]\n  },\n  \"account_id\": \"a5fe722b1d3ed1cb2dd9665abafcd39e\",\n  \"migrations\": [\n    {\n      \"tag\": \"void-durable-github-token-refresh-v1\",\n      \"new_sqlite_classes\": [\n        \"GithubTokenRefreshDurableObject\"\n      ]\n    }\n  ]\n}\n"
 }
