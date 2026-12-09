@@ -24,6 +24,7 @@
   },
   "scripts": {
     "preview": "node dist/server/cli.mjs",
+    "deploy:cloudflare": "void deploy --platform cloudflare",
     "prepublishOnly": "vp run build"
   },
   "dependencies": {
@@ -41,7 +42,6 @@
   "devDependencies": {
     "@ai-sdk/provider": "catalog:",
     "@base-ui/react": "catalog:",
-    "@cloudflare/vite-plugin": "catalog:",
     "@huggingface/transformers": "catalog:",
     "@modelcontextprotocol/client": "catalog:",
     "@playwright/test": "^1.65.1",
@@ -56,7 +56,6 @@
     "@utakatakyosui/zenn-manuscript": "workspace:*",
     "@vitejs/plugin-react": "^6.3.0",
     "agents": "catalog:",
-    "cf": "catalog:",
     "class-variance-authority": "^0.7.1",
     "cn": "catalog:",
     "katex": "0.16.47",

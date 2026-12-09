@@ -6,7 +6,7 @@
 - VoidのCLIはNode.js 24.22以降が必要です。ルートの `.node-version` で24を指定しています。
 - Voidは `devDependencies` の `void` として入れています。コマンドは `pnpm exec void <command>` で実行します。
 - `pnpm install` が `void` と `migrate-vite-cloudflare-to-void` のスキルを `.claude/skills/` と `.agents/skills/` にリンクします。リンクはGitの管理対象外です。
-- `apps/studio` は現在 `cf`（Cloudflare Viteプラグイン）でデプロイしており、Voidアプリには移行していません。移行するときは `migrate-vite-cloudflare-to-void` スキルに従います。
+- `apps/studio` はVoidアプリです。デプロイは `pnpm run deploy`（`void deploy --platform cloudflare`）で行います。`vp dev` はローカルの原稿用の開発サーバーで、`middleware/` は動きません。
 - `.void/` と `.env` はコミットしません。
 
 <!--injected-by-void-v1.13.1-->

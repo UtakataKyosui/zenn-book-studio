@@ -2,7 +2,7 @@ import { cpSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire, isBuiltin, registerHooks } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { cloudflare } from "@cloudflare/vite-plugin";
+import { voidPlugin } from "void";
 import type { Plugin } from "vite-plus";
 import { copyTypstAssets } from "./typst-assets.ts";
 
@@ -13,7 +13,7 @@ const optionalModules = new Set(["chat", "chat/ai/tanstack", "@json-render/chat"
 const optionalImport = /\bimport\(\s*(?:\/\*[\s\S]*?\*\/\s*)+["']([^"']+)["']\s*\)/g;
 const unavailable = "\0unavailable:";
 
-const workerEnvironment = "worker";
+const workerEnvironment = "ssr";
 
 // Node cannot load `cloudflare:*`, so the import check below gets empty stand-ins for the classes.
 const cloudflareStandIns =
@@ -150,7 +150,7 @@ function entityDecoders(): Plugin {
  */
 export function cloudflareWorker(): Plugin[] {
   return [
-    ...cloudflare({ viteEnvironment: { name: workerEnvironment } }),
+    ...voidPlugin(),
     {
       name: "worker-environment",
       config: () => ({ environments: { [workerEnvironment]: workerEnvironmentOptions } }),

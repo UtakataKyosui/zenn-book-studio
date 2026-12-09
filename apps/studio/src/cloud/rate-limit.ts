@@ -1,6 +1,6 @@
 import { logRateLimitUnavailable, logRateLimited } from "./observability.ts";
 
-/** The Workers Rate Limiting binding (`bindings.rateLimit()` in cloudflare.config.ts). */
+/** The Workers Rate Limiting binding (`ratelimits` in void.config.ts). */
 export interface RateLimiter {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }

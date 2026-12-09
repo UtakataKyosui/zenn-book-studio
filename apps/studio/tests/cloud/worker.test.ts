@@ -568,7 +568,7 @@ test("原稿APIと画像ルートは未ログイン時とログアウト後に40
   ];
   for (const path of paths) assert.equal((await request(path)).status, 401, path);
 
-  assert.equal((await (await call("/api/session")).json()).login, "author");
+  assert.equal(((await (await call("/api/session")).json()) as { login: string }).login, "author");
   const logout = await call("/auth/logout", "POST", undefined, { Origin: origin });
   assert.equal(logout.status, 303);
   const expiredCookie = logout.headers.get("Set-Cookie")!;

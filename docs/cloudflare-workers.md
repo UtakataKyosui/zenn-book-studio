@@ -8,7 +8,7 @@ Claude CodeなどのMCPクライアントから使えるリモートMCPエンド
 ## 構成
 
 - Cloudflare Workers（Static Assets）: Reactの編集画面、Typst Wasm、日本語フォントを配信します。
-- Worker: すべてのリクエストを受け、GitHub Appのログインと、原稿・画像の読み書きを担当します。保存時にコミットし、章と目次は一度に更新します。エントリは `src/cloud/index.ts` で、OAuth 2.1の認可サーバーとリモートMCP（`/mcp`）もここで処理します。
+- Worker: すべてのリクエストを受け、GitHub Appのログインと、原稿・画像の読み書きを担当します。保存時にコミットし、章と目次は一度に更新します。エントリは Void の `apps/studio/middleware/01.worker.ts` で、OAuth 2.1の認可サーバーとリモートMCP（`/mcp`）もここで処理します。
 - ブラウザ: ZennのMarkdown変換でプレビューし、Typst Wasmで本をPDFへ組版します。組版はWeb Workerで実行し、終了・失敗・タイムアウト時に破棄します。
 
 PDF用の原稿と画像は同じGitコミットのスナップショットから取得します。
@@ -72,7 +72,7 @@ App側で「Expire user authorization tokens」を無効にしていると、更
 
 ## Workerの設定
 
-次をWorkerのSecretに設定します。`apps/studio/cloudflare.config.ts` で `bindings.secret()` として宣言しているため、デプロイしても設定済みの値は消えません。
+次をWorkerのSecretに設定します。`apps/studio/env.ts` で宣言しているため、デプロイしても設定済みの値は消えません。
 ダッシュボード（Settings → Variables and Secrets）か、`cf workers secrets update`（一括は `cf workers secrets bulk-edit`）で設定します。
 
 | 変数                   | 内容                                          |
@@ -87,19 +87,27 @@ App側で「Expire user authorization tokens」を無効にしていると、更
 
 ### バインディングと互換フラグ
 
-リモートMCPの認可サーバー（[`@cloudflare/workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider)）のために、`apps/studio/cloudflare.config.ts` に次を宣言しています。
+リモートMCPの認可サーバー（[`@cloudflare/workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider)）のために、`apps/studio/void.config.ts` に次を宣言しています。
 
-| 項目                                                   | 内容                                                                                                  |
-| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| `entrypoint`                                           | `./src/cloud/index.ts`。OAuthプロバイダーを前に置いたエントリです。`worker.ts` は直接デプロイしません |
-| `env.OAUTH_KV`（`bindings.kv()`）                      | プロバイダーが登録済みクライアント・認可・トークンを保存するKV namespace                              |
-| `compatibilityFlags` の `global_fetch_strictly_public` | CIMD（Client ID Metadata Document）のURLをWorkerから取得するために必要です                            |
+| 項目                                                    | 内容                                                                          |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `middleware/01.worker.ts`                               | OAuthプロバイダーを前に置いたエントリです。`worker.ts` は直接デプロイしません |
+| `kv_namespaces` の `OAUTH_KV`                           | プロバイダーが登録済みクライアント・認可・トークンを保存するKV namespace      |
+| `compatibility_flags` の `global_fetch_strictly_public` | CIMD（Client ID Metadata Document）のURLをWorkerから取得するために必要です    |
 
-- `OAUTH_KV` は `id` を指定していないため、`cf deploy` が初回のデプロイでnamespaceを作成します（`--provision` を無効にしていない場合）。
+- `OAUTH_KV` は `id` を指定していないため、デプロイが初回にnamespaceを作成します。
   2回目以降は、デプロイ済みのWorkerにある同名のバインディングのnamespaceを引き継ぎます。
   作成にはAPIトークンに「Workers KV Storage」のEdit権限が要るため、「GitHub Actionsからのデプロイ」の `CLOUDFLARE_API_TOKEN` に足してください。
-  トークンの権限を増やさない場合は、KV namespaceを手動で作成し、`bindings.kv({ id: "<namespace ID>" })` で固定します。
-- `worker.ts` はOAuthプロバイダーを含まないWebアプリ本体で、`index.ts` から呼ばれます。`worker.ts` を直接デプロイすると、`/mcp` とMCPの認可が動きません。
+  トークンの権限を増やさない場合は、KV namespaceを手動で作成し、`void.config.ts` の `kv_namespaces` に `id` を書いて固定します。
+- `worker.ts` はOAuthプロバイダーを含まないWebアプリ本体で、`middleware/01.worker.ts` から呼ばれます。`worker.ts` を直接デプロイすると、`/mcp` とMCPの認可が動きません。
+
+### Void 構成の注意
+
+- Durable Object のクラス名は Void が `GithubTokenRefreshDurableObject` に決めます。旧 `GithubTokenRefresh` からの入れ替えは、本番で一度だけ手作業で行いました（バインディングを外して旧クラスを削除し、`void deploy --atomic` で新クラスを作成）。
+- クラスの作成を含むデプロイは、Void が `--atomic` を求めます。クラスを変えない通常のデプロイは `void deploy` だけで通ります。
+- 本番の `OAUTH_KV` は `void.config.ts` の `kv_namespaces` に ID を書いて固定しています。namespace を消すとデプロイが `10041` で失敗するので、消さないでください。
+- `middleware/` があるため、静的ファイルを含むすべてのリクエストでWorkerが起動します。移行後は Cloudflare の使用量でリクエスト数とCPU時間を確認してください。
+- ローカルの `vp dev` は、ローカルの原稿を扱うStudioの開発サーバーで、`middleware/` は動きません。
 
 ### OAuth AppからGitHub Appへの移行
 
@@ -131,7 +139,7 @@ AI 執筆補助で Workers AI を使うとき、アカウント ID と API ト�
 | オンライン | `client_secret_basic` | `<APP_ORIGIN>/auth/cloudflare/callback`         |
 | ローカル   | `none`（PKCE）        | `http://127.0.0.1:<PORT>/callback`（既定 4310） |
 
-要求するスコープは上の3つが既定です。別のスコープで登録したクライアントを使う場合だけ、スペース区切りの `CLOUDFLARE_OAUTH_SCOPES` で上書きできます。上書きする変数は `cloudflare.config.ts` では宣言していないため、デプロイで消えます。必要なら宣言を追加してください。
+要求するスコープは上の3つが既定です。別のスコープで登録したクライアントを使う場合だけ、スペース区切りの `CLOUDFLARE_OAUTH_SCOPES` で上書きできます。上書きする変数は `env.ts` では宣言していないため、デプロイで消えます。必要なら宣言を追加してください。
 
 - ログインは同じタブで進み、完了すると開いていた画面（`returnTo`。同じオリジンのパスだけ）に戻ります。以後、アカウント ID と API トークンの入力は不要です。未保存の変更があるときは、離れる前にブラウザが確認します。
 - アクセストークンは、ログイン中の GitHub アカウントごとに暗号化した Cookie（`__Host-studio-cloudflare-<ユーザー ID>`）へ入れます。ブラウザの JavaScript には返しません。更新トークンは使わず、有効期間は最長1時間です。切れたら、もう一度ログインします。
@@ -154,8 +162,8 @@ AI 執筆補助の Workers AI のモデルは、Worker の `AI` バインディ�
 `APP_ORIGIN` と異なるオリジンへのリクエストは403になります。
 たとえば `<version-prefix>-<worker-name>.<subdomain>.workers.dev` 形式の[バージョンURL](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/)も対象です。
 別の環境で動作確認する場合は、その環境専用のGitHub AppとSecretを用意し、`APP_ORIGIN` を確認先の固定オリジンに合わせます。
-互換日付は `apps/studio/cloudflare.config.ts` で `2026-11-29` を指定しています。この日付では、Mastra の実行に必要な Node.js 互換機能が既定で有効になります。
-原稿・画像を配信するすべてのルートをWorkerが認証します。`cloudflare.config.ts` の `assets.runWorkerFirst: true` を外さないでください。外すと、静的ファイルとして一致したパスが認証なしで返ります。
+互換日付は `apps/studio/void.config.ts` で `2026-11-29` を指定しています。この日付では、Mastra の実行に必要な Node.js 互換機能が既定で有効になります。
+原稿・画像を配信するすべてのルートをWorkerが認証します。`middleware/` があると Void が `run_worker_first` を `["/**"]` にします。`middleware/` を外さないでください。外すと、静的ファイルとして一致したパスが認証なしで返ります。
 利用規約（`/terms`）とプライバシーポリシー（`/privacy`）は、ログイン前にも読めるよう、`apps/studio/public/` の `terms.html`・`privacy.html` を静的アセットとして認証なしで返します。運営者や連絡先を変える場合は、この2つのファイルを編集します。
 
 ## リモートMCP
@@ -244,7 +252,7 @@ ZennプレビューのiframeはCSPを継承するため、`img-src` は `https:`
 
 ### CSP_MODE
 
-環境変数 `CSP_MODE` でCSPを強制するか、報告だけにするかを切り替えます。`apps/studio/cloudflare.config.ts` で `bindings.secret()` として宣言しているため、デプロイしても設定済みの値は消えません。
+環境変数 `CSP_MODE` でCSPを強制するか、報告だけにするかを切り替えます。`apps/studio/env.ts` で宣言しているため、デプロイしても設定済みの値は消えません。
 
 - 未設定、または `report-only` 以外: `Content-Security-Policy` で強制します（既定）。
 - `report-only`: 全体を `Content-Security-Policy-Report-Only` で報告するだけにします。`frame-ancestors 'none'` だけは強制します。
@@ -262,7 +270,7 @@ CSPを変えたら `vp run @utakatakyosui/zenn-book-studio#test:e2e` を実行�
 
 ## エラー監視とレート制限
 
-どちらも `apps/studio/cloudflare.config.ts` に宣言してあり、デプロイで有効になります。外部のエラー監視サービスと追加のSecretは不要です。
+どちらも `apps/studio/void.config.ts` に宣言してあり、デプロイで有効になります。外部のエラー監視サービスと追加のSecretは不要です。
 
 ### エラー監視
 
@@ -303,7 +311,7 @@ Workerの例外と5xx応答は、次の形式のJSONを1行の `console.error` �
 | `API_RATE_LIMIT_MCP`             | `/mcp` のログイン中のGitHubユーザーID                                          | 60リクエスト/60秒  |
 | `API_RATE_LIMIT_MCP_IP`          | Bearerトークン付きの `/mcp` の `CF-Connecting-IP`                              | 300リクエスト/60秒 |
 
-値は `apps/studio/src/cloud/rate-limit.ts` の `apiRateLimits` が唯一の定義で、`cloudflare.config.ts` もこれを読みます。`namespace`（`134001` から `134006`）はCloudflareアカウント内で一意にする必要があります。他のWorkerと重複する場合は変更してください。
+値は `apps/studio/src/cloud/rate-limit.ts` の `apiRateLimits` が唯一の定義で、`void.config.ts` もこれを読みます。`namespace`（`134001` から `134006`）はCloudflareアカウント内で一意にする必要があります。他のWorkerと重複する場合は変更してください。
 
 - 上限の根拠: GitHub APIは1ユーザーあたり1時間5,000回です。`/api` の1リクエストはGitHubを3〜5回呼びます（リポジトリのスナップショットだけで3回）。1分30回なら、最大の頻度を1時間近く続けない限り上限に届きません。通常の編集は1分10回を下回ります。GitHubの上限へ近づく前に止めます。短時間の連打で起きるGitHub側の二次制限も避けられます。
 - `/token` と `/register` への POST、`/authorize` への GET は `API_RATE_LIMIT_OAUTH` で、IPアドレスごとに数えます。`/authorize` はクライアントがClient ID Metadata Documentを使うと、Workerが `client_id` のURLを外部へ取りに行くためです。
@@ -326,16 +334,15 @@ vp install
 vp run @utakatakyosui/zenn-book-studio#build:worker
 ```
 
-このタスクは `apps/studio` で `cf build` を実行します。`cf build` はVite+の `vp build` を呼び、Cloudflare Vite pluginがBuild Outputを `apps/studio/.cloudflare/output/v1` に書きます。
-`workers/default/bundle/index.js` がWorker本体、`workers/default/assets/` が静的ファイルです。
-Worker本体を公開しないよう、`assets/` の外に置いています。`dist/client` や `dist/server` はデプロイしないでください。
-ビルド後、`apps/studio` で `vp exec cf deploy --prebuilt --mode production` を実行します。Viteのビルドは `production` モードを記録するため、`--mode production` が必要です。`--dry-run` を付けると、アップロードせずに検証だけ実行します。
-設定は `apps/studio/cloudflare.config.ts`、ビルドの設定は `apps/studio/vite.config.ts` と `apps/studio/scripts/cloudflare-worker.ts` です。
-[Static Assets](https://developers.cloudflare.com/workers/static-assets/)の `notFoundHandling` は `single-page-application` にしています。
+このタスクは `apps/studio` で `vp build` を実行します。Voidのプラグインが、Worker本体を `apps/studio/dist/ssr`、静的ファイルを `apps/studio/dist/client` に書きます。
+`dist/ssr/index.js` がWorker本体、`dist/ssr/wrangler.json` がデプロイ設定です。`dist/server` はnpmパッケージ用なのでデプロイしないでください。
+デプロイは、リポジトリのルートで `pnpm run deploy`（`apps/studio` の `deploy:cloudflare`、中身は `void deploy --platform cloudflare`）を実行します。初回は、既存のWorker `zenn-book-studio` を `void deploy` の対話リンクで引き継ぎ、できた `apps/studio/void.lock.json` をコミットします。
+設定は `apps/studio/void.config.ts`、ビルドの設定は `apps/studio/vite.config.ts` と `apps/studio/scripts/cloudflare-worker.ts` です。
+[Static Assets](https://developers.cloudflare.com/workers/static-assets/)の `not_found_handling` は Void の既定の `none` です。画面のパスは `worker.ts` が `index.html` に読み替えて返します。
 
-npmパッケージ用の画面は `vp build --mode package` で `dist/client` に出力します。それ以外の `vp build`（`cf build` を含む）はCloudflare用のビルドです。開発サーバーとテストでは、Cloudflare Vite pluginを使いません。
+npmパッケージ用の画面は `vp build --mode package` で `dist/client` に出力します。それ以外の `vp build`はCloudflare用のビルドです。開発サーバーとテストでは、Voidのプラグインを使いません。
 
-執筆補助のMastra Agentを含め、Workerは1つの `index.js`（約6.4MB、gzipで約1.7MB）にまとめます。移行時の基準はgzipで3MiB以内です。`--dry-run` の `Total Upload` にあるgzipサイズで確認できます。
+執筆補助のMastra Agentを含め、Workerは1つの `index.js`（約6.4MB、gzipで約1.7MB）にまとめます。移行時の基準はgzipで3MiB以内です。`void deploy` の出力にあるアップロードサイズで確認できます。
 Mastraが任意で読み込む `xxhash-wasm`（Memoryのsemantic recall用）とChat SDK（`chat` など）はWorkerで使わないため、ビルド時に呼ぶと失敗するスタブへ差し替えます。
 デプロイ時に解決できないimportがあると止まるため、ビルド後に `index.js` にパッケージ名のimportが残っていればビルドを失敗させます。DOMのない環境で `index.js` を読み込めることも確認します。
 
@@ -356,10 +363,8 @@ Typst・typst.tsはApache-2.0、NotoフォントはSIL Open Font License 1.1で�
 
 ## GitHub Actionsからのデプロイ
 
-`worker` ジョブがBuild Output（`apps/studio/.cloudflare/output`）を作り、`cf deploy --prebuilt --mode production --dry-run` で検証します。
-`main` へのpushでCIが全て成功すると、`deploy` ジョブがそのBuild Outputを `cf deploy --prebuilt --mode production` でProductionへデプロイします。
+`worker` ジョブが `vp build` でWorkerをビルドします。`main` へのpushでCIが全て成功すると、`deploy` ジョブが `void deploy --platform cloudflare` でProductionへデプロイします。`CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` をリポジトリのSecretに設定してください。`void-deploy.yml` は二重デプロイを避けるため、手動実行（`workflow_dispatch`）だけにしています。
 プルリクエストやマージキューではデプロイしません。
-`deploy` ジョブはリポジトリをチェックアウトせず、`cf` のバージョンは `1.0.0-rc.6` に固定しています。
 
 GitHubのリポジトリに次を設定します。`deploy` ジョブは `production` Environmentで実行されるため、シークレットはそのEnvironmentに登録します。
 
@@ -375,7 +380,7 @@ GitHubのリポジトリに次を設定します。`deploy` ジョブは `produc
 GitHubの `production` Environmentに設定した値を修正したら、最新の `main` を対象にデプロイを実行します。
 CI成果物の保持期間は1日です。期限切れの場合は最新の `main` のコードをビルドし、上記の手順でデプロイします。
 
-Worker名は `cloudflare.config.ts` の `name`（`zenn-book-studio`）です。初回のデプロイで作成されます。上の「Workerの設定」の変数・Secretは、初回デプロイ後に設定してください。
+Worker名は `void.config.ts` の `cloudflare.name`（`zenn-book-studio`）です。初回のデプロイで作成されます。上の「Workerの設定」の変数・Secretは、初回デプロイ後に設定してください。
 
 ## 動作確認
 

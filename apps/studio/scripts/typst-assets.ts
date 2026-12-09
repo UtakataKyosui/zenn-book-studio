@@ -35,11 +35,11 @@ export async function copyTypstAssets(output: string) {
   await Promise.all(
     fonts.map(async (font) => {
       const path = resolve(cache, font.name);
-      let bytes = await readFile(path).catch(() => null);
-      if (!bytes || createHash("sha256").update(bytes).digest("hex") !== font.sha) {
+      const cached = await readFile(path).catch(() => null);
+      if (!cached || createHash("sha256").update(cached).digest("hex") !== font.sha) {
         const response = await fetch(fontBase + font.path, { signal: AbortSignal.timeout(60_000) });
         if (!response.ok) throw Error("日本語フォントの取得に失敗しました: " + font.name);
-        bytes = Buffer.from(await response.arrayBuffer());
+        const bytes = Buffer.from(await response.arrayBuffer());
         if (createHash("sha256").update(bytes).digest("hex") !== font.sha)
           throw Error("フォントのハッシュが一致しません: " + font.name);
         await writeFile(path, bytes);

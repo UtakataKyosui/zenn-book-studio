@@ -153,7 +153,7 @@ export default defineConfig({
         dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
       },
       "build:worker": {
-        command: "cf build",
+        command: "vp build",
         dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
         cache: false,
       },

@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "source": {
+    "name": "zenn-book-studio",
+    "kv_namespaces": [
+      {
+        "binding": "OAUTH_KV",
+        "id": "36aae3019a664ec88556ce19f60c0f61"
+      }
+    ],
+    "routes": [],
+    "workers_dev": true,
+    "preview_urls": true,
+    "observability": {
+      "enabled": true
+    },
+    "ratelimits": [
+      {
+        "name": "API_RATE_LIMIT_USER",
+        "namespace_id": "134001",
+        "simple": {
+          "limit": 30,
+          "period": 60
+        }
+      },
+      {
+        "name": "API_RATE_LIMIT_USER_BACKGROUND",
+        "namespace_id": "134003",
+        "simple": {
+          "limit": 120,
+          "period": 60
+        }
+      },
+      {
+        "name": "API_RATE_LIMIT_IP",
+        "namespace_id": "134002",
+        "simple": {
+          "limit": 120,
+          "period": 60
+        }
+      },
+      {
+        "name": "API_RATE_LIMIT_MCP",
+        "namespace_id": "134004",
+        "simple": {
+          "limit": 60,
+          "period": 60
+        }
+      },
+      {
+        "name": "API_RATE_LIMIT_OAUTH",
+        "namespace_id": "134005",
+        "simple": {
+          "limit": 30,
+          "period": 60
+        }
+      },
+      {
+        "name": "API_RATE_LIMIT_MCP_IP",
+        "namespace_id": "134006",
+        "simple": {
+          "limit": 300,
+          "period": 60
+        }
+      }
+    ]
+  },
+  "resolved": {
+    "name": "zenn-book-studio",
+    "kv_namespaces": [
+      {
+        "binding": "OAUTH_KV",
+        "id": "36aae3019a664ec88556ce19f60c0f61"
+      }
+    ],
+    "routes": [],
+    "workers_dev": true,
+    "preview_urls": true,
+    "observability": {
+      "enabled": true
+    },
+    "ratelimits": [
+      {
+        "name": "API_RATE_LIMIT_USER",
+        "namespace_id": "134001",
+        "simple": {
+          "limit": 30,
+          "period": 60
+        }
+      },
+      {
+        "name": "API_RATE_LIMIT_USER_BACKGROUND",
+        "namespace_id": "134003",
+        "simple": {
+          "limit": 120,
+          "period": 60
+        }
+      },
+      {
+        "name": "API_RATE_LIMIT_IP",
+        "namespace_id": "134002",
+        "simple": {
+          "limit": 120,
+          "period": 60
+        }
+      },
+      {
+        "name": "API_RATE_LIMIT_MCP",
+        "namespace_id": "134004",
+        "simple": {
+          "limit": 60,
+          "period": 60
+        }
+      },
+      {
+        "name": "API_RATE_LIMIT_OAUTH",
+        "namespace_id": "134005",
+        "simple": {
+          "limit": 30,
+          "period": 60
+        }
+      },
+      {
+        "name": "API_RATE_LIMIT_MCP_IP",
+        "namespace_id": "134006",
+        "simple": {
+          "limit": 300,
+          "period": 60
+        }
+      }
+    ],
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "GITHUB_TOKEN_REFRESH",
+          "class_name": "GithubTokenRefreshDurableObject"
+        }
+      ]
+    },
+    "account_id": "a5fe722b1d3ed1cb2dd9665abafcd39e",
+    "migrations": [
+      {
+        "tag": "void-durable-github-token-refresh-v1",
+        "new_sqlite_classes": [
+          "GithubTokenRefreshDurableObject"
+        ]
+      }
+    ]
+  },
+  "text": "{\n  \"name\": \"zenn-book-studio\",\n  \"kv_namespaces\": [\n    {\n      \"binding\": \"OAUTH_KV\",\n      \"id\": \"36aae3019a664ec88556ce19f60c0f61\"\n    }\n  ],\n  \"routes\": [],\n  \"workers_dev\": true,\n  \"preview_urls\": true,\n  \"observability\": {\n    \"enabled\": true\n  },\n  \"ratelimits\": [\n    {\n      \"name\": \"API_RATE_LIMIT_USER\",\n      \"namespace_id\": \"134001\",\n      \"simple\": {\n        \"limit\": 30,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_USER_BACKGROUND\",\n      \"namespace_id\": \"134003\",\n      \"simple\": {\n        \"limit\": 120,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_IP\",\n      \"namespace_id\": \"134002\",\n      \"simple\": {\n        \"limit\": 120,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_MCP\",\n      \"namespace_id\": \"134004\",\n      \"simple\": {\n        \"limit\": 60,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_OAUTH\",\n      \"namespace_id\": \"134005\",\n      \"simple\": {\n        \"limit\": 30,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"API_RATE_LIMIT_MCP_IP\",\n      \"namespace_id\": \"134006\",\n      \"simple\": {\n        \"limit\": 300,\n        \"period\": 60\n      }\n    }\n  ],\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"GITHUB_TOKEN_REFRESH\",\n        \"class_name\": \"GithubTokenRefreshDurableObject\"\n      }\n    ]\n  },\n  \"account_id\": \"a5fe722b1d3ed1cb2dd9665abafcd39e\",\n  \"migrations\": [\n    {\n      \"tag\": \"void-durable-github-token-refresh-v1\",\n      \"new_sqlite_classes\": [\n        \"GithubTokenRefreshDurableObject\"\n      ]\n    }\n  ]\n}\n"
+}

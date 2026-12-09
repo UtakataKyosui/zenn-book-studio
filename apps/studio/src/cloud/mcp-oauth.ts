@@ -563,8 +563,8 @@ export function createMcpOAuthProvider({
       if (!provider) {
         provider = new OAuthProvider<McpEnv>({
           apiRoute: mcpResourcePath,
-          apiHandler,
-          defaultHandler: handler,
+          apiHandler: apiHandler as unknown as Required<ExportedHandler<McpEnv>>,
+          defaultHandler: handler as unknown as Required<ExportedHandler<McpEnv>>,
           authorizeEndpoint: authorizePath,
           tokenEndpoint: "/token",
           clientRegistrationEndpoint: "/register",
@@ -581,7 +581,7 @@ export function createMcpOAuthProvider({
         });
         providers.set(env.APP_ORIGIN, provider);
       }
-      return provider.fetch(request, env, ctx);
+      return provider.fetch(request, env, ctx as ExecutionContext);
     },
   };
 }
