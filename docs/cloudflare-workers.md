@@ -363,15 +363,16 @@ Typst・typst.tsはApache-2.0、NotoフォントはSIL Open Font License 1.1で�
 
 ## GitHub Actionsからのデプロイ
 
-`worker` ジョブが `vp build` でWorkerをビルドします。`main` へのpushでCIが全て成功すると、`deploy` ジョブが `void deploy --platform cloudflare` でProductionへデプロイします。`CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` をリポジトリのSecretに設定してください。`void-deploy.yml` は二重デプロイを避けるため、手動実行（`workflow_dispatch`）だけにしています。
+`worker` ジョブが `vp build` でWorkerをビルドします。`main` へのpushでCIが全て成功すると、`deploy` ジョブが `void deploy --platform cloudflare` でProductionへデプロイします。`CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` をリポジトリのSecretに、`CLOUDFLARE_WORKERS_SUBDOMAIN` をリポジトリのVariableに設定してください。`void-deploy.yml` は二重デプロイを避けるため、手動実行（`workflow_dispatch`）だけにしています。
 プルリクエストやマージキューではデプロイしません。
 
 GitHubのリポジトリに次を設定します。`deploy` ジョブは `production` Environmentで実行されるため、シークレットはそのEnvironmentに登録します。
 
-| 名前                    | 種類   | 内容                                                        |
-| ----------------------- | ------ | ----------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`  | Secret | 権限が「Account / Workers Scripts / Edit」だけのAPIトークン |
-| `CLOUDFLARE_ACCOUNT_ID` | Secret | CloudflareのアカウントID                                    |
+| 名前                           | 種類     | 内容                                                                                               |
+| ------------------------------ | -------- | -------------------------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`         | Secret   | 権限が「Account / Workers Scripts / Edit」だけのAPIトークン                                        |
+| `CLOUDFLARE_ACCOUNT_ID`        | Secret   | CloudflareのアカウントID                                                                           |
+| `CLOUDFLARE_WORKERS_SUBDOMAIN` | Variable | アカウントのworkers.devサブドメイン。`void deploy` が新しいVersionの準備完了を確認するのに使います |
 
 デプロイで `403 Forbidden` が出た場合は、[Cloudflare APIトークン](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)の対象アカウントを確認します。
 `CLOUDFLARE_ACCOUNT_ID` のアカウントを対象に含め、そのアカウントに対してWorkers ScriptsのEdit権限を付与します。
