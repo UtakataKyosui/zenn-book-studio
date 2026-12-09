@@ -30,7 +30,8 @@ vp run dev
 - コマンドは `vp exec void <command>`（または `pnpm exec void <command>`）で実行します。ドキュメントは `node_modules/void/docs/` に入っています
 - `vp install` が Void のエージェント用スキル（`void`、`migrate-vite-cloudflare-to-void`）を `.claude/skills/` と `.agents/skills/` にリンクします。リンクは Git の管理対象外です
 - `.void/`（`void prepare` や `vp dev` が生成する型定義）と `.env` はコミットしません
-- デプロイ先の接続（`void connect`）や GitHub Actions のワークフロー（`void init --github`）は、デプロイ先を決めてから設定します。`apps/studio` は今のところ `cf` でデプロイしており、Void への移行はこの手引きの対象外です
+- Cloudflare へのデプロイ用ワークフロー（`.github/workflows/void-deploy.yml`）は `void init --github` で生成しました。`main` への push で動き、リポジトリのシークレット `CLOUDFLARE_API_TOKEN` が必要です
+- `apps/studio` は今のところ `cf` でデプロイしており（`ci.yml` の `Deploy to Cloudflare Workers`）、Void への移行はこの手引きの対象外です
 
 ## Pull Request を送る
 
