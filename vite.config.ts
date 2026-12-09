@@ -2,7 +2,10 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig({
   // Third-party skills are kept byte-for-byte as published upstream.
-  fmt: { ignorePatterns: [".claude/skills/**", ".claude/agents/**", ".agents/skills/**"] },
+  // `void init` owns the block it injects into AGENTS.md and rewrites it when its bytes differ.
+  fmt: {
+    ignorePatterns: [".claude/skills/**", ".claude/agents/**", ".agents/skills/**", "AGENTS.md"],
+  },
   lint: {
     ignorePatterns: [".claude/skills/**", ".claude/agents/**", ".agents/skills/**"],
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],

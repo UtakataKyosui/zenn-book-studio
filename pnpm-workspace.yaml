@@ -39,6 +39,7 @@ catalog:
   vite-plugin-pwa: 2.0.0
   vite-plus: 1.8.0
   vitest: 5.1.2
+  void: 1.13.1
   zod: ^4.6.7
 overrides:
   vite@*: "catalog:"
@@ -58,3 +59,6 @@ allowBuilds:
 permissions:
   "@cloudflare/workers-oauth-provider":
     skills: false
+  # Void ships the `void` and `migrate-vite-cloudflare-to-void` agent skills.
+  void:
+    skills: true
