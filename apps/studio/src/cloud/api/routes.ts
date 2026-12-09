@@ -14,6 +14,15 @@ import {
   getSource,
   getStyleGuide,
 } from "./library.ts";
+import {
+  createEntry,
+  deleteChapter,
+  putSource,
+  renameBook,
+  renameChapter,
+  updateBookCover,
+  uploadImage,
+} from "./write.ts";
 
 /**
  * The endpoints that have their own file under `routes/`, by `METHOD /path`. `worker.ts` looks the
@@ -31,6 +40,14 @@ export const privateRoutes: Record<string, PrivateHandler> = {
   "GET /api/style-guide": getStyleGuide,
   "GET /api/book-snapshot": getBookSnapshot,
   "GET /api/preview": getPreview,
+  "PUT /api/book-cover": updateBookCover,
+  "PUT /api/image": uploadImage,
+  "PUT /api/source": putSource,
+  "POST /api/chapters/delete": deleteChapter,
+  "POST /api/chapters/rename": renameChapter,
+  "POST /api/books/rename": renameBook,
+  "POST /api/books": createEntry,
+  "POST /api/chapters": createEntry,
 };
 
 /** The route that answers a request: an exact `METHOD /path`, or the pictures under a prefix. */
