@@ -1,3 +1,4 @@
+import { validateSource as validateManuscriptSource } from "@utakatakyosui/zenn-book-core/config";
 import { HttpError, slugPattern } from "../github.ts";
 
 export const maxBody = 8 * 1024 * 1024;
@@ -47,4 +48,15 @@ export async function body(request: Request) {
   if (!data || typeof data !== "object" || Array.isArray(data))
     throw new HttpError(400, "JSONオブジェクトが必要です");
   return data as Record<string, unknown>;
+}
+
+export function validateSource(id: string, source: string) {
+  try {
+    validateManuscriptSource(id, source);
+  } catch {
+    throw new HttpError(
+      400,
+      `${id}の設定が正しくありません。config.yamlのtitle・chapters、print.yamlの判型・文字列設定を確認してください`,
+    );
+  }
 }
