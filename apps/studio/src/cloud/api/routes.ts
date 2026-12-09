@@ -14,6 +14,7 @@ import {
   getSource,
   getStyleGuide,
 } from "./library.ts";
+import { writingAssist } from "./writing.ts";
 import {
   createEntry,
   deleteChapter,
@@ -25,8 +26,9 @@ import {
 } from "./write.ts";
 
 /**
- * The endpoints that have their own file under `routes/`, by `METHOD /path`. `worker.ts` looks the
- * rest up by hand until they move too.
+ * The endpoints for a signed-in user, by `METHOD /path`. Each has a file under `routes/` that
+ * serves it in the Worker; this table lets `worker.fetch` call the same handler in tests.
+ * `tests/cloud/routes.test.ts` checks that the two agree.
  */
 export const privateRoutes: Record<string, PrivateHandler> = {
   "GET /api/repositories": listRepositories,
@@ -48,6 +50,7 @@ export const privateRoutes: Record<string, PrivateHandler> = {
   "POST /api/books/rename": renameBook,
   "POST /api/books": createEntry,
   "POST /api/chapters": createEntry,
+  "POST /api/writing-assist": writingAssist,
 };
 
 /** The route that answers a request: an exact `METHOD /path`, or the pictures under a prefix. */

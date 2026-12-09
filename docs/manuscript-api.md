@@ -5,7 +5,7 @@ sidebar:
   order: 12
 ---
 
-画面とサーバー（ローカルCLIの `src/server/handler.ts`、オンライン版の `src/cloud/worker.ts`）の間の `/api/*` は、`apps/studio/openapi.yaml` に定義しています。[Orval](https://orval.dev/) がこの定義から `apps/studio/src/shared/api.zod.ts` にZodスキーマを生成し、両サーバーはリクエストを、画面（`src/client/lib/api.ts`）はレスポンスをこのスキーマで検証します。
+画面とサーバー（ローカルCLIの `src/server/handler.ts`、オンライン版の `routes/api/` と `src/cloud/api/`）の間の `/api/*` は、`apps/studio/openapi.yaml` に定義しています。[Orval](https://orval.dev/) がこの定義から `apps/studio/src/shared/api.zod.ts` にZodスキーマを生成し、両サーバーはリクエストを、画面（`src/client/lib/api.ts`）はレスポンスをこのスキーマで検証します。
 
 - APIを変えたら `openapi.yaml` を編集し、`vp run @utakatakyosui/zenn-book-studio#generate:api` で再生成してください。生成ファイルは手で編集しません
 - CIは `#check:api` で再生成し、生成ファイルが定義とずれていれば失敗します
