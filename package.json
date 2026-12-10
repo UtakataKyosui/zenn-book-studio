@@ -7,7 +7,7 @@
   "scripts": {
     "ready": "vp run -r build && vp check && vp run -r test",
     "dev": "vp run @utakatakyosui/zenn-book-studio#dev",
-    "deploy": "pnpm --filter @utakatakyosui/zenn-book-studio run deploy:cloudflare",
+    "deploy": "vp run @utakatakyosui/zenn-book-studio#deploy:cloudflare",
     "docs:dev": "blume dev",
     "docs:build": "blume build",
     "docs:validate": "blume validate",
