@@ -31,7 +31,12 @@ interface Props {
   /** What was fixed automatically just before this check, or null when nothing was. */
   autoFixed: AutoFixed | null;
   onClose: () => void;
-  onApply: (task: "rewrite" | "continue", suggestion: string) => void;
+  /** `finding` marks one review fix, after which the check stays open for the next one. */
+  onApply: (
+    task: "rewrite" | "continue",
+    suggestion: string,
+    options?: { finding: boolean },
+  ) => void;
   onSave: () => Promise<void>;
 }
 
