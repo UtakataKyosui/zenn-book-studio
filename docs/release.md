@@ -39,6 +39,7 @@ git push origin v0.2.0
 ワークフローが使うActionsは `.github/workflows/actions.lock` でコミットに固定しています。
 ワークフローの `uses:` を追加・変更したら [`gh actions-lock`](https://github.com/github/gh-actions-lock) を実行し、更新されたlockfileを一緒にコミットしてください。
 `gh actions-lock --verify` で、lockfileがすべてのワークフローを網羅しているかを書き込みなしで確認できます。
+Claude Codeでワークフローを編集したときは、`.claude/settings.json` のhookが `gh actions-lock` を自動で実行します。
 
 Dependabotが毎週npmパッケージとActionsの更新PRを作ります。公開から7日たっていない版は対象外です。
 Vite+本体のバージョンは `pnpm-workspace.yaml` の `catalog` で固定しています。`vite` と `vitest` はVite+が同梱する版に合わせて上書きしているため、更新時は `vp toolchain` の表示に合わせて3つをそろえてください。
