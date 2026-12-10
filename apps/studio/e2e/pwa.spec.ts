@@ -47,7 +47,7 @@ test("Service Workerがアプリの画面だけを保存し、オフラインで
         urls.push(new URL(request.url).pathname);
     return urls;
   });
-  expect(cached).toContain("/");
+  expect(cached).toContain("/index.html");
   expect(cached.some((path) => path.startsWith("/assets/index-"))).toBe(true);
   const previewModule = cached.find((path) => /^\/assets\/browser-preview-.*\.js$/.test(path));
   // The renderer and fonts can be needed for the first time after going offline.
