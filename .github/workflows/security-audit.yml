@@ -1,0 +1,54 @@
+name: Security audit
+# Audits the repository's security settings (branch protection, secret scanning,
+# Dependabot, CodeQL, private vulnerability reporting) with GitHubSecurityLab/gh-secure.
+# It only reads settings (`gh secure status`); it never changes them.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # This job never checks out or runs repository code.
+      - name: Check security settings
+        env:
+          # The default GITHUB_TOKEN cannot read repository security settings.
+          # Use a fine-grained PAT limited to this repository with read-only access
+          # (Administration, Code scanning alerts, Dependabot alerts, Secret scanning alerts).
+          GH_TOKEN: ${{ secrets.GH_SECURE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          # Optional: set the repository variable GH_SECURE_REF to a release tag to pin the extension.
+          GH_SECURE_REF: ${{ vars.GH_SECURE_REF }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The GH_SECURE_TOKEN secret is not set, so the security settings cannot be read."
+            exit 1
+          fi
+
+          if [ -n "$GH_SECURE_REF" ]; then
+            gh extension install GitHubSecurityLab/gh-secure --pin "$GH_SECURE_REF"
+          else
+            echo "::warning::GH_SECURE_REF is not set, so the latest gh-secure is installed unpinned."
+            gh extension install GitHubSecurityLab/gh-secure
+          fi
+
+          # `status` is read-only. Keep its output for the job summary, and fail the job
+          # if the command itself fails.
+          NO_COLOR=1 gh secure status --repo "$GH_REPO" 2>&1 | tee status.txt
+
+          {
+            echo '## gh secure status'
+            echo
+            echo '```text'
+            cat status.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
