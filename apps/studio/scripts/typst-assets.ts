@@ -27,12 +27,11 @@ const fonts = [
   },
 ];
 
-export async function copyTypstAssets(output: string) {
-  const target = resolve(output, typstAssetPath);
+/** Downloads the pinned fonts (or reuses the hash-checked cache) and returns their paths. */
+export async function fetchTypstFonts() {
   const cache = resolve(root, "node_modules/.cache/studio-fonts");
-  await mkdir(target, { recursive: true });
   await mkdir(cache, { recursive: true });
-  await Promise.all(
+  return Promise.all(
     fonts.map(async (font) => {
       const path = resolve(cache, font.name);
       const cached = await readFile(path).catch(() => null);
@@ -44,9 +43,16 @@ export async function copyTypstAssets(output: string) {
           throw Error("フォントのハッシュが一致しません: " + font.name);
         await writeFile(path, bytes);
       }
-      await copyFile(path, resolve(target, font.name));
+      return { name: font.name, path };
     }),
   );
+}
+
+export async function copyTypstAssets(output: string) {
+  const target = resolve(output, typstAssetPath);
+  await mkdir(target, { recursive: true });
+  const files = await fetchTypstFonts();
+  await Promise.all(files.map((file) => copyFile(file.path, resolve(target, file.name))));
   const wasm = await readFile(require.resolve("@myriaddreamin/typst-ts-web-compiler/wasm"));
   // Workers limit each static asset to 25 MiB. Reassemble two smaller files in the browser.
   const middle = Math.ceil(wasm.length / 2);
