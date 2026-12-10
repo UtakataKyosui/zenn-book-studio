@@ -16,9 +16,25 @@ import { applySecurityHeaders, cspMode } from "./security-headers.ts";
 
 export { GithubTokenRefresh } from "./auth.ts";
 
-/** The pinned Typst assets never change under their versioned path. */
-function typstVendorCache(pathname: string, asset: Response) {
-  if (!pathname.startsWith("/vendor/typst/v0.7.0-noto2.003/") || !asset.ok) return asset;
+// Files whose URL changes whenever their content does: Vite's build output directly under
+// `/assets/` (a content hash in each name), and vendored files under a versioned directory.
+const pinnedAssetDirectories = ["/vendor/typst/v0.7.0-noto2.003/", "/assets/noto-sans-jp-5.3.1/"];
+const isPinnedAsset = (pathname: string) =>
+  /^\/assets\/[^/]+$/.test(pathname) ||
+  pinnedAssetDirectories.some((directory) => pathname.startsWith(directory));
+
+/**
+ * Lets browsers keep a pinned file for a year. The app serves files itself, so Void's own
+ * immutable policy for hashed files never sees these responses.
+ */
+function pinnedAssetCache(request: Request, pathname: string, asset: Response) {
+  if (
+    !["GET", "HEAD"].includes(request.method) ||
+    asset.status !== 200 ||
+    !isPinnedAsset(pathname) ||
+    asset.headers.get("Content-Type")?.startsWith("text/html")
+  )
+    return asset;
   const cached = new Response(asset.body, asset);
   cached.headers.set("Cache-Control", "public, max-age=31536000, immutable");
   return cached;
@@ -90,7 +106,7 @@ export async function route(
     }
     if (url.pathname === "/" || url.pathname === "/index.html")
       return withOgp(asset, env.APP_ORIGIN);
-    return typstVendorCache(url.pathname, asset);
+    return pinnedAssetCache(request, url.pathname, asset);
   }
   return runPrivate(request, env, session, privateApi, fail);
 }

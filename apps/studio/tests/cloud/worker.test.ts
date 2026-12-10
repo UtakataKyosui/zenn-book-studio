@@ -101,6 +101,50 @@ test("missing app assets return 404 instead of caching the SPA HTML as a module"
   );
 });
 
+test("only files whose URL changes with their content are cached as immutable", async () => {
+  vi.stubGlobal("HTMLRewriter", FakeHTMLRewriter);
+  const revalidate = "public, max-age=0, must-revalidate";
+  const assets = {
+    fetch: async (request: Request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/assets/index-old12345.js")
+        return new Response("<!doctype html>", {
+          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": revalidate },
+        });
+      return new Response("file", {
+        headers: { "Content-Type": "application/octet-stream", "Cache-Control": revalidate },
+      });
+    },
+  };
+  const cacheControl = async (path: string, method = "GET") =>
+    (
+      await worker.fetch(new Request(origin + path, { method }), { ...env, ASSETS: assets })
+    ).headers.get("Cache-Control");
+  for (const path of [
+    "/assets/index-C0SKNlVl.js",
+    "/assets/index-tIpD-hFW.css",
+    "/assets/noto-sans-jp-5.3.1/index.css",
+    "/assets/noto-sans-jp-5.3.1/files/noto-sans-jp-5-wght-normal.woff2",
+    "/vendor/typst/v0.7.0-noto2.003/NotoSerifJP-Regular.otf",
+  ])
+    assert.equal(await cacheControl(path), "public, max-age=31536000, immutable", path);
+  assert.equal(
+    await cacheControl("/assets/index-C0SKNlVl.js", "HEAD"),
+    "public, max-age=31536000, immutable",
+  );
+  for (const path of [
+    "/",
+    "/sw.js",
+    "/manifest.webmanifest",
+    "/og-image.png",
+    "/vendor/vditor/LICENSE",
+    "/workbox-6c06881d.js",
+  ])
+    assert.equal(await cacheControl(path), revalidate, path);
+  // An old chunk the SPA fallback answers with HTML stays uncached.
+  assert.equal(await cacheControl("/assets/index-old12345.js"), "no-store");
+});
+
 test("HTML・静的アセット・API・エラーのすべてにセキュリティヘッダーを付ける", async () => {
   vi.stubGlobal("HTMLRewriter", FakeHTMLRewriter);
   const assets = {

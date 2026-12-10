@@ -341,6 +341,11 @@ vp run @utakatakyosui/zenn-book-studio#build:worker
 デプロイは、リポジトリのルートで `pnpm run deploy`（`apps/studio` の `deploy:cloudflare`、中身は `void deploy --platform cloudflare`）を実行します。初回は、既存のWorker `zenn-book-studio` を `void deploy` の対話リンクで引き継ぎ、できた `apps/studio/void.lock.json` をコミットします。
 設定は `apps/studio/void.config.ts`、ビルドの設定は `apps/studio/vite.config.ts` と `apps/studio/scripts/cloudflare-worker.ts` です。
 [Static Assets](https://developers.cloudflare.com/workers/static-assets/)の `not_found_handling` は Void の既定の `none` です。画面のパスは `routes/[...path].ts` を通って `worker.ts` が `index.html` に読み替えて返します。
+静的ファイルもアプリが `ASSETS` から返すため、Voidが持つハッシュ付きファイル向けのキャッシュ設定は適用されません。
+`worker.ts` の `pinnedAssetCache` が、内容が変わるとURLも変わるファイル（`/assets/` 直下のビルド出力と、版をディレクトリ名に含むフォント）だけに `Cache-Control: public, max-age=31536000, immutable` を付けます。
+`sw.js`、`manifest.webmanifest`、`public/` 直下のファイルは毎回再検証します。
+`public/assets/` にファイルを置くときは、版を含むディレクトリに入れて `pinnedAssetDirectories` に追加してください。
+`routing.headers` は404にも適用されるため、古いチャンクへの404が1年間キャッシュされないよう、ここには使いません。
 
 npmパッケージ用の画面は `vp build --mode package` で `dist/client` に出力します。それ以外の `vp build`はCloudflare用のビルドです。開発サーバーとテストでは、Voidのプラグインを使いません。
 
