@@ -66,7 +66,9 @@ jobs:
                       ...context.repo,
                       basehead: `${context.payload.before}...${context.sha}`,
                     });
-                    if (Array.isArray(data.files) && data.files.length < 300) {
+                    // An empty diff means the commits were pushed to main in an earlier push
+                    // (for example a stacked-PR merge), so this push alone says nothing: deploy.
+                    if (Array.isArray(data.files) && data.files.length > 0 && data.files.length < 300) {
                       deploy = data.files.some(file =>
                         [file.filename, file.previous_filename].filter(Boolean).some(affectsDeployment));
                     }
