@@ -4,9 +4,15 @@ import middleware from "../../middleware/01.worker.ts";
 import { mcpApiHandler } from "../../src/cloud/mcp.ts";
 import type { McpContext, McpEnv } from "../../src/cloud/mcp-oauth.ts";
 import { errorResponse, route } from "../../src/cloud/worker.ts";
+import { sessionCookie, writeSession } from "../../src/cloud/auth.ts";
+import { loader as welcomeLoader } from "../../pages/index.server.ts";
 
-// Void's runtime is only needed to build the app; the middleware is a plain function here.
-vi.mock("void", () => ({ defineMiddleware: (handler: unknown) => handler }));
+// Void's runtime is only needed to build the app; the middleware and the loader are plain functions here.
+vi.mock("void", () => ({
+  defineMiddleware: (handler: unknown) => handler,
+  defineHandler: (handler: unknown) => handler,
+  defineHead: (head: unknown) => head,
+}));
 
 // The real module imports `cloudflare:workers`, which only the Workers runtime provides.
 const provider = vi.hoisted(() => ({
@@ -47,7 +53,11 @@ type Context = {
   get(key: string): unknown;
 };
 type Handler = (c: Context, next: () => Promise<void>) => Promise<Response | void>;
-// `next` runs the catch-all route, as Void does after the middleware.
+/** Stands in for the server-rendered welcome page that Void renders when the loader returns props. */
+const welcomeHtml = "<!doctype html><title>welcome</title>";
+type Loader = (c: Context) => Promise<Response | object>;
+
+// `next` runs the routes, as Void does after the middleware: the page at `/`, else the catch-all route.
 const entry = {
   fetch: async (request: Request, env: McpEnv, executionCtx: McpContext) => {
     const values = new Map<string, unknown>();
@@ -64,6 +74,16 @@ const entry = {
         c.set("failure", error);
         return errorResponse(error);
       };
+      if (new URL(request.url).pathname === "/") {
+        const page = await (welcomeLoader as unknown as Loader)(c);
+        c.res =
+          page instanceof Response
+            ? page
+            : new Response(welcomeHtml, {
+                headers: { "Content-Type": "text/html; charset=utf-8" },
+              });
+        return;
+      }
       c.res = await route(request, env as never, c.get("githubSession") as never, fail);
     });
     return returned ?? c.res!;
@@ -215,4 +235,43 @@ test("プロバイダーが扱わないリクエストは Web アプリに渡し
   assert.equal(response.headers.get("Cache-Control"), "no-store");
   assert.ok(response.headers.get("Content-Security-Policy"));
   assert.equal(assets.mock.calls.length, 1);
+});
+
+test("/ はセッションが無いとウェルカム画面、あると編集画面の index.html を返し、どちらにもセキュリティヘッダーを付ける", async () => {
+  provider.respond = () => new Response(null, { status: 204, headers: { "x-fallthrough": "1" } });
+  const app = '<!doctype html><div id="root"></div><script type="module" src="/assets/index-x.js">';
+  const assets = vi.fn(
+    async (_request: Request) =>
+      new Response(app, { headers: { "Content-Type": "text/html; charset=utf-8" } }),
+  );
+  const appEnv = {
+    ...env,
+    SESSION_SECRET: "test-session-secret-at-least-32-characters",
+    ASSETS: { fetch: assets },
+  } as unknown as McpEnv;
+  const session = await writeSession(
+    { token: "t", login: "octocat", expires: Date.now() + 60_000 },
+    appEnv as never,
+  );
+  const cookie = session.split(";")[0]!;
+  assert.ok(cookie.startsWith(sessionCookie + "="));
+
+  const welcome = await entry.fetch(new Request(origin + "/"), appEnv, context);
+  assert.equal(await welcome.text(), welcomeHtml);
+  assert.equal(assets.mock.calls.length, 0);
+
+  const signedIn = await entry.fetch(
+    new Request(origin + "/", { headers: { Cookie: cookie } }),
+    appEnv,
+    context,
+  );
+  assert.equal(await signedIn.text(), app);
+  assert.equal(new URL(assets.mock.calls[0]![0].url).pathname, "/");
+
+  for (const response of [welcome, signedIn]) {
+    assert.ok(response.headers.get("Content-Security-Policy"));
+    assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.ok(response.headers.get("Strict-Transport-Security"));
+  }
+  assert.equal(welcome.headers.get("Cache-Control"), "no-store");
 });

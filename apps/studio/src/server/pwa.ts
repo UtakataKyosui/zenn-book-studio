@@ -56,16 +56,10 @@ export function pwa() {
         "manifest.webmanifest",
         "icon*",
       ],
-      // Precache "/" rather than "/index.html": a host may redirect the latter, and a
-      // redirected response cannot answer a navigation.
-      manifestTransforms: [
-        async (entries) => ({
-          manifest: entries.map((entry) =>
-            entry.url === "index.html" ? { ...entry, url: "/" } : entry,
-          ),
-        }),
-      ],
-      navigateFallback: "/",
+      // The app shell is /index.html, not "/": online, "/" without a session is the server's
+      // welcome page, which a precache could store while the user is signed out. Both servers
+      // answer /index.html with the app itself (src/cloud/worker.ts, src/server/static.ts).
+      navigateFallback: "/index.html",
       navigateFallbackDenylist: [privateNavigation, staticPageNavigation],
       clientsClaim: true,
       skipWaiting: false,

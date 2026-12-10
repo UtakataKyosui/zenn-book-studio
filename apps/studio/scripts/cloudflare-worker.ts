@@ -2,6 +2,7 @@ import { cpSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire, isBuiltin, registerHooks } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { voidReact } from "@void/react/plugin";
 import { voidPlugin } from "void";
 import type { Plugin } from "vite-plus";
 import { copyTypstAssets } from "./typst-assets.ts";
@@ -143,24 +144,51 @@ function entityDecoders(): Plugin {
   };
 }
 
+type ApplyEnv = { command: string; mode: string };
+
+const isWorkerBuild = ({ command, mode }: ApplyEnv) => command === "build" && mode !== "package";
+
+/** Narrows a plugin to some runs, keeping its own `apply` (such as the React plugin's "serve"). */
+function restrict(plugin: Plugin, when: (env: ApplyEnv) => boolean): Plugin {
+  const own = plugin.apply;
+  return {
+    ...plugin,
+    apply: (config, env) =>
+      when(env) &&
+      (own === undefined || (typeof own === "function" ? own(config, env) : own === env.command)),
+  };
+}
+
+/**
+ * For the React plugin: every run except the Cloudflare build, where `voidReact()` brings its own
+ * copy along with the Pages renderer.
+ */
+export const outsideWorkerBuild = (plugins: Plugin[]) =>
+  plugins.map((plugin) => restrict(plugin, (env) => !isWorkerBuild(env)));
+
 /**
  * Plugins for the Cloudflare build (`cf build`), which runs a plain `vp build`. They write the
  * Worker and its assets to .cloudflare/output/v1. `vp build --mode package` builds the npm
- * package's UI instead, and dev and test runs never start workerd.
+ * package's UI instead, and dev and test runs never start workerd, so `pages/` exists only in the
+ * Worker.
  */
 export function cloudflareWorker(): Plugin[] {
   return [
     ...voidPlugin(),
+    ...(voidReact() as Plugin[]),
     {
       name: "worker-environment",
-      config: () => ({ environments: { [workerEnvironment]: workerEnvironmentOptions } }),
+      config: () => ({
+        environments: {
+          [workerEnvironment]: workerEnvironmentOptions,
+          // The islands plugin sets the client build's input, which would drop the app's index.html.
+          client: { build: { rolldownOptions: { input: { index: resolve(root, "index.html") } } } },
+        },
+      }),
     },
     workerShims(),
     entityDecoders(),
     workerChecks(),
     workerAssets(),
-  ].map((plugin) => ({
-    ...plugin,
-    apply: (_config, { command, mode }) => command === "build" && mode !== "package",
-  }));
+  ].map((plugin) => restrict(plugin, isWorkerBuild));
 }
