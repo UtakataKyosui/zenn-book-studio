@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r '.tool_input.file_path // empty' | rg -q '\\.github/workflows/[^/]+\\.ya?ml$' && gh actions-lock >&2; exit 0",
+            "timeout": 60,
+            "statusMessage": "actions.lock を更新中"
+          }
+        ]
+      }
+    ]
+  }
+}
