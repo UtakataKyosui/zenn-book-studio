@@ -44,6 +44,8 @@ jobs:
 
           # `status` is read-only. Keep its output for the job summary first, then fail the job
           # if the command failed or if any feature is reported as not enabled (a line with ✗).
+          # Branch Protection is intentionally not used (auto-merge.yml merges without approvals),
+          # so its line is ignored.
           status=0
           NO_COLOR=1 gh secure status --repo "$GH_REPO" > status.txt 2>&1 || status=$?
           cat status.txt
@@ -60,7 +62,7 @@ jobs:
             echo "::error::gh secure status failed with exit code $status."
             exit 1
           fi
-          if grep -q '✗' status.txt; then
+          if grep '✗' status.txt | grep -qv 'Branch Protection'; then
             echo "::error::Some security features are not enabled. See the job summary."
             exit 1
           fi
