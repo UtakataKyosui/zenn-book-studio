@@ -11,7 +11,6 @@ import { appOriginResponse } from "./app-origin.ts";
 import { logWorkerError } from "./observability.ts";
 import { rateLimitApi } from "./rate-limit.ts";
 import { HttpError } from "./github.ts";
-import { withOgp } from "./ogp.ts";
 import { applySecurityHeaders, cspMode } from "./security-headers.ts";
 
 export { GithubTokenRefresh } from "./auth.ts";
@@ -93,8 +92,12 @@ export async function route(
     url.pathname.startsWith("/manuscripts/");
   if (!privateRoute) {
     // A screen's address is not a file; the app reads it from the URL once index.html loads.
+    // `/index.html` is the service worker's app shell; the static assets would redirect it to `/`,
+    // which shows the welcome page to a visitor without a session (`pages/index.island.tsx`).
     const asset = await env.ASSETS.fetch(
-      isAppRoutePath(url.pathname) ? new Request(new URL("/", url), request) : request,
+      isAppRoutePath(url.pathname) || url.pathname === "/index.html"
+        ? new Request(new URL("/", url), request)
+        : request,
     );
     // The SPA fallback can return index.html (200) for an old hashed chunk.
     // Never let the service worker cache that HTML as a JavaScript/CSS asset.
@@ -104,8 +107,6 @@ export async function route(
     ) {
       return text("アプリのファイルが更新されました。画面を開き直してください", 404);
     }
-    if (url.pathname === "/" || url.pathname === "/index.html")
-      return withOgp(asset, env.APP_ORIGIN);
     return pinnedAssetCache(request, url.pathname, asset);
   }
   return runPrivate(request, env, session, privateApi, fail);

@@ -15,27 +15,6 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
-/** Stands in for the Workers runtime HTMLRewriter: appends to the end of <head>. */
-class FakeHTMLRewriter {
-  private appended = "";
-  on(selector: string, handlers: { element(element: { append(content: string): void }): void }) {
-    assert.equal(selector, "head");
-    handlers.element({ append: (content) => (this.appended += content) });
-    return this;
-  }
-  transform(response: Response) {
-    const html = response.text().then((body) => body.replace("</head>", this.appended + "</head>"));
-    return new Response(
-      new ReadableStream({
-        async start(controller) {
-          controller.enqueue(new TextEncoder().encode(await html));
-          controller.close();
-        },
-      }),
-      response,
-    );
-  }
-}
 const origin = "https://studio.example";
 const env: CloudEnv = {
   APP_ORIGIN: origin,
@@ -46,35 +25,7 @@ const env: CloudEnv = {
   ASSETS: { fetch: async () => new Response("app") },
 };
 
-test("the app HTML gets og:url and og:image from APP_ORIGIN", async () => {
-  vi.stubGlobal("HTMLRewriter", FakeHTMLRewriter);
-  const html = {
-    fetch: async () =>
-      new Response("<html><head><title>t</title></head></html>", {
-        headers: { "Content-Type": "text/html; charset=utf-8" },
-      }),
-  };
-  const body = await (
-    await worker.fetch(new Request(origin + "/"), { ...env, ASSETS: html })
-  ).text();
-  assert.match(body, /<meta property="og:url" content="https:\/\/studio\.example\/" \/>/);
-  assert.match(
-    body,
-    /<meta property="og:image" content="https:\/\/studio\.example\/og-image\.png" \/><\/head>/,
-  );
-  const image = {
-    fetch: async () => new Response("png", { headers: { "Content-Type": "image/png" } }),
-  };
-  assert.equal(
-    await (
-      await worker.fetch(new Request(origin + "/og-image.png"), { ...env, ASSETS: image })
-    ).text(),
-    "png",
-  );
-});
-
 test("missing app assets return 404 instead of caching the SPA HTML as a module", async () => {
-  vi.stubGlobal("HTMLRewriter", FakeHTMLRewriter);
   const assets = {
     fetch: async () =>
       new Response("<!doctype html>", { headers: { "Content-Type": "text/html; charset=utf-8" } }),
@@ -102,7 +53,6 @@ test("missing app assets return 404 instead of caching the SPA HTML as a module"
 });
 
 test("only files whose URL changes with their content are cached as immutable", async () => {
-  vi.stubGlobal("HTMLRewriter", FakeHTMLRewriter);
   const revalidate = "public, max-age=0, must-revalidate";
   const assets = {
     fetch: async (request: Request) => {
@@ -146,7 +96,6 @@ test("only files whose URL changes with their content are cached as immutable", 
 });
 
 test("HTML・静的アセット・API・エラーのすべてにセキュリティヘッダーを付ける", async () => {
-  vi.stubGlobal("HTMLRewriter", FakeHTMLRewriter);
   const assets = {
     fetch: async (request: Request) =>
       new Response(
@@ -220,7 +169,7 @@ test("自前の Content-Security-Policy を持つレスポンスは上書きし�
   assert.equal(response.headers.get("Strict-Transport-Security"), "max-age=31536000");
 });
 
-test("画面のパスにはindex.htmlを返し、それ以外のパスは元のパスで探す", async () => {
+test("画面のパスと /index.html にはindex.htmlを返し、それ以外のパスは元のパスで探す", async () => {
   const requested: string[] = [];
   const assets = {
     fetch: async (request: Request) => {
@@ -233,9 +182,10 @@ test("画面のパスにはindex.htmlを返し、それ以外のパスは元の�
     "/books/demo/intro",
     "/books/demo/config.yaml",
     "/settings",
+    "/index.html",
   ])
     await worker.fetch(new Request(origin + path), { ...env, ASSETS: assets });
-  assert.deepEqual(requested, ["/", "/", "/", "/"]);
+  assert.deepEqual(requested, ["/", "/", "/", "/", "/"]);
   requested.length = 0;
   for (const path of ["/", "/icon.svg", "/assets/index-abc.js", "/unknown"])
     await worker.fetch(new Request(origin + path), { ...env, ASSETS: assets });

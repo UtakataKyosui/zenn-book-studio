@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, lazyPlugins } from "vite-plus";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 import { studioDevServer } from "./src/server/dev-plugin.ts";
-import { cloudflareWorker } from "./scripts/cloudflare-worker.ts";
+import { cloudflareWorker, outsideWorkerBuild } from "./scripts/cloudflare-worker.ts";
 import { pwa } from "./src/server/pwa.ts";
 import {
   thirdPartyLicenses,
@@ -90,7 +90,7 @@ function devManuscripts() {
 export default defineConfig({
   resolve: { alias: { "@": dir("./src/client") } },
   plugins: lazyPlugins(() => [
-    react(),
+    ...outsideWorkerBuild(react()),
     tailwindcss(),
     nodePolyfills({
       include: ["path", "os", "process", "buffer", "assert", "util", "events"],

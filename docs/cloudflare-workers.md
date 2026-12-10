@@ -100,7 +100,10 @@ App側で「Expire user authorization tokens」を無効にしていると、更
   作成にはAPIトークンに「Workers KV Storage」のEdit権限が要るため、「GitHub Actionsからのデプロイ」の `CLOUDFLARE_API_TOKEN` に足してください。
   トークンの権限を増やさない場合は、KV namespaceを手動で作成し、`void.config.ts` の `kv_namespaces` に `id` を書いて固定します。
 - 画面のファイルとAPIは `apps/studio/routes/` が返します。`/api/*` の各エンドポイントは `routes/api/` の1ファイル1エンドポイントで、処理本体は `src/cloud/api/`（`account.ts` / `library.ts` / `write.ts` / `writing.ts`）にあります。ミドルウェアが検査とセッションの読み取りを済ませ、`routes/_private.ts` がGitHubトークンの更新とCookieの再発行を行います。
-- `routes/[...path].ts` と `routes/index.ts` は、他のルートが返さないパス（画面のパス、静的ファイル）を `src/cloud/worker.ts` の `route` に渡します。`worker.ts` はこの静的ファイルの配信と、テストから呼ぶ `fetch` だけを持つ薄いアダプターです。
+- `routes/[...path].ts` は、他のルートが返さないパス（画面のパス、静的ファイル）を `src/cloud/worker.ts` の `route` に渡します。`worker.ts` はこの静的ファイルの配信と、テストから呼ぶ `fetch` だけを持つ薄いアダプターです。
+- `/` は Void の Islands ページ `pages/index.island.tsx` が返します。セッションが無いリクエストには、ウェルカム画面をサーバーで描画した HTML を返します。island は無く、JavaScript を送りません。`og:url` と `og:image` は `pages/index.server.ts` の `head()` に相対パスで書き、Void がリクエストのオリジンで絶対 URL にします。そのため `prerender = false` にしています。
+- セッションがあるリクエストには、同じ `pages/index.server.ts` の loader が `route` を呼び、これまでどおり `index.html`（編集画面）を返します。URL は変えないため、GitHub App の Setup URL と PWA の `start_url` は `/` のままです。
+- ウェルカム画面の中身は `src/client/components/welcome.tsx` で、SPA と共有します。Service Worker が保存した画面や `/` 以外の画面の URL では、SPA がこれを描画します。
 - 新しいエンドポイントは、`src/cloud/api/` にハンドラーを書き、`routes/api/` にファイルを足し、`src/cloud/api/routes.ts` の表に登録します。表はテストが `worker.fetch` で同じハンドラーを呼ぶために使います。
 
 ### Void 構成の注意
@@ -348,6 +351,7 @@ vp run @utakatakyosui/zenn-book-studio#build:worker
 `routing.headers` は404にも適用されるため、古いチャンクへの404が1年間キャッシュされないよう、ここには使いません。
 
 npmパッケージ用の画面は `vp build --mode package` で `dist/client` に出力します。それ以外の `vp build`はCloudflare用のビルドです。開発サーバーとテストでは、Voidのプラグインを使いません。
+`pages/` も Cloudflare 用のビルドだけが読み込みます。このビルドでは `@void/react` の `voidReact()` が React のプラグインを含むため、`vite.config.ts` の `react()` は外しています。Islands のプラグインはクライアントのビルドの入力を書き換えるため、`scripts/cloudflare-worker.ts` で `index.html` を入力に足しています。
 
 執筆補助のMastra Agentを含め、Workerは1つの `index.js`（約6.4MB、gzipで約1.7MB）にまとめます。移行時の基準はgzipで3MiB以内です。`void deploy` の出力にあるアップロードサイズで確認できます。
 Mastraが任意で読み込む `xxhash-wasm`（Memoryのsemantic recall用）とChat SDK（`chat` など）はWorkerで使わないため、ビルド時に呼ぶと失敗するスタブへ差し替えます。
