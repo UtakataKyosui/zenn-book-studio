@@ -1464,9 +1464,14 @@ export function Studio({
                 online={library.data?.online === true}
                 onClose={() => setSavePending(null)}
                 onSave={saveChecked}
-                onApply={(task, suggestion) => {
+                onApply={(task, suggestion, options) => {
                   applyWriting(savePending, task, suggestion);
-                  setSavePending(null);
+                  // One review fix keeps the check open, on the updated text, for the next one.
+                  setSavePending(
+                    options?.finding
+                      ? { ...savePending, source: savePending.session.current() }
+                      : null,
+                  );
                 }}
               />
             )}

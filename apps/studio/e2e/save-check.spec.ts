@@ -147,8 +147,12 @@ test("保存のたびにAI校正を開く設定を覚え、修正案を反映し
   await dialog.getByRole("checkbox", { name: "保存のたびに AI 校正を開く" }).check();
   await dialog.getByRole("button", { name: "AI で校正してから保存", exact: true }).click();
   await dialog.getByRole("button", { name: "この修正案を本文に反映", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
+  // One review fix keeps the check open, so the next finding can be applied too.
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "この修正案を本文に反映" })).toHaveCount(0);
   expect(writes).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
   await page.locator("#save").click();
   // The remembered choice opens the AI review directly.
   await expect(dialog.getByText("指摘なし", { exact: true })).toBeVisible();
