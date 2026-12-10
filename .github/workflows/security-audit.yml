@@ -42,9 +42,11 @@ jobs:
             gh extension install GitHubSecurityLab/gh-secure
           fi
 
-          # `status` is read-only. Keep its output for the job summary, and fail the job
-          # if the command itself fails.
-          NO_COLOR=1 gh secure status --repo "$GH_REPO" 2>&1 | tee status.txt
+          # `status` is read-only. Keep its output for the job summary first, then fail the job
+          # if the command failed or if any feature is reported as not enabled (a line with ✗).
+          status=0
+          NO_COLOR=1 gh secure status --repo "$GH_REPO" > status.txt 2>&1 || status=$?
+          cat status.txt
 
           {
             echo '## gh secure status'
@@ -53,6 +55,15 @@ jobs:
             cat status.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$status" -ne 0 ]; then
+            echo "::error::gh secure status failed with exit code $status."
+            exit 1
+          fi
+          if grep -q '✗' status.txt; then
+            echo "::error::Some security features are not enabled. See the job summary."
+            exit 1
+          fi
 
       # Open (or update) a single tracking issue when the audit fails, so a missing token
       # or a failing check is not only visible in the Actions tab.
