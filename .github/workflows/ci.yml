@@ -126,8 +126,13 @@ jobs:
           path: ${{ runner.temp }}/ci-success
           key: ${{ steps.fingerprint.outputs.key }}
       # Book PDFs are typeset with Typst, which needs a Japanese font that runners lack.
-      - run: sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends fonts-noto-cjk
-        timeout-minutes: 3
+      # The pinned, hash-checked fonts are cached, so no apt index refresh or large package download is needed.
+      - uses: actions/cache@v6.1.0
+        if: steps.result.outputs.cache-hit != 'true'
+        with:
+          path: apps/studio/node_modules/.cache/studio-fonts
+          key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
+      - run: vp exec node apps/studio/scripts/install-ci-fonts.ts
         if: steps.result.outputs.cache-hit != 'true'
       # Type-aware checks resolve workspace packages through their built dist.
       - run: vp run -r build
@@ -178,20 +183,24 @@ jobs:
         with:
           path: ${{ runner.temp }}/ci-success
           key: ${{ steps.fingerprint.outputs.key }}
-      # Playwright recommends downloading browsers rather than caching their binaries.
-      # Only the headless shell is needed; OS dependencies still install on every runner.
+      # The browser download is cached per lockfile; OS dependencies still install on every runner.
+      - uses: actions/cache@v6.1.0
+        if: steps.result.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: vp exec playwright install --with-deps --only-shell chromium
         if: steps.result.outputs.cache-hit != 'true'
         working-directory: apps/studio
       # Book PDFs are typeset with Typst, which needs a Japanese font that runners lack.
-      - run: sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends fonts-noto-cjk
-        timeout-minutes: 3
-        if: steps.result.outputs.cache-hit != 'true'
+      # The pinned, hash-checked fonts are cached, so no apt index refresh or large package download is needed.
       - uses: actions/cache@v6.1.0
         if: steps.result.outputs.cache-hit != 'true'
         with:
           path: apps/studio/node_modules/.cache/studio-fonts
           key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
+      - run: vp exec node apps/studio/scripts/install-ci-fonts.ts
+        if: steps.result.outputs.cache-hit != 'true'
       - run: vp run @utakatakyosui/zenn-book-studio#test:e2e
         if: steps.result.outputs.cache-hit != 'true'
   package:
@@ -214,8 +223,13 @@ jobs:
           path: ${{ runner.temp }}/ci-success
           key: ${{ steps.fingerprint.outputs.key }}
       # Book PDFs are typeset with Typst, which needs a Japanese font that runners lack.
-      - run: sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends fonts-noto-cjk
-        timeout-minutes: 3
+      # The pinned, hash-checked fonts are cached, so no apt index refresh or large package download is needed.
+      - uses: actions/cache@v6.1.0
+        if: steps.result.outputs.cache-hit != 'true'
+        with:
+          path: apps/studio/node_modules/.cache/studio-fonts
+          key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
+      - run: vp exec node apps/studio/scripts/install-ci-fonts.ts
         if: steps.result.outputs.cache-hit != 'true'
       - run: vp run -r build
         if: steps.result.outputs.cache-hit != 'true'
