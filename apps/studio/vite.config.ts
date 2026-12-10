@@ -157,6 +157,11 @@ export default defineConfig({
         dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],
         cache: false,
       },
+      // Uncached tasks receive every environment variable; a cached one would drop CLOUDFLARE_WORKERS_SUBDOMAIN.
+      "deploy:cloudflare": {
+        command: "void deploy --platform cloudflare",
+        cache: false,
+      },
       test: {
         command: "vp test",
         dependsOn: [{ task: "build", from: ["dependencies", "devDependencies"] }],

@@ -24,7 +24,6 @@
   },
   "scripts": {
     "preview": "node dist/server/cli.mjs",
-    "deploy:cloudflare": "void deploy --platform cloudflare",
     "prepublishOnly": "vp run build"
   },
   "dependencies": {
