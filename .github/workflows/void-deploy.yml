@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: void-cloudflare-deploy-${{ github.repository }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: deploy-worker
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -13,24 +13,31 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      # Installs Vite+, Node.js (from .node-version) and pnpm, then runs `vp install`.
       - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           node-version-file: .node-version
-          cache: true
+          cache: false
+      - uses: actions/cache@v6.1.0
+        with:
+          path: apps/studio/node_modules/.cache/studio-fonts
+          key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
+      - run: vp run @utakatakyosui/zenn-book-studio#build:worker
       - name: Deploy
+        run: vp run @utakatakyosui/zenn-book-studio#deploy:cloudflare
         env:
-          # Add this scoped token at Settings → Secrets and variables → Actions.
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # Required only for PostgreSQL/MySQL provisioning and migrations.
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          # Account subdomain for workers.dev readiness when a version has no preview URL.
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
-          # Required only when Cloudflare Access protects Worker readiness.
-          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
-          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-        run: vp exec void deploy --platform cloudflare
+      - uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: void-deploy-logs-${{ github.run_id }}
+          path: ~/.void/logs
+          if-no-files-found: ignore
+          retention-days: 7
