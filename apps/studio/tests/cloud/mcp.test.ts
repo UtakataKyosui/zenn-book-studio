@@ -2,6 +2,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { mcpPrompts, mcpTools } from "@utakatakyosui/zenn-book-mcp/catalog";
 import { revisionOf } from "@utakatakyosui/zenn-book-mcp/remote";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { clearBlobCache } from "../../src/cloud/blob-cache.ts";
 import { mcpApiHandler } from "../../src/cloud/mcp.ts";
 import type { McpApiContext, McpEnv, McpProps } from "../../src/cloud/mcp-oauth.ts";
 
@@ -117,11 +118,7 @@ function stubGithub(
       });
     }
     const blob = path.match(/^\/git\/blobs\/(.+)$/);
-    if (blob)
-      return Response.json({
-        encoding: "base64",
-        content: Buffer.from(blobs.get(blob[1])!).toString("base64"),
-      });
+    if (blob) return new Response(blobs.get(blob[1])!);
     if (path === "/git/trees" && method === "POST") {
       const base = body.base_tree.replace(/^tree:/, "");
       const next = { ...commits.get(base) };
@@ -214,6 +211,8 @@ beforeEach(() => {
 afterEach(async () => {
   await client?.close();
   vi.unstubAllGlobals();
+  // Each test's fake repository numbers its blobs from "blob0" again.
+  clearBlobCache();
 });
 
 test("ローカル版のツールと PR を作る 2 つのツールを公開し、リンク先の取得は外す", async () => {

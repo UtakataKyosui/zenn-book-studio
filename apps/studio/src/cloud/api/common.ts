@@ -9,6 +9,27 @@ export function text(body: string, status = 200) {
 export function json(body: unknown) {
   return Response.json(body);
 }
+/**
+ * Lets the browser keep a response and reuse it while `version` is unchanged. The response is
+ * stored privately and revalidated on every use (`no-cache`): a request that carries the same
+ * ETag gets an empty 304, and the browser hands the page its stored copy. `version` must name
+ * everything the response is built from, such as a Git tree or blob SHA.
+ */
+export async function conditional(
+  request: Request,
+  version: string,
+  build: () => Promise<Response>,
+): Promise<Response> {
+  const etag = 'W/"' + version + '"';
+  const headers = { ETag: etag, "Cache-Control": "private, no-cache" };
+  const opaque = (tag: string) => tag.trim().replace(/^W\//, "");
+  const known = request.headers.get("If-None-Match")?.split(",").map(opaque) ?? [];
+  if (known.includes(opaque(etag))) return new Response(null, { status: 304, headers });
+  const response = await build();
+  if (!response.ok) return response;
+  for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
+  return response;
+}
 export function required(value: unknown, label: string): string {
   if (typeof value !== "string" || !value.trim()) throw new HttpError(400, label + "が必要です");
   return value;

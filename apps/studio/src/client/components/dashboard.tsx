@@ -58,14 +58,43 @@ function TopicBadges({ topics, className }: { topics: string[] | undefined; clas
   );
 }
 
+/** Cards in the shape of the dashboard's, shown until the library arrives. */
+function DashboardSkeleton() {
+  return (
+    <div role="status" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+      <span className="sr-only">原稿を読み込み中…</span>
+      {[0, 1, 2, 3, 4, 5].map((n) => (
+        <div
+          key={n}
+          aria-hidden="true"
+          className="grid gap-3 rounded-xl border bg-background p-6"
+          style={{ animationDelay: n * 80 + "ms" }}
+        >
+          <div className="flex items-center gap-2">
+            <div className="skeleton size-5" />
+            <div className="skeleton h-4 w-10" />
+            <div className="skeleton ml-2 h-5 w-14 rounded-full" />
+          </div>
+          <div className="skeleton mt-3 h-6 w-4/5" />
+          <div className="skeleton h-4 w-1/2" />
+          <div className="skeleton mt-4 h-3 w-1/3" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function Dashboard({
   library,
   disabled,
   onSelect,
+  onPrefetch,
 }: {
   library?: LibraryIndex;
   disabled: boolean;
   onSelect: (id: string) => void;
+  /** The pointer or focus is on a manuscript's card: it is likely to be opened next. */
+  onPrefetch?: (id: string) => void;
 }) {
   const [kind, setKind] = useState("本");
   const [publication, setPublication] = useState("all");
@@ -305,7 +334,7 @@ export function Dashboard({
         )}
         <TabsContent key={kind} value={kind}>
           {!library ? (
-            <p role="status">原稿を読み込み中…</p>
+            <DashboardSkeleton />
           ) : visible.length === 0 ? (
             <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
               {search.trim() ||
@@ -316,7 +345,7 @@ export function Dashboard({
                 : `${kind}がありません。「${kind}を作成」から執筆をはじめましょう。`}
             </p>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 max-sm:gap-0 max-sm:overflow-hidden max-sm:rounded-xl max-sm:border max-sm:bg-background">
+            <div className="fade-in-up grid gap-4 sm:grid-cols-2 lg:grid-cols-3 max-sm:gap-0 max-sm:overflow-hidden max-sm:rounded-xl max-sm:border max-sm:bg-background">
               {visible.map((entry) => {
                 const Icon = entry.kind === "本" ? BookOpen : FileText;
                 const png = library.bookCovers?.[entry.label];
@@ -329,6 +358,8 @@ export function Dashboard({
                     type="button"
                     disabled={disabled}
                     onClick={() => onSelect(entry.id)}
+                    onPointerEnter={() => onPrefetch?.(entry.id)}
+                    onFocus={() => onPrefetch?.(entry.id)}
                     className="h-auto min-w-0 flex-col items-start justify-start gap-0 rounded-xl p-6 text-left whitespace-normal hover:border-primary hover:bg-accent max-sm:grid max-sm:min-h-11 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-3 max-sm:rounded-none max-sm:border-0 max-sm:border-b max-sm:last:border-b-0 max-sm:px-4 max-sm:py-3 max-sm:hover:bg-accent"
                   >
                     <div className="mb-6 flex w-full items-center gap-2 text-sm text-muted-foreground max-sm:contents">

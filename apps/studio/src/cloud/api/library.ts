@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { articleTitles } from "../../shared/article-titles.ts";
 import { bookTitles } from "../../shared/book-titles.ts";
 import { orderLibraryFiles } from "../../shared/book-chapters.ts";
@@ -25,8 +26,15 @@ import {
   readStyleGuide,
   type Snapshot,
 } from "../github.ts";
-import { json, maxBody, slug, text, validateSource } from "./common.ts";
+import { conditional, json, maxBody, slug, text, validateSource } from "./common.ts";
 import { openLibrary, type PrivateHandler } from "./handler.ts";
+
+/**
+ * Versions of the responses' shapes, part of their ETags. Bump one when the code changes what
+ * the same tree produces, so browsers do not keep an answer of the previous shape.
+ */
+const libraryVersion = "library-1";
+const previewVersion = "preview-1";
 
 export const getBookSnapshot: PrivateHandler = async (request, _env, session) => {
   const { library, snapshot } = await openLibrary(session);
@@ -94,7 +102,10 @@ export const getBookSnapshot: PrivateHandler = async (request, _env, session) =>
       size += bytes.length * 1.4;
       if (size > maxBody / 2) throw new HttpError(413, "画像を含む本が大きすぎます");
     }
-    images[shadow] = btoa(Array.from(bytes, (n) => String.fromCharCode(n)).join(""));
+    // Native base64: no string of one character per byte for a large picture.
+    images[shadow] = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(
+      "base64",
+    );
   }
   return json({ source: document.source, images });
 };
@@ -154,6 +165,13 @@ export const getPreview: PrivateHandler = async (request, _env, session) => {
   const { library, snapshot } = await openLibrary(session);
   const id = new URL(request.url).searchParams.get("id") ?? "";
   if (!manuscriptPath.test(id)) throw new HttpError(400, "プレビューするMarkdownを選んでください");
+  // A book's preview reads several of its files, so the whole tree is its version.
+  return conditional(request, previewVersion + ":" + snapshot.tree, () =>
+    buildPreview(id, library, snapshot),
+  );
+};
+
+async function buildPreview(id: string, library: GithubLibrary, snapshot: Snapshot) {
   if (id.startsWith("books/")) {
     if (id.endsWith(".md")) {
       try {
@@ -166,10 +184,20 @@ export const getPreview: PrivateHandler = async (request, _env, session) => {
     return previewBook(id, library, snapshot);
   }
   return json({ id, source: await library.read(snapshot, id) });
+}
+
+/**
+ * The dashboard's index. It depends on nothing but the branch's tree, so a browser whose copy
+ * was built from the same tree gets a 304 without any manuscript being read.
+ */
+export const getLibrary: PrivateHandler = async (request, _env, session) => {
+  const { library, snapshot } = await openLibrary(session);
+  return conditional(request, libraryVersion + ":" + snapshot.tree, () =>
+    libraryIndex(library, snapshot),
+  );
 };
 
-export const getLibrary: PrivateHandler = async (_request, _env, session) => {
-  const { library, snapshot } = await openLibrary(session);
+async function libraryIndex(library: GithubLibrary, snapshot: Snapshot) {
   const manifest = snapshot.entries.find(
     (entry) => entry.path === "package.json" && entry.type === "blob" && entry.mode === "100644",
   );
@@ -203,11 +231,15 @@ export const getLibrary: PrivateHandler = async (_request, _env, session) => {
     online: true,
     pdf: true,
   });
-};
+}
 
 export const getSource: PrivateHandler = async (request, _env, session) => {
   const { library, snapshot } = await openLibrary(session);
-  return text(await library.read(snapshot, new URL(request.url).searchParams.get("id") ?? ""));
+  const id = new URL(request.url).searchParams.get("id") ?? "";
+  const read = async () => text(await library.read(snapshot, id));
+  const revision = library.revision(snapshot, id);
+  // The blob SHA changes with the file's content, so an unchanged manuscript is not sent again.
+  return revision ? conditional(request, "source:" + revision, read) : read();
 };
 
 export const getStyleGuide: PrivateHandler = async (_request, _env, session) => {
