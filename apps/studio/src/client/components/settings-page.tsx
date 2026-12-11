@@ -1,5 +1,5 @@
-import { formatNotationRules, parseNotationRules } from "@/lib/unify-notation";
-import { ArrowLeft } from "lucide-react";
+import { formatNotationRules, parseNotationRules, type NotationRule } from "@/lib/unify-notation";
+import { ArrowLeft, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PreviewLayout } from "@/components/live-zenn-preview";
 import { RepositorySettings } from "@/components/repository-settings";
@@ -36,6 +36,78 @@ function Section({ id, title, children }: { id: string; title: string; children:
       </h2>
       {children}
     </section>
+  );
+}
+
+type NotationRow = { id: number; from: string; to: string };
+
+let notationRowId = 0;
+const newRow = (from = "", to = ""): NotationRow => ({ id: ++notationRowId, from, to });
+const rowsFromRules = (rules: NotationRule[]) =>
+  rules.length ? rules.map(({ from, to }) => newRow(from, to)) : [newRow()];
+/** The rules the rows stand for; empty or invalid rows are dropped as `parseNotationRules` does. */
+const rulesFromRows = (rows: NotationRow[]) =>
+  parseNotationRules(rows.map(({ from, to }) => `${from.trim()} → ${to.trim()}`).join("\n"));
+
+/** One pair of inputs per rule, with buttons to add and remove pairs. */
+function NotationRulesEditor({
+  rows,
+  onChange,
+}: {
+  rows: NotationRow[];
+  onChange: (rows: NotationRow[]) => void;
+}) {
+  const update = (id: number, patch: Partial<NotationRow>) =>
+    onChange(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+  const inputClass =
+    "h-9 min-w-0 flex-1 rounded-lg border border-input bg-transparent px-2.5 text-sm";
+  return (
+    <div className="grid gap-2" role="group" aria-labelledby="notation-rules-label">
+      {rows.map((row, index) => (
+        <div key={row.id} className="flex items-center gap-2">
+          <input
+            className={inputClass}
+            spellCheck={false}
+            placeholder={index === 0 ? "サーバ" : "揺れた表記"}
+            aria-label={`${index + 1} 件目の揺れた表記`}
+            value={row.from}
+            onChange={(event) => update(row.id, { from: event.target.value })}
+          />
+          <span aria-hidden="true" className="text-muted-foreground">
+            →
+          </span>
+          <input
+            className={inputClass}
+            spellCheck={false}
+            placeholder={index === 0 ? "サーバー" : "使う表記"}
+            aria-label={`${index + 1} 件目の使う表記`}
+            value={row.to}
+            onChange={(event) => update(row.id, { to: event.target.value })}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={`${index + 1} 件目を削除`}
+            onClick={() => {
+              const rest = rows.filter(({ id }) => id !== row.id);
+              onChange(rest.length ? rest : [newRow()]);
+            }}
+          >
+            <X />
+          </Button>
+        </div>
+      ))}
+      <Button
+        type="button"
+        variant="outline"
+        className="justify-self-start"
+        onClick={() => onChange([...rows, newRow()])}
+      >
+        <Plus />
+        追加
+      </Button>
+    </div>
   );
 }
 
@@ -178,7 +250,8 @@ function WritingSettings({ sync }: { sync: SettingsSync }) {
   const [savedCheck, setSavedCheck] = useState(saveCheckOnSave);
   const [savedAi, setSavedAi] = useState(aiCheckOnSave);
   const [terms, setTerms] = useState(savedTerms);
-  const [notation, setNotation] = useState(savedNotation);
+  const [notationRows, setNotationRows] = useState(() => rowsFromRules(notationRules()));
+  const notation = formatNotationRules(rulesFromRows(notationRows));
   const [autofix, setAutofix] = useState(savedAutofix);
   const [check, setCheck] = useState(savedCheck);
   const [ai, setAi] = useState(savedAi);
@@ -198,7 +271,7 @@ function WritingSettings({ sync }: { sync: SettingsSync }) {
           event.preventDefault();
           const normalized = parseTerms(terms);
           setWrapTerms(normalized);
-          const rules = parseNotationRules(notation);
+          const rules = rulesFromRows(notationRows);
           setNotationRules(rules);
           setAutofixOnSave(autofix);
           setSaveCheckOnSave(check);
@@ -207,7 +280,7 @@ function WritingSettings({ sync }: { sync: SettingsSync }) {
           setTerms(text);
           setSavedTerms(text);
           const notationText = formatNotationRules(rules);
-          setNotation(notationText);
+          setNotationRows(rowsFromRules(rules));
           setSavedNotation(notationText);
           setSavedAutofix(autofix);
           setSavedCheck(check);
@@ -240,21 +313,16 @@ function WritingSettings({ sync }: { sync: SettingsSync }) {
             </p>
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="notation-rules">保存時に統一する表記ゆれ</Label>
-            <textarea
-              id="notation-rules"
-              className="min-h-28 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm"
-              spellCheck={false}
-              placeholder={"サーバ → サーバー\nユーザ → ユーザー"}
-              value={notation}
-              onChange={(event) => {
-                setNotation(event.target.value);
+            <Label id="notation-rules-label">保存時に統一する表記ゆれ</Label>
+            <NotationRulesEditor
+              rows={notationRows}
+              onChange={(rows) => {
+                setNotationRows(rows);
                 setSaved(false);
               }}
             />
             <p className="text-sm text-muted-foreground">
-              1 行に 1 件、「揺れた表記 → 使う表記」の形で書きます（-&gt;
-              も使えます）。保存するとき、本文にある揺れた表記を使う表記に直します。コードブロックとインラインコードの中は変えません。使う表記を含む語（「サーバ
+              左に揺れた表記、右に使う表記を入れ、「追加」で組を増やし、×で減らします。保存するとき、本文にある揺れた表記を使う表記に直します。コードブロックとインラインコードの中は変えません。使う表記を含む語（「サーバ
               → サーバー」のときの「サーバー」）はそのままです。{storedIn(sync)}
             </p>
           </div>
