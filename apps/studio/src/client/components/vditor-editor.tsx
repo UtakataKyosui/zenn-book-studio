@@ -133,7 +133,18 @@ export function VditorEditor({
         mode: "wysiwyg",
         height: 560,
         cache: { enable: false },
-        counter: { enable: true, type: "text" },
+        // Vditor names its counter by type ("text") and rewrites that on every update,
+        // so the Japanese name is applied after each count, not just once.
+        counter: {
+          enable: true,
+          type: "text",
+          after: () => {
+            const counter = host.current?.querySelector(".vditor-counter");
+            if (counter && counter.getAttribute("aria-label") !== "文字数") {
+              counter.setAttribute("aria-label", "文字数");
+            }
+          },
+        },
         input: () => latest.current.onInput?.(),
         toolbar: TOOLBAR.map((name) => (name === "|" ? name : { name, tipPosition: "s" as const })),
         preview: {

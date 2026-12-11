@@ -29,7 +29,9 @@ export function BookPreviewNavigation({
   const chapterId = useId();
   const depthId = useId();
   return (
-    <nav aria-label="本の目次" className="grid gap-2">
+    // The grid track must be allowed to shrink below the select's intrinsic width,
+    // otherwise the whole nav grows wider than its container and scrolls sideways.
+    <nav aria-label="本の目次" className="grid grid-cols-[minmax(0,1fr)] gap-2">
       <p className="font-semibold">{book.title}</p>
       {book.summary && (
         <p className="whitespace-pre-wrap text-sm text-muted-foreground">{book.summary}</p>
