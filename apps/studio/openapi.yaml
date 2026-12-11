@@ -853,6 +853,10 @@ components:
           type: string
           description: How the preview opens on a wide screen. Absent in entries saved before it was added.
           enum: [modal, side]
+        writingModel:
+          type: string
+          maxLength: 100
+          description: The AI model the writing assistant starts with, such as `anthropic/claude-sonnet-5-5`. Absent until the writer picks one. The browser ignores an id it no longer offers.
     CloudflareAccount:
       type: object
       required: [id, name]

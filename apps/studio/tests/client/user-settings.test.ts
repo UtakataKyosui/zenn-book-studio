@@ -6,6 +6,8 @@ import {
   onWritingSettingsChange,
   setAiCheckOnSave,
   setPreviewLayout,
+  setWritingModel,
+  writingModel,
 } from "../../src/client/lib/writing-settings.ts";
 
 beforeEach(() => {
@@ -58,6 +60,18 @@ test("配置のない保存値を取り込んでも、ブラウザの配置は�
   const { previewLayout: _omitted, ...old } = { ...collectUserSettings() };
   applyUserSettings(old);
   expect(collectUserSettings().previewLayout).toBe("side");
+});
+
+test("AIの既定モデルも保存対象で、保存値がなければブラウザの選択が残る", () => {
+  expect(collectUserSettings()).not.toHaveProperty("writingModel");
+  setWritingModel("openai/gpt-6.2-sol");
+  expect(collectUserSettings().writingModel).toBe("openai/gpt-6.2-sol");
+  expect(hasCustomSettings()).toBe(true);
+  applyUserSettings({ ...collectUserSettings(), writingModel: "anthropic/claude-opus-5-5" });
+  expect(writingModel()).toBe("anthropic/claude-opus-5-5");
+  const { writingModel: _omitted, ...old } = { ...collectUserSettings() };
+  applyUserSettings(old);
+  expect(writingModel()).toBe("anthropic/claude-opus-5-5");
 });
 
 test("画面での変更は通知され、取り込みのあとでも通知が止まったままにならない", () => {

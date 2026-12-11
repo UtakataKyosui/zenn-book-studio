@@ -39,7 +39,22 @@ jobs:
           key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
       - run: vp run @utakatakyosui/zenn-book-studio#build:worker
       - name: Deploy
-        run: vp run @utakatakyosui/zenn-book-studio#deploy:cloudflare
+        # Void stops with "another Cloudflare operation superseded this deployment" when Cloudflare
+        # changes the Worker's deployment while Void activates the new version. Void restores the
+        # active version and asks for a retry from fresh deployment status, so that one error is
+        # retried once. Any other failure fails the job at once.
+        run: |
+          set -o pipefail
+          deploy() { vp run @utakatakyosui/zenn-book-studio#deploy:cloudflare 2>&1 | tee "$RUNNER_TEMP/deploy.log"; }
+          if ! deploy; then
+            if grep -q "another Cloudflare operation superseded this deployment" "$RUNNER_TEMP/deploy.log"; then
+              echo "::warning::Cloudflare superseded the deployment. Retrying once from fresh deployment status."
+              sleep 30
+              deploy
+            else
+              exit 1
+            fi
+          fi
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -33,6 +33,7 @@ const settings = {
   saveCheckOnSave: true,
   aiCheckOnSave: true,
   previewLayout: "side",
+  writingModel: "anthropic/claude-opus-5-5",
 };
 
 beforeEach(() => {
