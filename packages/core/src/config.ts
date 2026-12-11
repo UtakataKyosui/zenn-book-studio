@@ -49,6 +49,24 @@ export function parseBookConfig(source: string): BookConfig {
   return { ...config, chapters };
 }
 
+/**
+ * The chapter IDs listed in config.yaml, in order, without validating the rest of the file.
+ * Lets the sidebar keep the written order while the config has an unrelated problem, such as a missing title.
+ */
+export function listedChapters(source: string): string[] {
+  try {
+    const chapters = parse(source)?.chapters;
+    return Array.isArray(chapters)
+      ? chapters.filter(
+          (chapter): chapter is string =>
+            typeof chapter === "string" && chapterFileStem.test(chapter),
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 function numberedChapters(dir: string, files: readonly string[]) {
   return files
     .flatMap((id) => {

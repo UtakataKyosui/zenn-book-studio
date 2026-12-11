@@ -1,4 +1,8 @@
-import { orderedBookChapters, parseBookConfig } from "@utakatakyosui/zenn-book-core/config";
+import {
+  listedChapters,
+  orderedBookChapters,
+  parseBookConfig,
+} from "@utakatakyosui/zenn-book-core/config";
 
 /** Lists chapters in reading order, leaving unlisted drafts available in the editor. */
 export async function orderLibraryFiles(
@@ -17,7 +21,14 @@ export async function orderLibraryFiles(
       const configId = dir + "config.yaml";
       if (!dir.startsWith("books/") || !group.includes(configId)) return group;
       try {
-        const { chapters } = parseBookConfig(await read(configId));
+        const source = await read(configId);
+        // An invalid config still lists its chapters in the order they are written.
+        let chapters: string[];
+        try {
+          ({ chapters } = parseBookConfig(source));
+        } catch {
+          chapters = listedChapters(source);
+        }
         const available = new Set(group);
         const order = orderedBookChapters(dir, chapters, group)
           .map(({ id }) => id)
