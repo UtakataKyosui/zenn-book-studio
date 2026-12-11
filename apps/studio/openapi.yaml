@@ -824,7 +824,7 @@ components:
   schemas:
     UserSettings:
       type: object
-      description: The writing settings that follow a signed-in user between browsers. Stored in KV under the GitHub user ID.
+      description: The settings that follow a signed-in user between browsers. Stored in KV under the GitHub user ID.
       required: [wrapTerms, notationRules, autofixOnSave, saveCheckOnSave, aiCheckOnSave]
       properties:
         wrapTerms:
@@ -849,6 +849,10 @@ components:
           type: boolean
         aiCheckOnSave:
           type: boolean
+        previewLayout:
+          type: string
+          description: How the preview opens on a wide screen. Absent in entries saved before it was added.
+          enum: [modal, side]
     CloudflareAccount:
       type: object
       required: [id, name]

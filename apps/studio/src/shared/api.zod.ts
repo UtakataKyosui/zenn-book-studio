@@ -91,9 +91,15 @@ export const GetUserSettingsResponse = zod.object({
         autofixOnSave: zod.boolean(),
         saveCheckOnSave: zod.boolean(),
         aiCheckOnSave: zod.boolean(),
+        previewLayout: zod
+          .enum(["modal", "side"])
+          .optional()
+          .describe(
+            "How the preview opens on a wide screen. Absent in entries saved before it was added.",
+          ),
       })
       .describe(
-        "The writing settings that follow a signed-in user between browsers. Stored in KV under the GitHub user ID.",
+        "The settings that follow a signed-in user between browsers. Stored in KV under the GitHub user ID.",
       ),
     zod.null(),
   ]),
@@ -136,9 +142,15 @@ export const UpdateUserSettingsBody = zod.object({
       autofixOnSave: zod.boolean(),
       saveCheckOnSave: zod.boolean(),
       aiCheckOnSave: zod.boolean(),
+      previewLayout: zod
+        .enum(["modal", "side"])
+        .optional()
+        .describe(
+          "How the preview opens on a wide screen. Absent in entries saved before it was added.",
+        ),
     })
     .describe(
-      "The writing settings that follow a signed-in user between browsers. Stored in KV under the GitHub user ID.",
+      "The settings that follow a signed-in user between browsers. Stored in KV under the GitHub user ID.",
     ),
 });
 
@@ -176,9 +188,15 @@ export const UpdateUserSettingsResponse = zod.object({
       autofixOnSave: zod.boolean(),
       saveCheckOnSave: zod.boolean(),
       aiCheckOnSave: zod.boolean(),
+      previewLayout: zod
+        .enum(["modal", "side"])
+        .optional()
+        .describe(
+          "How the preview opens on a wide screen. Absent in entries saved before it was added.",
+        ),
     })
     .describe(
-      "The writing settings that follow a signed-in user between browsers. Stored in KV under the GitHub user ID.",
+      "The settings that follow a signed-in user between browsers. Stored in KV under the GitHub user ID.",
     ),
 });
 
