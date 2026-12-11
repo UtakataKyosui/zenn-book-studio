@@ -43,6 +43,18 @@ catalog:
 overrides:
   vite@*: "catalog:"
   vitest@*: "catalog:"
+  # Dependabot alert fixes for transitive dependencies
+  cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
+  css-what@<8.1.0: ^8.1.0
+  esbuild@<0.25.0: ^0.25.12
+  glob@<14.0.6: ^14.0.6
+  katex@<0.18.2: ^0.18.2
+  minimatch@>=7.0.0 <11.0.10: ^11.0.11
+  path-to-regexp@<6.3.0: ^6.3.0
+  postcss-selector-parser@<6.1.5: ^6.1.5
+  sharp@<0.35.5: ^0.35.5
+  tar@<8.0.2: ^8.0.2
+  ws@<8.23.0: ^8.23.0
 peerDependencyRules:
   allowAny:
     - vite
