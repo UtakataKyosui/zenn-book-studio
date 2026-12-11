@@ -425,13 +425,12 @@ async function start() {
       return Response.json({ sha });
     }
     if (path.startsWith("/git/blobs/")) {
+      // Blobs are read with the raw media type, so GitHub sends the bytes themselves.
+      assert.equal(new Headers(init.headers).get("Accept"), "application/vnd.github.raw+json");
       const content = blobs.get(path.slice("/git/blobs/".length))!;
-      return Response.json({
-        encoding: "base64",
-        content: content.startsWith("$binary$")
-          ? content.slice(8)
-          : Buffer.from(content).toString("base64"),
-      });
+      return new Response(
+        content.startsWith("$binary$") ? Buffer.from(content.slice(8), "base64") : content,
+      );
     }
     if (path === "/git/trees" && method === "POST") {
       pending = { ...current };
@@ -1685,8 +1684,7 @@ test("オンライン版は選んだブランチの .zenn-studio/style.md を利
         truncated: false,
         tree: entries.map((entry) => ({ ...entry, sha: "style", type: "blob" })),
       });
-    if (path === "/git/blobs/style")
-      return Response.json({ encoding: "base64", content: Buffer.from(style).toString("base64") });
+    if (path === "/git/blobs/style") return new Response(style);
     throw Error("Unexpected request " + url.href);
   });
   const cookie = (

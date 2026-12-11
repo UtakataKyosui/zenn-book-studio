@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vite-plus/test";
-import { githubJson, githubErrorResponse } from "../../src/cloud/github-request.ts";
+import { githubJson, githubErrorResponse, githubRaw } from "../../src/cloud/github-request.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -45,4 +45,18 @@ test("リダイレクト応答は追従せず失敗として扱う", async () =>
   const result = await githubJson("https://api.github.com/user/repos", { redirect: "manual" });
   assert.equal(result._tag, "Failure");
   if (result._tag === "Failure") assert.equal(githubErrorResponse(result.failure).status, 502);
+});
+
+test("生のメディアタイプで受け取った blob は、base64 を経ずにそのままのバイト列になる", async () => {
+  const bytes = new Uint8Array([0, 0xff, 0x89, 0x50, 0x4e, 0x47, 0xe3, 0x81, 0x82]);
+  vi.stubGlobal("fetch", async () => new Response(bytes));
+  const result = await githubRaw("https://api.github.com/repos/a/b/git/blobs/sha", {});
+  assert.equal(result._tag, "Success");
+  if (result._tag === "Success") assert.deepEqual([...result.success], [...bytes]);
+
+  vi.stubGlobal("fetch", async () => new Response("secret upstream body", { status: 404 }));
+  const missing = await githubRaw("https://api.github.com/repos/a/b/git/blobs/sha", {});
+  assert.equal(missing._tag, "Failure");
+  if (missing._tag === "Failure") assert.equal(githubErrorResponse(missing.failure).status, 404);
+  assert.ok(!JSON.stringify(missing).includes("secret"));
 });

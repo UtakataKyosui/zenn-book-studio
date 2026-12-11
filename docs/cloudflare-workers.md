@@ -18,7 +18,7 @@ PDF用の原稿と画像は同じGitコミットのスナップショットか�
 
 GitHub APIへの往復を減らし、待ち時間を短く見せるために、次のようにしています。
 
-- Worker: GitHubから取得したblobを、Workerのインスタンスのメモリへblob SHAごとに保存します（最大24MiB、古いものから破棄）。SHAは内容のハッシュなので、変わっていない原稿は再取得せず、変わった原稿だけを取得します。KVやディスクには書きません。
+- Worker: blobは生のメディアタイプ（`application/vnd.github.raw+json`）で取得し、base64を経ずにバイト列のまま受け取ります。取得したblobは、Workerのインスタンスのメモリへblob SHAごとに保存します（最大24MiB、古いものから破棄）。SHAは内容のハッシュなので、変わっていない原稿は再取得せず、変わった原稿だけを取得します。KVやディスクには書きません。
 - `GET /api/library` と `GET /api/preview` はツリーのSHA、`GET /api/source` はblob SHAを `ETag` にし、`Cache-Control: private, no-cache` で返します。
   ブラウザは毎回再検証し、変わっていなければ本文のない `304` を受け取って手元の応答を使います。
   応答の形を変えたときは `api/library.ts` の `libraryVersion` か `previewVersion` を上げてください。

@@ -118,11 +118,7 @@ function stubGithub(
       });
     }
     const blob = path.match(/^\/git\/blobs\/(.+)$/);
-    if (blob)
-      return Response.json({
-        encoding: "base64",
-        content: Buffer.from(blobs.get(blob[1])!).toString("base64"),
-      });
+    if (blob) return new Response(blobs.get(blob[1])!);
     if (path === "/git/trees" && method === "POST") {
       const base = body.base_tree.replace(/^tree:/, "");
       const next = { ...commits.get(base) };

@@ -9,6 +9,23 @@ export class GithubPayloadError extends Data.TaggedError("GithubPayloadError")<{
 
 // Never retain request headers, tokens, or upstream response bodies in errors.
 export function githubRequest(url: string, init: RequestInit) {
+  return githubResponse(url, init, (response): Promise<unknown> => response.json());
+}
+
+/** A GitHub response body as bytes, such as a blob requested with the raw media type. */
+export function githubBytes(url: string, init: RequestInit) {
+  return githubResponse(
+    url,
+    init,
+    async (response) => new Uint8Array(await response.arrayBuffer()) as Uint8Array<ArrayBuffer>,
+  );
+}
+
+function githubResponse<A>(
+  url: string,
+  init: RequestInit,
+  read: (response: Response) => Promise<A>,
+) {
   return Effect.gen(function* () {
     const response = yield* Effect.tryPromise({
       try: () => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) }),
@@ -26,7 +43,7 @@ export function githubRequest(url: string, init: RequestInit) {
         }),
       );
     return yield* Effect.tryPromise({
-      try: (): Promise<unknown> => response.json(),
+      try: () => read(response),
       catch: () => new GithubPayloadError(),
     });
   });
@@ -76,4 +93,8 @@ export function githubErrorResponse(
 
 export function githubJson(url: string, init: RequestInit) {
   return Effect.runPromise(githubRequest(url, init).pipe(Effect.result));
+}
+
+export function githubRaw(url: string, init: RequestInit) {
+  return Effect.runPromise(githubBytes(url, init).pipe(Effect.result));
 }

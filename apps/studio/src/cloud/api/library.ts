@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { articleTitles } from "../../shared/article-titles.ts";
 import { bookTitles } from "../../shared/book-titles.ts";
 import { orderLibraryFiles } from "../../shared/book-chapters.ts";
@@ -101,7 +102,10 @@ export const getBookSnapshot: PrivateHandler = async (request, _env, session) =>
       size += bytes.length * 1.4;
       if (size > maxBody / 2) throw new HttpError(413, "画像を含む本が大きすぎます");
     }
-    images[shadow] = btoa(Array.from(bytes, (n) => String.fromCharCode(n)).join(""));
+    // Native base64: no string of one character per byte for a large picture.
+    images[shadow] = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(
+      "base64",
+    );
   }
   return json({ source: document.source, images });
 };

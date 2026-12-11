@@ -1,5 +1,5 @@
 import { cachedBlob } from "./blob-cache.ts";
-import { githubJson, githubErrorResponse } from "./github-request.ts";
+import { githubJson, githubErrorResponse, githubRaw } from "./github-request.ts";
 import { coverPath, coverBase64 } from "../shared/book-cover.ts";
 import { newImagePath, type ImageExtension } from "../shared/image-upload.ts";
 import {
@@ -49,24 +49,44 @@ export class GithubLibrary {
     private branch: string,
   ) {}
 
-  async api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-    const result = await githubJson("https://api.github.com/repos/" + this.repo + path, {
+  private request(method: string, accept: string, body?: unknown): RequestInit {
+    return {
       method,
       headers: {
         Authorization: "Bearer " + this.token,
-        Accept: "application/vnd.github+json",
+        Accept: accept,
         "User-Agent": "zenn-book-studio",
         "X-GitHub-Api-Version": "2022-11-28",
         "Content-Type": "application/json",
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       redirect: "manual",
-    });
+    };
+  }
+
+  async api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+    const result = await githubJson(
+      "https://api.github.com/repos/" + this.repo + path,
+      this.request(method, "application/vnd.github+json", body),
+    );
     if (result._tag === "Failure") {
       const error = githubErrorResponse(result.failure);
       throw new HttpError(error.status, error.message);
     }
     return result.success as T;
+  }
+
+  /** A blob's bytes as GitHub stores them: the raw media type skips the base64 JSON wrapper. */
+  private async rawBlob(sha: string) {
+    const result = await githubRaw(
+      "https://api.github.com/repos/" + this.repo + "/git/blobs/" + sha,
+      this.request("GET", "application/vnd.github.raw+json"),
+    );
+    if (result._tag === "Failure") {
+      const error = githubErrorResponse(result.failure);
+      throw new HttpError(error.status, error.message);
+    }
+    return result.success;
   }
 
   async snapshot(): Promise<Snapshot> {
@@ -94,11 +114,7 @@ export class GithubLibrary {
     );
     if (!entry) throw new HttpError(404, "ファイルが見つかりません");
     if ((entry.size ?? 0) > maxManuscriptBytes) throw new HttpError(413, "ファイルが大きすぎます");
-    return cachedBlob(entry.sha, async () => {
-      const blob = await this.api<{ content: string; encoding: string }>("/git/blobs/" + entry.sha);
-      if (blob.encoding !== "base64") throw Error("GitHubのファイル形式に対応していません");
-      return Uint8Array.from(atob(blob.content.replace(/\s/g, "")), (c) => c.charCodeAt(0));
-    });
+    return cachedBlob(entry.sha, () => this.rawBlob(entry.sha));
   }
 
   /** The blob SHA of a file in the snapshot: a version tag that changes whenever its content does. */
