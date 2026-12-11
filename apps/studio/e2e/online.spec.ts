@@ -703,3 +703,52 @@ test("スマホ幅でも設定ページの全項目を横にはみ出さず操�
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { name: "原稿一覧", exact: true })).toBeVisible();
 });
+
+test("前回の一覧をすぐ表示し、その後に追加された原稿のURLもダッシュボードに戻さず開く", async ({
+  context,
+}) => {
+  const session = { online: true, login: "author", repo: "author/manuscripts", branch: "main" };
+  const cached = { files: ["articles/old.md"], zenn: "", online: true, pdf: true };
+  // The browser kept the index from before articles/new.md was added.
+  await context.addInitScript(
+    ([session, cached]) => {
+      localStorage.setItem("studio:cache:v1:session", JSON.stringify(session));
+      localStorage.setItem(
+        "studio:cache:v1:library:online:author/manuscripts:main",
+        JSON.stringify(cached),
+      );
+    },
+    [session, cached] as const,
+  );
+  await context.route("**/api/session", (route) => route.fulfill({ json: session }));
+  // The server's index arrives only once the test lets it, to every request waiting for it.
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await context.route("**/api/library", async (route) => {
+    await answered;
+    await route.fulfill({ json: { ...cached, files: ["articles/new.md", "articles/old.md"] } });
+  });
+  await context.route("**/api/source?*", (route) =>
+    route.fulfill({ body: "---\ntitle: 新しい記事\n---\n\n本文\n" }),
+  );
+
+  // The cached index is drawn before the server answers.
+  const dashboard = await context.newPage();
+  await dashboard.goto("/");
+  await dashboard.getByRole("tab", { name: /^記事/ }).click();
+  await expect(dashboard.locator('[data-dashboard-id="articles/old.md"]')).toBeVisible();
+  await dashboard.close();
+
+  // The editor is ready long before the index: the URL waits for it instead of being refused.
+  const page = await context.newPage();
+  await page.goto("/articles/new.md");
+  await page.getByRole("tab", { name: /^記事/ }).click();
+  // The cards are enabled once the editor is ready.
+  await expect(page.locator('[data-dashboard-id="articles/old.md"]')).toBeEnabled();
+  await page.waitForTimeout(500);
+  // Not sent back to the dashboard at "/".
+  await expect(page).toHaveURL(/\/articles\/new(\.md)?$/);
+  answer();
+  await expect(page.getByTestId("active-file")).toHaveText("articles/new.md");
+  await expect(page).toHaveURL(/\/articles\/new(\.md)?$/);
+});

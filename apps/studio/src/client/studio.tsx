@@ -609,7 +609,9 @@ export function Studio({
   const routeId =
     route.page === "manuscript" ? route.id : route.page === "dashboard" ? "" : undefined;
   const pathname = location.pathname;
-  const routable = library.data !== undefined && editorState !== "loading";
+  // The cached index only fills the dashboard: which manuscripts exist, and whether a book has a
+  // print.yaml, are decided from the server's current index.
+  const routable = fetchedLibrary !== undefined && editorState !== "loading";
   useEffect(() => {
     setLoadingRoute(false);
     if (routeId === undefined || !routable || routeId === (session.current?.id ?? "")) return;
@@ -625,7 +627,7 @@ export function Studio({
     void (async () => {
       // The back and forward buttons have already changed the address, so a refusal restores it.
       if (busyRef.current) return keep(false);
-      const files = library.data!.files;
+      const files = fetchedLibrary!.files;
       if (routeId && !files.includes(routeId)) {
         setStatus(`原稿が見つかりません: ${routeId}`);
         return keep(true);
