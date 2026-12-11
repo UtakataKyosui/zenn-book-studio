@@ -10,21 +10,62 @@ import type { PreviewLayout } from "@/components/live-zenn-preview";
 import { Studio } from "@/studio";
 import { api } from "@/lib/api";
 import { navigate, useRoute } from "@/lib/route";
+import { cachedSession, libraryScope, storeSession } from "@/lib/offline-cache";
 import { pullSettings, startSettingsSync } from "@/lib/settings-sync";
 import {
   previewLayout as storedPreviewLayout,
   setPreviewLayout as storePreviewLayout,
 } from "@/lib/writing-settings";
 
+/** The screen's frame, drawn while the first answer from the server is on its way. */
+function AppSkeleton() {
+  return (
+    <div className="flex min-h-svh flex-col" aria-busy="true">
+      <div className="loading-bar" data-active="true" aria-hidden="true" />
+      <div className="session-bar flex items-center gap-3 border-b px-5 py-4">
+        <StudioMark />
+        <div className="grid gap-1.5">
+          <div className="skeleton h-2.5 w-28" />
+          <div className="skeleton h-4 w-24" />
+        </div>
+      </div>
+      <p role="status" className="sr-only">
+        読み込み中…
+      </p>
+      <div className="grid gap-4 p-6 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+        {[0, 1, 2].map((n) => (
+          <div key={n} className="grid gap-3 rounded-xl border p-6">
+            <div className="skeleton h-4 w-1/3" />
+            <div className="skeleton h-6 w-4/5" />
+            <div className="skeleton h-4 w-1/2" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Marks a settings entry the app pushed, so closing it can go back to the screen behind. */
 const settingsState = { studio: "settings" };
 
 export function OnlineStudio() {
-  const session = useQuery({ queryKey: ["session"], queryFn: api.session, retry: false });
+  // The last session this browser saw draws the screen at once; the server's answer replaces it.
+  const session = useQuery({
+    queryKey: ["session"],
+    queryFn: async () => {
+      const current = await api.session();
+      storeSession(current);
+      return current;
+    },
+    retry: false,
+    placeholderData: cachedSession,
+  });
   const queryClient = useQueryClient();
   // Only the online Worker keeps settings for a signed-in user; the local CLI keeps them in the browser.
   const syncedLogin =
-    session.data?.online && !session.data.local ? (session.data.login ?? null) : null;
+    session.data?.online && !session.data.local && !session.isPlaceholderData
+      ? (session.data.login ?? null)
+      : null;
   const settingsSyncKey = ["settings-sync", syncedLogin];
   const settingsSync = useQuery({
     queryKey: settingsSyncKey,
@@ -39,7 +80,7 @@ export function OnlineStudio() {
   useEffect(() => (syncing ? startSettingsSync() : undefined), [syncing]);
   const settingsOpen = useRoute().page === "settings";
   const setSettingsOpen = (open: boolean) => {
-    if (open) navigate({ page: "settings" }, { state: settingsState });
+    if (open) navigate({ page: "settings" }, { state: settingsState, transition: true });
     else if (history.state?.studio === settingsState.studio) history.back();
     else navigate({ page: "dashboard" }, { replace: true });
   };
@@ -77,7 +118,7 @@ export function OnlineStudio() {
         リポジトリを切り替え中…
       </p>
     );
-  if (session.isPending) return <p className="p-6">読み込み中…</p>;
+  if (session.isPending) return <AppSkeleton />;
   if (session.error)
     return (
       <Alert variant="destructive" className="m-6 w-auto">
@@ -117,6 +158,7 @@ export function OnlineStudio() {
       <div className="contents" hidden={settingsOpen}>
         <Studio
           key={key}
+          libraryCacheKey={libraryScope(user)}
           previewLayout={previewLayout}
           onOpenSettings={() => setSettingsOpen(true)}
         />

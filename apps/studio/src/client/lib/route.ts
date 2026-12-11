@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore, type MouseEvent } from "react";
 import { appRoutePath, parseAppRoute, type AppRoute } from "../../shared/app-route.ts";
+import { withViewTransition } from "./view-transition.ts";
 
 export type { AppRoute };
 
@@ -27,14 +28,20 @@ export function useRoute(): AppRoute {
 
 /**
  * Shows a screen by changing the address. Nothing is added to the history when the address
- * already names it.
+ * already names it. With `transition`, the address changes at once and the screen follows inside
+ * a view transition.
  */
-export function navigate(route: AppRoute, options: { replace?: boolean; state?: unknown } = {}) {
+export function navigate(
+  route: AppRoute,
+  options: { replace?: boolean; state?: unknown; transition?: boolean } = {},
+) {
   const path = appRoutePath(route);
   if (path === location.pathname) return;
   if (options.replace) history.replaceState(options.state ?? null, "", path);
   else history.pushState(options.state ?? null, "", path);
-  window.dispatchEvent(new Event(navigated));
+  const notify = () => window.dispatchEvent(new Event(navigated));
+  if (options.transition) withViewTransition(notify);
+  else notify();
 }
 
 /**

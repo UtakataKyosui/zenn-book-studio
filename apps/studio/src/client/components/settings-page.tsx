@@ -5,6 +5,7 @@ import type { PreviewLayout } from "@/components/live-zenn-preview";
 import { RepositorySettings } from "@/components/repository-settings";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { clearOfflineCache } from "@/lib/offline-cache";
 import { followLink } from "@/lib/route";
 import { pushSettings } from "@/lib/settings-sync";
 import {
@@ -473,6 +474,8 @@ export function SettingsPage({
             onSubmit={(event) => {
               if (!window.confirm("未保存の変更がある場合は失われます。ログアウトしますか？"))
                 event.preventDefault();
+              // The welcome page after signing out runs no app code, so the cache goes now.
+              else clearOfflineCache();
             }}
           >
             <Button type="submit" variant="ghost">

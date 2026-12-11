@@ -65,6 +65,8 @@ import { loadPreviewModule } from "@/lib/preview-module";
 import { ManuscriptCheck } from "@/components/manuscript-check";
 import { api, bookOf, defaultPrintSettings, templateFor, type BookPreview } from "@/lib/api";
 import { savedLibraryChange } from "@/lib/library-refresh";
+import { cachedLibrary, storeLibrary } from "@/lib/offline-cache";
+import { withViewTransition } from "@/lib/view-transition";
 import { followLink, navigate, useRoute } from "@/lib/route";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
 import {
@@ -119,13 +121,33 @@ function subscribeDesktop(listener: () => void) {
   return () => desktop.removeEventListener("change", listener);
 }
 
+/** How long a manuscript read ahead of a click may stand in for reading it at the click. */
+const prefetchLifetime = 20_000;
+
 export function Studio({
   onOpenSettings,
   previewLayout = "modal",
-}: { onOpenSettings?: () => void; previewLayout?: PreviewLayout } = {}) {
+  libraryCacheKey = null,
+}: {
+  onOpenSettings?: () => void;
+  previewLayout?: PreviewLayout;
+  /** Where the browser keeps this repository's last library index; null keeps none. */
+  libraryCacheKey?: string | null;
+} = {}) {
   const dialogs = useDialogs();
   const queryClient = useQueryClient();
-  const library = useQuery({ queryKey: ["library"], queryFn: api.library });
+  // The last index this browser saw is drawn at once; the server's current one replaces it.
+  const library = useQuery({
+    queryKey: ["library"],
+    queryFn: api.library,
+    placeholderData: () => cachedLibrary(libraryCacheKey),
+  });
+  const fetchedLibrary = library.isPlaceholderData ? undefined : library.data;
+  useEffect(() => {
+    if (fetchedLibrary) storeLibrary(libraryCacheKey, fetchedLibrary);
+  }, [fetchedLibrary, libraryCacheKey]);
+  /** Manuscripts read ahead while the pointer rests on their cards, by ID. */
+  const prefetched = useRef(new Map<string, { at: number; text: Promise<string> }>());
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const session = useRef<ManuscriptSession | null>(null);
   const print = useRef<PrintSettings>(freshPrint());
@@ -263,21 +285,25 @@ export function Studio({
   }
 
   function open(next: ManuscriptSession | null, settings: PrintSettings) {
-    setWriting(null);
-    setChecking(null);
-    setSavePending(null);
-    setUndo(null);
-    setSavedAt(null);
-    setPrintOpen(false);
-    setOutlineOpen(false);
-    setDashboard(!next);
+    // What the rest of the app reads changes now; the screen follows inside a view transition.
     session.current = next;
     print.current = settings;
     setManuscriptBase(next?.id ?? "");
-    if (next) show("visual");
-    clearPreview();
     navigate(next ? { page: "manuscript", id: next.id } : { page: "dashboard" });
-    rerender();
+    withViewTransition(() => {
+      setWriting(null);
+      setChecking(null);
+      setSavePending(null);
+      setUndo(null);
+      setSavedAt(null);
+      setPrintOpen(false);
+      setOutlineOpen(false);
+      setDashboard(!next);
+      // A later open() may have replaced the manuscript before this ran.
+      if (next && session.current === next) show("visual");
+      clearPreview();
+      rerender();
+    });
   }
 
   async function select(
@@ -289,11 +315,15 @@ export function Studio({
       open(null, freshPrint());
       return;
     }
-    const text = await api.read(id, navigation?.signal);
     const slug = bookOf(id);
     const settingsId = "books/" + slug + "/print.yaml";
-    const original =
-      slug && files.includes(settingsId) ? await api.read(settingsId, navigation?.signal) : null;
+    // Both files are read at once; a copy read ahead on hover saves the wait.
+    const [text, original] = await Promise.all([
+      readAhead(id) ?? api.read(id, navigation?.signal),
+      slug && files.includes(settingsId)
+        ? (readAhead(settingsId) ?? api.read(settingsId, navigation?.signal))
+        : null,
+    ]);
     if (navigation && !navigation.current()) return;
     const value = original ?? defaultPrintSettings;
     open(new ManuscriptSession(id, text), {
@@ -303,6 +333,29 @@ export function Studio({
       visible: !!slug && !id.endsWith("/print.yaml"),
     });
     setStatus("");
+  }
+
+  /** A recent read-ahead of `id`, used once; reading again after it is always fresh. */
+  function readAhead(id: string) {
+    const entry = prefetched.current.get(id);
+    prefetched.current.delete(id);
+    return entry && Date.now() - entry.at < prefetchLifetime ? entry.text : undefined;
+  }
+
+  /** Starts reading a manuscript the writer is about to open, with its book's print settings. */
+  function prefetch(id: string) {
+    const files = library.data?.files ?? [];
+    const slug = bookOf(id);
+    const ids = [id, ...(slug ? ["books/" + slug + "/print.yaml"] : [])];
+    for (const target of ids) {
+      if (!files.includes(target)) continue;
+      const known = prefetched.current.get(target);
+      if (known && Date.now() - known.at < prefetchLifetime) continue;
+      const text = api.read(target);
+      // An unused or failed read-ahead is dropped; opening the manuscript reads it again.
+      text.catch(() => prefetched.current.delete(target));
+      prefetched.current.set(target, { at: Date.now(), text });
+    }
   }
 
   async function refresh() {
@@ -1059,6 +1112,11 @@ export function Studio({
   );
   return (
     <div className="studio-shell flex min-h-svh flex-col">
+      <div
+        className="loading-bar"
+        data-active={loadingRoute || operating || library.isFetching}
+        aria-hidden="true"
+      />
       <header
         className={
           "studio-header flex flex-wrap items-center gap-4 border-b px-5 py-4" +
@@ -1261,6 +1319,7 @@ export function Studio({
           library={library.data}
           disabled={busy || editorState === "loading"}
           onSelect={onSelect}
+          onPrefetch={prefetch}
         />
       )}
       <div

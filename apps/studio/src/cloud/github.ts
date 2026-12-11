@@ -1,3 +1,4 @@
+import { cachedBlob } from "./blob-cache.ts";
 import { githubJson, githubErrorResponse } from "./github-request.ts";
 import { coverPath, coverBase64 } from "../shared/book-cover.ts";
 import { newImagePath, type ImageExtension } from "../shared/image-upload.ts";
@@ -93,9 +94,17 @@ export class GithubLibrary {
     );
     if (!entry) throw new HttpError(404, "ファイルが見つかりません");
     if ((entry.size ?? 0) > maxManuscriptBytes) throw new HttpError(413, "ファイルが大きすぎます");
-    const blob = await this.api<{ content: string; encoding: string }>("/git/blobs/" + entry.sha);
-    if (blob.encoding !== "base64") throw Error("GitHubのファイル形式に対応していません");
-    return Uint8Array.from(atob(blob.content.replace(/\s/g, "")), (c) => c.charCodeAt(0));
+    return cachedBlob(entry.sha, async () => {
+      const blob = await this.api<{ content: string; encoding: string }>("/git/blobs/" + entry.sha);
+      if (blob.encoding !== "base64") throw Error("GitHubのファイル形式に対応していません");
+      return Uint8Array.from(atob(blob.content.replace(/\s/g, "")), (c) => c.charCodeAt(0));
+    });
+  }
+
+  /** The blob SHA of a file in the snapshot: a version tag that changes whenever its content does. */
+  revision(snapshot: Snapshot, id: string) {
+    return snapshot.entries.find((e) => e.path === id && e.type === "blob" && e.mode === "100644")
+      ?.sha;
   }
 
   async read(snapshot: Snapshot, id: string) {
