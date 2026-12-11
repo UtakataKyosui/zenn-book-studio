@@ -14,6 +14,7 @@ import {
   getSource,
   getStyleGuide,
 } from "./library.ts";
+import { userSettings } from "../user-settings.ts";
 import { writingAssist } from "./writing.ts";
 import {
   createEntry,
@@ -36,6 +37,8 @@ export const privateRoutes: Record<string, PrivateHandler> = {
   "PUT /api/repository": selectRepository,
   "GET /api/writing-keys": writingKeys,
   "PUT /api/writing-keys": writingKeys,
+  "GET /api/settings": userSettings,
+  "PUT /api/settings": userSettings,
   "GET /api/origin-branch": getOriginBranch,
   "GET /api/library": getLibrary,
   "GET /api/source": getSource,

@@ -6,6 +6,7 @@ import { RepositorySettings } from "@/components/repository-settings";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { followLink } from "@/lib/route";
+import { pushSettings } from "@/lib/settings-sync";
 import {
   aiCheckOnSave,
   autofixOnSave,
@@ -94,7 +95,7 @@ function DisplaySettings({
   );
 }
 
-function WritingSettings() {
+function WritingSettings({ synced }: { synced: boolean }) {
   const [savedTerms, setSavedTerms] = useState(() => wrapTerms().join("\n"));
   const [savedNotation, setSavedNotation] = useState(() => formatNotationRules(notationRules()));
   const [savedAutofix, setSavedAutofix] = useState(autofixOnSave);
@@ -106,6 +107,10 @@ function WritingSettings() {
   const [check, setCheck] = useState(savedCheck);
   const [ai, setAi] = useState(savedAi);
   const [saved, setSaved] = useState(false);
+  const [syncError, setSyncError] = useState("");
+  const storedIn = synced
+    ? "この設定はアカウントに保存し、ほかのブラウザでも使います。"
+    : "この設定はこのブラウザにだけ保存します。";
   const dirty =
     terms !== savedTerms ||
     notation !== savedNotation ||
@@ -116,7 +121,7 @@ function WritingSettings() {
     <Section id="settings-writing" title="執筆時設定">
       <form
         className="grid gap-4"
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault();
           const normalized = parseTerms(terms);
           setWrapTerms(normalized);
@@ -135,6 +140,18 @@ function WritingSettings() {
           setSavedCheck(check);
           setSavedAi(ai);
           setSaved(true);
+          setSyncError("");
+          if (!synced) return;
+          // The browser already has the new values, so a failure here leaves them working.
+          try {
+            await pushSettings();
+          } catch (error) {
+            setSyncError(
+              (error instanceof Error ? error.message : "") +
+                " このブラウザには保存しました。サーバーへの保存はもう一度「保存」を押してください。",
+            );
+            setSaved(false);
+          }
         }}
       >
         <div className="grid gap-2">
@@ -152,7 +169,8 @@ function WritingSettings() {
           />
           <p className="text-sm text-muted-foreground">
             1 行に 1 語を書きます。保存するとき、本文にあるこれらの語を `Agentic Coding`
-            のようにインラインコードで囲みます。コードブロックやすでに囲んだ語は変えません。この設定はこのブラウザにだけ保存します。
+            のようにインラインコードで囲みます。コードブロックやすでに囲んだ語は変えません。
+            {storedIn}
           </p>
         </div>
         <div className="grid gap-2">
@@ -171,8 +189,7 @@ function WritingSettings() {
           <p className="text-sm text-muted-foreground">
             1 行に 1 件、「揺れた表記 → 使う表記」の形で書きます（-&gt;
             も使えます）。保存するとき、本文にある揺れた表記を使う表記に直します。コードブロックとインラインコードの中は変えません。使う表記を含む語（「サーバ
-            →
-            サーバー」のときの「サーバー」）はそのままです。この設定はこのブラウザにだけ保存します。
+            → サーバー」のときの「サーバー」）はそのままです。{storedIn}
           </p>
         </div>
         <div className="grid gap-2">
@@ -230,7 +247,12 @@ function WritingSettings() {
             のチェックを表示しない設定でも開きます。AI 校正を実行すると API 利用料が発生します。
           </p>
         </div>
-        <SaveRow dirty={dirty} saved={saved} />
+        {syncError && (
+          <p role="alert" className="text-sm text-destructive">
+            {syncError}
+          </p>
+        )}
+        <SaveRow dirty={dirty || syncError !== ""} saved={saved} />
       </form>
     </Section>
   );
@@ -240,12 +262,18 @@ export function SettingsPage({
   user,
   previewLayout,
   onPreviewLayoutChange,
+  settingsSynced,
+  settingsRevision,
   onRepositorySelected,
   onBack,
 }: {
   user: SettingsUser | null;
   previewLayout: PreviewLayout;
   onPreviewLayoutChange: (layout: PreviewLayout) => void;
+  /** Whether the writing settings are kept on the server too. */
+  settingsSynced: boolean;
+  /** Changes when the server's settings were read into the browser, so the form starts over from them. */
+  settingsRevision: number;
   onRepositorySelected: () => Promise<void>;
   onBack: () => void;
 }) {
@@ -278,7 +306,7 @@ export function SettingsPage({
         previewLayout={previewLayout}
         onPreviewLayoutChange={onPreviewLayoutChange}
       />
-      <WritingSettings />
+      <WritingSettings key={settingsRevision} synced={settingsSynced} />
       {user?.repo && (
         <Section id="settings-repository" title="リポジトリ設定">
           <div className="grid gap-2 text-sm">
