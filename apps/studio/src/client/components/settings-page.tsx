@@ -95,7 +95,18 @@ function DisplaySettings({
   );
 }
 
-function WritingSettings({ synced }: { synced: boolean }) {
+/** How the writing settings are kept on the server; see `OnlineStudio`. */
+export type SettingsSync = {
+  /** `local`: this app keeps them in the browser only. `failed`: the first read from the server failed. */
+  status: "local" | "loading" | "synced" | "failed";
+  /** Changes when the server's settings were read into the browser, so the form starts over from them. */
+  revision: number;
+  reload: () => Promise<void>;
+  markSynced: () => void;
+};
+
+function WritingSettings({ sync }: { sync: SettingsSync }) {
+  const synced = sync.status === "synced";
   const [savedTerms, setSavedTerms] = useState(() => wrapTerms().join("\n"));
   const [savedNotation, setSavedNotation] = useState(() => formatNotationRules(notationRules()));
   const [savedAutofix, setSavedAutofix] = useState(autofixOnSave);
@@ -119,6 +130,24 @@ function WritingSettings({ synced }: { synced: boolean }) {
     ai !== savedAi;
   return (
     <Section id="settings-writing" title="執筆時設定">
+      {sync.status === "failed" && (
+        <div
+          role="alert"
+          className="grid gap-2 rounded-lg border border-destructive/50 p-3 text-sm"
+        >
+          <p>
+            アカウントに保存した設定を読み込めませんでした。いまはこのブラウザの設定を表示しています。「保存」を押すと、この内容をアカウントに保存します。
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="justify-self-start"
+            onClick={() => void sync.reload()}
+          >
+            もう一度読み込む
+          </Button>
+        </div>
+      )}
       <form
         className="grid gap-4"
         onSubmit={async (event) => {
@@ -141,10 +170,12 @@ function WritingSettings({ synced }: { synced: boolean }) {
           setSavedAi(ai);
           setSaved(true);
           setSyncError("");
-          if (!synced) return;
+          if (sync.status === "local" || sync.status === "loading") return;
           // The browser already has the new values, so a failure here leaves them working.
           try {
             await pushSettings();
+            // After a failed first read, a save that goes through brings the sync back.
+            if (sync.status === "failed") sync.markSynced();
           } catch (error) {
             setSyncError(
               (error instanceof Error ? error.message : "") +
@@ -262,18 +293,14 @@ export function SettingsPage({
   user,
   previewLayout,
   onPreviewLayoutChange,
-  settingsSynced,
-  settingsRevision,
+  settingsSync,
   onRepositorySelected,
   onBack,
 }: {
   user: SettingsUser | null;
   previewLayout: PreviewLayout;
   onPreviewLayoutChange: (layout: PreviewLayout) => void;
-  /** Whether the writing settings are kept on the server too. */
-  settingsSynced: boolean;
-  /** Changes when the server's settings were read into the browser, so the form starts over from them. */
-  settingsRevision: number;
+  settingsSync: SettingsSync;
   onRepositorySelected: () => Promise<void>;
   onBack: () => void;
 }) {
@@ -306,7 +333,7 @@ export function SettingsPage({
         previewLayout={previewLayout}
         onPreviewLayoutChange={onPreviewLayoutChange}
       />
-      <WritingSettings key={settingsRevision} synced={settingsSynced} />
+      <WritingSettings key={settingsSync.revision} sync={settingsSync} />
       {user?.repo && (
         <Section id="settings-repository" title="リポジトリ設定">
           <div className="grid gap-2 text-sm">

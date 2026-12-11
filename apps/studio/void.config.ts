@@ -2,7 +2,7 @@ import { defineConfig } from "void/config";
 import { apiRateLimits } from "./src/cloud/rate-limit.ts";
 
 export default defineConfig({
-  // `SETTINGS_KV` holds the users' saved settings; Void creates the namespace on the first deploy.
+  // `SETTINGS_KV` is the namespace behind `void/kv` (src/cloud/user-settings.ts); Void creates it on the first deploy.
   // `OAUTH_KV` is the provider's and stays pinned under `cloudflare.kv_namespaces`.
   inference: { appType: "void", bindings: { kv: "SETTINGS_KV" } },
   worker: {

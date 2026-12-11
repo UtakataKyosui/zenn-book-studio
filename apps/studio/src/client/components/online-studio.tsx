@@ -18,11 +18,13 @@ const settingsState = { studio: "settings" };
 
 export function OnlineStudio() {
   const session = useQuery({ queryKey: ["session"], queryFn: api.session, retry: false });
+  const queryClient = useQueryClient();
   // Only the online Worker keeps settings for a signed-in user; the local CLI keeps them in the browser.
   const syncedLogin =
     session.data?.online && !session.data.local ? (session.data.login ?? null) : null;
+  const settingsSyncKey = ["settings-sync", syncedLogin];
   const settingsSync = useQuery({
-    queryKey: ["settings-sync", syncedLogin],
+    queryKey: settingsSyncKey,
     enabled: syncedLogin !== null,
     queryFn: async () => {
       await pullSettings();
@@ -54,7 +56,6 @@ export function OnlineStudio() {
       // The selected layout still works for the current session.
     }
   }
-  const queryClient = useQueryClient();
   async function onRepositorySelected() {
     // Unmount the old editor and its unload guard before loading the new workspace.
     setResetting(true);
@@ -90,8 +91,22 @@ export function OnlineStudio() {
       user={user}
       previewLayout={previewLayout}
       onPreviewLayoutChange={changePreviewLayout}
-      settingsSynced={syncing}
-      settingsRevision={settingsSync.dataUpdatedAt}
+      settingsSync={{
+        status:
+          syncedLogin === null
+            ? "local"
+            : settingsSync.isSuccess
+              ? "synced"
+              : settingsSync.isError
+                ? "failed"
+                : "loading",
+        revision: settingsSync.dataUpdatedAt,
+        reload: async () => {
+          await settingsSync.refetch();
+        },
+        // A save that reached the server shows the connection works, so later changes sync.
+        markSynced: () => queryClient.setQueryData(settingsSyncKey, true),
+      }}
       onRepositorySelected={onRepositorySelected}
       onBack={() => setSettingsOpen(false)}
     />

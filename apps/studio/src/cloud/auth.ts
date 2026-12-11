@@ -19,14 +19,6 @@ export interface CloudEnv extends RateLimitEnv {
   /** `report-only` reports Content-Security-Policy violations without blocking; otherwise it is enforced. */
   CSP_MODE?: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
-  /** KV namespace of the users' saved settings (`inference.bindings.kv` in void.config.ts). Absent in local development and tests. */
-  SETTINGS_KV?: SettingsStore;
-}
-
-/** The part of a KV namespace that the settings use. */
-export interface SettingsStore {
-  get(key: string, type: "json"): Promise<unknown>;
-  put(key: string, value: string): Promise<void>;
 }
 
 export interface Session {
