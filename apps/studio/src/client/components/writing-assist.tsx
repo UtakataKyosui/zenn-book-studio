@@ -24,6 +24,7 @@ import {
   resolveWritingModel,
   workersAiUsable,
 } from "@/lib/writing-model";
+import { setWritingModel, writingModel } from "@/lib/writing-settings";
 import type { WritingStage } from "../../shared/writing-progress";
 
 type WritingRequest = z.input<typeof GenerateWritingSuggestionBody>;
@@ -65,24 +66,14 @@ const providers = {
   "workers-ai": { label: "Cloudflare Workers AI" },
 } as const;
 
-const modelKey = "zenn-studio:writing-model";
-
 /** The model the writer chose last time, if it is still one of ours. */
 function rememberedModel() {
-  try {
-    const stored = localStorage.getItem(modelKey);
-    return stored && stored in models ? (stored as Model) : null;
-  } catch {
-    return null;
-  }
+  const stored = writingModel();
+  return stored && stored in models ? (stored as Model) : null;
 }
 
 function rememberModel(model: Model) {
-  try {
-    localStorage.setItem(modelKey, model);
-  } catch {
-    /* Private windows may refuse storage; the choice then lasts for this dialog only. */
-  }
+  setWritingModel(model);
 }
 
 const efforts: Record<Effort | "", string> = {

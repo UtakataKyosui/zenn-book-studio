@@ -66,6 +66,8 @@ export const getUserSettingsResponseSettingsOneNotationRulesItemMax = 200;
 
 export const getUserSettingsResponseSettingsOneNotationRulesMax = 200;
 
+export const getUserSettingsResponseSettingsOneWritingModelMax = 100;
+
 export const GetUserSettingsResponse = zod.object({
   settings: zod.union([
     zod
@@ -97,6 +99,13 @@ export const GetUserSettingsResponse = zod.object({
           .describe(
             "How the preview opens on a wide screen. Absent in entries saved before it was added.",
           ),
+        writingModel: zod
+          .string()
+          .max(getUserSettingsResponseSettingsOneWritingModelMax)
+          .optional()
+          .describe(
+            "The AI model the writing assistant starts with, such as `anthropic/claude-sonnet-5-5`. Absent until the writer picks one. The browser ignores an id it no longer offers.",
+          ),
       })
       .describe(
         "The settings that follow a signed-in user between browsers. Stored in KV under the GitHub user ID.",
@@ -117,6 +126,8 @@ export const updateUserSettingsBodySettingsNotationRulesItemMin = 1;
 export const updateUserSettingsBodySettingsNotationRulesItemMax = 200;
 
 export const updateUserSettingsBodySettingsNotationRulesMax = 200;
+
+export const updateUserSettingsBodySettingsWritingModelMax = 100;
 
 export const UpdateUserSettingsBody = zod.object({
   settings: zod
@@ -148,6 +159,13 @@ export const UpdateUserSettingsBody = zod.object({
         .describe(
           "How the preview opens on a wide screen. Absent in entries saved before it was added.",
         ),
+      writingModel: zod
+        .string()
+        .max(updateUserSettingsBodySettingsWritingModelMax)
+        .optional()
+        .describe(
+          "The AI model the writing assistant starts with, such as `anthropic/claude-sonnet-5-5`. Absent until the writer picks one. The browser ignores an id it no longer offers.",
+        ),
     })
     .describe(
       "The settings that follow a signed-in user between browsers. Stored in KV under the GitHub user ID.",
@@ -163,6 +181,8 @@ export const updateUserSettingsResponseSettingsNotationRulesItemMin = 1;
 export const updateUserSettingsResponseSettingsNotationRulesItemMax = 200;
 
 export const updateUserSettingsResponseSettingsNotationRulesMax = 200;
+
+export const updateUserSettingsResponseSettingsWritingModelMax = 100;
 
 export const UpdateUserSettingsResponse = zod.object({
   settings: zod
@@ -193,6 +213,13 @@ export const UpdateUserSettingsResponse = zod.object({
         .optional()
         .describe(
           "How the preview opens on a wide screen. Absent in entries saved before it was added.",
+        ),
+      writingModel: zod
+        .string()
+        .max(updateUserSettingsResponseSettingsWritingModelMax)
+        .optional()
+        .describe(
+          "The AI model the writing assistant starts with, such as `anthropic/claude-sonnet-5-5`. Absent until the writer picks one. The browser ignores an id it no longer offers.",
         ),
     })
     .describe(

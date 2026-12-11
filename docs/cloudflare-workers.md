@@ -89,12 +89,12 @@ App側で「Expire user authorization tokens」を無効にしていると、更
 
 リモートMCPの認可サーバー（[`@cloudflare/workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider)）のために、`apps/studio/void.config.ts` に次を宣言しています。
 
-| 項目                                                    | 内容                                                                                      |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `middleware/01.worker.ts`                               | OAuthプロバイダーを前に置いたエントリです。Origin・認証・レート制限の検査もここで行います |
-| `kv_namespaces` の `OAUTH_KV`                           | プロバイダーが登録済みクライアント・認可・トークンを保存するKV namespace                  |
-| `inference.bindings.kv` の `SETTINGS_KV`                | 設定ページの「執筆時設定」を、GitHubのユーザーIDごとに保存するKV namespace                |
-| `compatibility_flags` の `global_fetch_strictly_public` | CIMD（Client ID Metadata Document）のURLをWorkerから取得するために必要です                |
+| 項目                                                    | 内容                                                                                                                 |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `middleware/01.worker.ts`                               | OAuthプロバイダーを前に置いたエントリです。Origin・認証・レート制限の検査もここで行います                            |
+| `kv_namespaces` の `OAUTH_KV`                           | プロバイダーが登録済みクライアント・認可・トークンを保存するKV namespace                                             |
+| `inference.bindings.kv` の `SETTINGS_KV`                | 設定ページの「執筆時設定」、プレビューの配置、AI文章支援の既定モデルを、GitHubのユーザーIDごとに保存するKV namespace |
+| `compatibility_flags` の `global_fetch_strictly_public` | CIMD（Client ID Metadata Document）のURLをWorkerから取得するために必要です                                           |
 
 - `OAUTH_KV` は `id` を指定していないため、デプロイが初回にnamespaceを作成します。
   2回目以降は、デプロイ済みのWorkerにある同名のバインディングのnamespaceを引き継ぎます。

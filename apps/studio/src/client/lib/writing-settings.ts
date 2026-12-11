@@ -1,3 +1,4 @@
+import { GenerateWritingSuggestionBody } from "../../shared/api.zod";
 import type { UserSettings } from "../../shared/user-settings";
 import { formatNotationRules, parseNotationRules, type NotationRule } from "./unify-notation";
 
@@ -20,6 +21,7 @@ const autofixKey = "zenn-studio:autofix-on-save";
 const saveCheckKey = "zenn-studio:save-check";
 const aiOnSaveKey = "zenn-studio:ai-check-on-save";
 const previewLayoutKey = "zenn-studio.preview-layout";
+const writingModelKey = "zenn-studio:writing-model";
 
 /** A term is one line of text that can sit between backticks as it is. */
 export function parseTerms(text: string): string[] {
@@ -152,9 +154,28 @@ export function setPreviewLayout(value: PreviewLayout) {
   notify();
 }
 
+/** The AI model the writer chose last time. The caller checks that it is still offered. */
+export function writingModel(): string | null {
+  try {
+    return localStorage.getItem(writingModelKey);
+  } catch {
+    return null;
+  }
+}
+
+export function setWritingModel(value: string) {
+  try {
+    localStorage.setItem(writingModelKey, value);
+  } catch {
+    /* See setWrapTerms. */
+  }
+  notify();
+}
+
 /** Every setting the server keeps for the signed-in user, as the browser holds it now. */
 export function collectUserSettings(): UserSettings {
   const rules = notationRules();
+  const model = writingModel();
   return {
     wrapTerms: wrapTerms(),
     notationRules: rules.length ? formatNotationRules(rules).split("\n") : [],
@@ -162,6 +183,7 @@ export function collectUserSettings(): UserSettings {
     saveCheckOnSave: saveCheckOnSave(),
     aiCheckOnSave: aiCheckOnSave(),
     previewLayout: previewLayout(),
+    ...(model ? { writingModel: model } : {}),
   };
 }
 
@@ -176,6 +198,13 @@ export function applyUserSettings(settings: UserSettings) {
     setAiCheckOnSave(settings.aiCheckOnSave);
     // Entries saved before the layout was added have none; the browser's choice stays.
     if (settings.previewLayout) setPreviewLayout(settings.previewLayout);
+    // An id this build no longer offers is ignored, so the browser's own choice survives.
+    if (
+      settings.writingModel &&
+      GenerateWritingSuggestionBody.shape.model.safeParse(settings.writingModel).success
+    ) {
+      setWritingModel(settings.writingModel);
+    }
   } finally {
     applying = false;
   }
@@ -190,6 +219,7 @@ export function hasCustomSettings() {
     !now.autofixOnSave ||
     !now.saveCheckOnSave ||
     now.aiCheckOnSave ||
-    now.previewLayout !== "modal"
+    now.previewLayout !== "modal" ||
+    now.writingModel !== undefined
   );
 }
