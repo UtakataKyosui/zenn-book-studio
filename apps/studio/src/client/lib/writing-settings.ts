@@ -1,3 +1,4 @@
+import { GenerateWritingSuggestionBody } from "../../shared/api.zod";
 import type { UserSettings } from "../../shared/user-settings";
 import { formatNotationRules, parseNotationRules, type NotationRule } from "./unify-notation";
 
@@ -197,7 +198,13 @@ export function applyUserSettings(settings: UserSettings) {
     setAiCheckOnSave(settings.aiCheckOnSave);
     // Entries saved before the layout was added have none; the browser's choice stays.
     if (settings.previewLayout) setPreviewLayout(settings.previewLayout);
-    if (settings.writingModel) setWritingModel(settings.writingModel);
+    // An id this build no longer offers is ignored, so the browser's own choice survives.
+    if (
+      settings.writingModel &&
+      GenerateWritingSuggestionBody.shape.model.safeParse(settings.writingModel).success
+    ) {
+      setWritingModel(settings.writingModel);
+    }
   } finally {
     applying = false;
   }

@@ -69,6 +69,8 @@ test("AIの既定モデルも保存対象で、保存値がなければブラウ
   expect(hasCustomSettings()).toBe(true);
   applyUserSettings({ ...collectUserSettings(), writingModel: "anthropic/claude-opus-5-5" });
   expect(writingModel()).toBe("anthropic/claude-opus-5-5");
+  applyUserSettings({ ...collectUserSettings(), writingModel: "retired/unknown-model" });
+  expect(writingModel()).toBe("anthropic/claude-opus-5-5");
   const { writingModel: _omitted, ...old } = { ...collectUserSettings() };
   applyUserSettings(old);
   expect(writingModel()).toBe("anthropic/claude-opus-5-5");
