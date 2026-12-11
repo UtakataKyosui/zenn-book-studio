@@ -516,11 +516,7 @@ textarea {
 .editor-column .vditor-surface .vditor {
   height: 100% !important;
 }
-/* The counter sits in the bottom-right corner; open its tooltip leftwards and above so the
-   surface's overflow clipping never cuts it off. */
-.editor-column .vditor-counter {
-  right: 0.75rem;
-}
+/* The counter sits in the toolbar; keep its tooltip on one line. */
 .editor-column .vditor-counter.vditor-tooltipped::after {
   white-space: nowrap;
 }
