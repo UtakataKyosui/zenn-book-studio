@@ -1,3 +1,4 @@
+import { formatNotationRules, parseNotationRules } from "@/lib/unify-notation";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PreviewLayout } from "@/components/live-zenn-preview";
@@ -13,7 +14,9 @@ import {
   setSaveCheckOnSave,
   parseTerms,
   setAutofixOnSave,
+  setNotationRules,
   setWrapTerms,
+  notationRules,
   wrapTerms,
 } from "@/lib/writing-settings";
 
@@ -93,16 +96,22 @@ function DisplaySettings({
 
 function WritingSettings() {
   const [savedTerms, setSavedTerms] = useState(() => wrapTerms().join("\n"));
+  const [savedNotation, setSavedNotation] = useState(() => formatNotationRules(notationRules()));
   const [savedAutofix, setSavedAutofix] = useState(autofixOnSave);
   const [savedCheck, setSavedCheck] = useState(saveCheckOnSave);
   const [savedAi, setSavedAi] = useState(aiCheckOnSave);
   const [terms, setTerms] = useState(savedTerms);
+  const [notation, setNotation] = useState(savedNotation);
   const [autofix, setAutofix] = useState(savedAutofix);
   const [check, setCheck] = useState(savedCheck);
   const [ai, setAi] = useState(savedAi);
   const [saved, setSaved] = useState(false);
   const dirty =
-    terms !== savedTerms || autofix !== savedAutofix || check !== savedCheck || ai !== savedAi;
+    terms !== savedTerms ||
+    notation !== savedNotation ||
+    autofix !== savedAutofix ||
+    check !== savedCheck ||
+    ai !== savedAi;
   return (
     <Section id="settings-writing" title="執筆時設定">
       <form
@@ -111,12 +120,17 @@ function WritingSettings() {
           event.preventDefault();
           const normalized = parseTerms(terms);
           setWrapTerms(normalized);
+          const rules = parseNotationRules(notation);
+          setNotationRules(rules);
           setAutofixOnSave(autofix);
           setSaveCheckOnSave(check);
           setAiCheckOnSave(ai);
           const text = normalized.join("\n");
           setTerms(text);
           setSavedTerms(text);
+          const notationText = formatNotationRules(rules);
+          setNotation(notationText);
+          setSavedNotation(notationText);
           setSavedAutofix(autofix);
           setSavedCheck(check);
           setSavedAi(ai);
@@ -139,6 +153,26 @@ function WritingSettings() {
           <p className="text-sm text-muted-foreground">
             1 行に 1 語を書きます。保存するとき、本文にあるこれらの語を `Agentic Coding`
             のようにインラインコードで囲みます。コードブロックやすでに囲んだ語は変えません。この設定はこのブラウザにだけ保存します。
+          </p>
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="notation-rules">保存時に統一する表記ゆれ</Label>
+          <textarea
+            id="notation-rules"
+            className="min-h-28 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm"
+            spellCheck={false}
+            placeholder={"サーバ → サーバー\nユーザ → ユーザー"}
+            value={notation}
+            onChange={(event) => {
+              setNotation(event.target.value);
+              setSaved(false);
+            }}
+          />
+          <p className="text-sm text-muted-foreground">
+            1 行に 1 件、「揺れた表記 → 使う表記」の形で書きます（-&gt;
+            も使えます）。保存するとき、本文にある揺れた表記を使う表記に直します。コードブロックとインラインコードの中は変えません。使う表記を含む語（「サーバ
+            →
+            サーバー」のときの「サーバー」）はそのままです。この設定はこのブラウザにだけ保存します。
           </p>
         </div>
         <div className="grid gap-2">

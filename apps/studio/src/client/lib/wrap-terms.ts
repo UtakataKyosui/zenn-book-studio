@@ -34,7 +34,7 @@ export function findTerms(text: string, terms: string[]): TermMatch[] {
   return found;
 }
 
-interface RuleContext {
+export interface RuleContext {
   Syntax: { Str: string };
   RuleError: new (message: string, options: { padding: unknown; fix: unknown }) => unknown;
   report: (node: unknown, error: unknown) => void;
@@ -44,7 +44,7 @@ interface RuleContext {
   getSource: (node?: unknown) => string;
 }
 
-interface StrNode {
+export interface StrNode {
   value: string;
   range: [number, number];
 }

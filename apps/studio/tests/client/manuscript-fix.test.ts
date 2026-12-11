@@ -3,6 +3,7 @@ import { fixManuscript } from "../../src/client/lib/manuscript-linter.ts";
 import { TextlintKernel, type TextlintKernelRule } from "@textlint/kernel";
 import markdown from "@textlint/textlint-plugin-markdown";
 import { findTerms, wrapTermsRule, wrapTermsRuleId } from "../../src/client/lib/wrap-terms.ts";
+import { findVariants, parseNotationRules } from "../../src/client/lib/unify-notation.ts";
 import { parseTerms } from "../../src/client/lib/writing-settings.ts";
 
 // The plugin mixes module.exports with Babel's exports.default.
@@ -145,4 +146,71 @@ test("details のタイトルを守るのは囲みのルール自身で、Lint �
     ],
   });
   expect(result.output).toBe(":::details Agentic Coding\n`Agentic Coding`\n:::\n");
+});
+
+const rule = (from: string, to: string) => ({ from, to });
+
+test("表記ゆれのルールは 1 行 1 件で読み、不正な行と重複を除く", () => {
+  expect(
+    parseNotationRules(
+      "サーバ → サーバー\nユーザ->ユーザー\nフォルダ => ディレクトリ\n矢印なし\n→ だけ\nA → A\nサーバ → 別\n`x` → y\nA → B → C",
+    ),
+  ).toEqual([
+    rule("サーバ", "サーバー"),
+    rule("ユーザ", "ユーザー"),
+    rule("フォルダ", "ディレクトリ"),
+  ]);
+});
+
+test("使う表記を含む語は、揺れた表記として直さない", () => {
+  expect(findVariants("サーバとサーバーとサーバサイド", [rule("サーバ", "サーバー")])).toEqual([
+    { start: 0, from: "サーバ", to: "サーバー" },
+    { start: 9, from: "サーバ", to: "サーバー" },
+  ]);
+});
+
+test("表記ゆれを本文だけ統一し、コードブロックとインラインコードは変えない", async () => {
+  const source = [
+    "---",
+    "title: サーバの話",
+    "---",
+    "",
+    "サーバを起動する。`サーバ`はそのまま。サーバーも正しい。",
+    "",
+    "```text",
+    "サーバ",
+    "```",
+    "",
+    ":::details サーバの詳細",
+    "ユーザが見る",
+    ":::",
+    "",
+  ].join("\n");
+  const result = await fixManuscript(source, none, {
+    terms: [],
+    notation: [rule("サーバ", "サーバー"), rule("ユーザ", "ユーザー")],
+    autofix: false,
+  });
+  expect(result.source).toBe(
+    source.replace("\nサーバを起動", "\nサーバーを起動").replace("ユーザが", "ユーザーが"),
+  );
+  // The `:::details` title line is on the repository's allowlist, so it stays as typed.
+  expect(result.unified).toBe(2);
+  expect(result.wrapped).toBe(0);
+});
+
+test("表記ゆれのルールがなければ原稿を変えない", async () => {
+  const source = "# 題\n\nサーバを起動する。\n";
+  const result = await fixManuscript(source, none, { terms: [], notation: [], autofix: false });
+  expect(result).toMatchObject({ source, unified: 0 });
+});
+
+test("統一してから語を囲む", async () => {
+  const result = await fixManuscript("# 題\n\nサーバを使う。\n", none, {
+    terms: ["サーバー"],
+    notation: [rule("サーバ", "サーバー")],
+    autofix: false,
+  });
+  expect(result.source).toBe("# 題\n\n`サーバー`を使う。\n");
+  expect(result).toMatchObject({ unified: 1, wrapped: 1 });
 });
