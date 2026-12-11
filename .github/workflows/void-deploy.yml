@@ -39,22 +39,24 @@ jobs:
           key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
       - run: vp run @utakatakyosui/zenn-book-studio#build:worker
       - name: Deploy
-        # Void stops with "another Cloudflare operation superseded this deployment" when Cloudflare
-        # changes the Worker's deployment while Void activates the new version. Void restores the
-        # active version and asks for a retry from fresh deployment status, so that one error is
-        # retried once. Any other failure fails the job at once.
+        # Cloudflare's deployment list lags behind its writes, so Void sometimes stops with "another
+        # Cloudflare operation superseded this deployment" although its version went live (the log
+        # then shows the new version as active), cannot read the Worker for a moment, or rejects a version upload with code 10021 (the same
+        # build uploaded cleanly on the next try). Void leaves
+        # production on a working version either way and asks for a retry from fresh status, so those
+        # errors are retried up to twice more. Any other failure fails the job at once.
         run: |
           set -o pipefail
-          deploy() { vp run @utakatakyosui/zenn-book-studio#deploy:cloudflare 2>&1 | tee "$RUNNER_TEMP/deploy.log"; }
-          if ! deploy; then
-            if grep -q "another Cloudflare operation superseded this deployment" "$RUNNER_TEMP/deploy.log"; then
-              echo "::warning::Cloudflare superseded the deployment. Retrying once from fresh deployment status."
-              sleep 30
-              deploy
+          log="$RUNNER_TEMP/deploy.log"
+          for attempt in 1 2 3; do
+            vp run @utakatakyosui/zenn-book-studio#deploy:cloudflare 2>&1 | tee "$log" && exit 0
+            if [ "$attempt" -lt 3 ] && grep -qE "another Cloudflare operation superseded this deployment|Could not verify existing Cloudflare Worker|version upload failed \(400\) \[code: 10021\]" "$log"; then
+              echo "::warning::Cloudflare deployment state was not stable (attempt $attempt of 3). Retrying from fresh deployment status."
+              sleep 60
             else
               exit 1
             fi
-          fi
+          done
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
