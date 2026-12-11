@@ -5,6 +5,7 @@ import {
   hasCustomSettings,
   onWritingSettingsChange,
   setAiCheckOnSave,
+  setPreviewLayout,
 } from "../../src/client/lib/writing-settings.ts";
 
 beforeEach(() => {
@@ -24,6 +25,7 @@ test("何も設定していないブラウザは初期値で、サーバーに�
     autofixOnSave: true,
     saveCheckOnSave: true,
     aiCheckOnSave: false,
+    previewLayout: "modal",
   });
   expect(hasCustomSettings()).toBe(false);
 });
@@ -37,11 +39,25 @@ test("サーバーの設定を取り込むと、そのまま読み出せ、変�
     autofixOnSave: false,
     saveCheckOnSave: false,
     aiCheckOnSave: true,
+    previewLayout: "side" as const,
   };
   applyUserSettings(settings);
   expect(collectUserSettings()).toEqual(settings);
   expect(hasCustomSettings()).toBe(true);
   expect(notified).toBe(0);
+});
+
+test("プレビューの配置だけが違っても、サーバーに送るものがあると数える", () => {
+  expect(hasCustomSettings()).toBe(false);
+  setPreviewLayout("side");
+  expect(hasCustomSettings()).toBe(true);
+});
+
+test("配置のない保存値を取り込んでも、ブラウザの配置は変わらない", () => {
+  setPreviewLayout("side");
+  const { previewLayout: _omitted, ...old } = { ...collectUserSettings() };
+  applyUserSettings(old);
+  expect(collectUserSettings().previewLayout).toBe("side");
 });
 
 test("画面での変更は通知され、取り込みのあとでも通知が止まったままにならない", () => {

@@ -52,49 +52,6 @@ function SaveRow({ dirty, saved }: { dirty: boolean; saved: boolean }) {
   );
 }
 
-function DisplaySettings({
-  previewLayout,
-  onPreviewLayoutChange,
-}: {
-  previewLayout: PreviewLayout;
-  onPreviewLayoutChange: (layout: PreviewLayout) => void;
-}) {
-  const [layout, setLayout] = useState(previewLayout);
-  const [saved, setSaved] = useState(false);
-  return (
-    <Section id="settings-display" title="表示設定">
-      <form
-        className="grid gap-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onPreviewLayoutChange(layout);
-          setSaved(true);
-        }}
-      >
-        <div className="grid gap-2">
-          <Label htmlFor="preview-layout">PCでのプレビュー</Label>
-          <select
-            id="preview-layout"
-            className="native-select w-full"
-            value={layout}
-            onChange={(event) => {
-              setLayout(event.currentTarget.value === "side" ? "side" : "modal");
-              setSaved(false);
-            }}
-          >
-            <option value="modal">モーダルで表示</option>
-            <option value="side">執筆欄の右横に常時表示</option>
-          </select>
-          <p className="text-sm text-muted-foreground">
-            画面の幅が1024px以上のときの表示方法です。これより狭い画面ではモーダルで表示します。
-          </p>
-        </div>
-        <SaveRow dirty={layout !== previewLayout} saved={saved} />
-      </form>
-    </Section>
-  );
-}
-
 /** How the writing settings are kept on the server; see `OnlineStudio`. */
 export type SettingsSync = {
   /** `local`: this app keeps them in the browser only. `failed`: the first read from the server failed. */
@@ -105,8 +62,116 @@ export type SettingsSync = {
   markSynced: () => void;
 };
 
+/** The line that says where a setting is kept. */
+function storedIn(sync: SettingsSync) {
+  return sync.status === "synced"
+    ? "この設定はアカウントに保存し、ほかのブラウザでも使います。"
+    : "この設定はこのブラウザにだけ保存します。";
+}
+
+/**
+ * Sends the browser's settings to the server after a save. Returns the message to show when that
+ * fails, or an empty string. The browser already has the new values, so a failure leaves them working.
+ */
+async function saveToServer(sync: SettingsSync) {
+  if (sync.status === "local" || sync.status === "loading") return "";
+  try {
+    await pushSettings();
+    // After a failed first read, a save that goes through brings the sync back.
+    if (sync.status === "failed") sync.markSynced();
+    return "";
+  } catch (error) {
+    return (
+      (error instanceof Error ? error.message : "") +
+      " このブラウザには保存しました。サーバーへの保存はもう一度「保存」を押してください。"
+    );
+  }
+}
+
+/** Says why the form is locked, or that the first read from the server failed. */
+function SyncNotice({ sync }: { sync: SettingsSync }) {
+  if (sync.status === "loading")
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        アカウントに保存した設定を読み込んでいます…
+      </p>
+    );
+  if (sync.status !== "failed") return null;
+  return (
+    <div role="alert" className="grid gap-2 rounded-lg border border-destructive/50 p-3 text-sm">
+      <p>
+        アカウントに保存した設定を読み込めませんでした。いまはこのブラウザの設定を表示しています。「保存」を押すと、この内容をアカウントに保存します。
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        className="justify-self-start"
+        onClick={() => void sync.reload()}
+      >
+        もう一度読み込む
+      </Button>
+    </div>
+  );
+}
+
+function DisplaySettings({
+  previewLayout,
+  onPreviewLayoutChange,
+  sync,
+}: {
+  previewLayout: PreviewLayout;
+  onPreviewLayoutChange: (layout: PreviewLayout) => void;
+  sync: SettingsSync;
+}) {
+  const [layout, setLayout] = useState(previewLayout);
+  const [saved, setSaved] = useState(false);
+  const [syncError, setSyncError] = useState("");
+  return (
+    <Section id="settings-display" title="表示設定">
+      <form
+        className="grid gap-4"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          onPreviewLayoutChange(layout);
+          setSaved(true);
+          const error = await saveToServer(sync);
+          setSyncError(error);
+          if (error) setSaved(false);
+        }}
+      >
+        <fieldset disabled={sync.status === "loading"} className="grid min-w-0 gap-4">
+          <div className="grid gap-2">
+            <Label htmlFor="preview-layout">PCでのプレビュー</Label>
+            <select
+              id="preview-layout"
+              className="native-select w-full"
+              value={layout}
+              onChange={(event) => {
+                setLayout(event.currentTarget.value === "side" ? "side" : "modal");
+                setSaved(false);
+              }}
+            >
+              <option value="modal">モーダルで表示</option>
+              <option value="side">執筆欄の右横に常時表示</option>
+            </select>
+            <p className="text-sm text-muted-foreground">
+              画面の幅が1024px以上のときの表示方法です。これより狭い画面ではモーダルで表示します。
+              {storedIn(sync)}
+            </p>
+          </div>
+          {syncError && (
+            <p role="alert" className="text-sm text-destructive">
+              {syncError}
+            </p>
+          )}
+          <SaveRow dirty={layout !== previewLayout || syncError !== ""} saved={saved} />
+        </fieldset>
+      </form>
+    </Section>
+  );
+}
+
 function WritingSettings({ sync }: { sync: SettingsSync }) {
-  const synced = sync.status === "synced";
   const [savedTerms, setSavedTerms] = useState(() => wrapTerms().join("\n"));
   const [savedNotation, setSavedNotation] = useState(() => formatNotationRules(notationRules()));
   const [savedAutofix, setSavedAutofix] = useState(autofixOnSave);
@@ -119,9 +184,6 @@ function WritingSettings({ sync }: { sync: SettingsSync }) {
   const [ai, setAi] = useState(savedAi);
   const [saved, setSaved] = useState(false);
   const [syncError, setSyncError] = useState("");
-  const storedIn = synced
-    ? "この設定はアカウントに保存し、ほかのブラウザでも使います。"
-    : "この設定はこのブラウザにだけ保存します。";
   const dirty =
     terms !== savedTerms ||
     notation !== savedNotation ||
@@ -130,29 +192,6 @@ function WritingSettings({ sync }: { sync: SettingsSync }) {
     ai !== savedAi;
   return (
     <Section id="settings-writing" title="執筆時設定">
-      {sync.status === "loading" && (
-        <p role="status" className="text-sm text-muted-foreground">
-          アカウントに保存した設定を読み込んでいます…
-        </p>
-      )}
-      {sync.status === "failed" && (
-        <div
-          role="alert"
-          className="grid gap-2 rounded-lg border border-destructive/50 p-3 text-sm"
-        >
-          <p>
-            アカウントに保存した設定を読み込めませんでした。いまはこのブラウザの設定を表示しています。「保存」を押すと、この内容をアカウントに保存します。
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            className="justify-self-start"
-            onClick={() => void sync.reload()}
-          >
-            もう一度読み込む
-          </Button>
-        </div>
-      )}
       <form
         className="grid gap-4"
         onSubmit={async (event) => {
@@ -174,20 +213,9 @@ function WritingSettings({ sync }: { sync: SettingsSync }) {
           setSavedCheck(check);
           setSavedAi(ai);
           setSaved(true);
-          setSyncError("");
-          if (sync.status === "local" || sync.status === "loading") return;
-          // The browser already has the new values, so a failure here leaves them working.
-          try {
-            await pushSettings();
-            // After a failed first read, a save that goes through brings the sync back.
-            if (sync.status === "failed") sync.markSynced();
-          } catch (error) {
-            setSyncError(
-              (error instanceof Error ? error.message : "") +
-                " このブラウザには保存しました。サーバーへの保存はもう一度「保存」を押してください。",
-            );
-            setSaved(false);
-          }
+          const error = await saveToServer(sync);
+          setSyncError(error);
+          if (error) setSaved(false);
         }}
       >
         {/* The server's settings replace the browser's when they arrive; edits made before then would be lost. */}
@@ -208,7 +236,7 @@ function WritingSettings({ sync }: { sync: SettingsSync }) {
             <p className="text-sm text-muted-foreground">
               1 行に 1 語を書きます。保存するとき、本文にあるこれらの語を `Agentic Coding`
               のようにインラインコードで囲みます。コードブロックやすでに囲んだ語は変えません。
-              {storedIn}
+              {storedIn(sync)}
             </p>
           </div>
           <div className="grid gap-2">
@@ -227,7 +255,7 @@ function WritingSettings({ sync }: { sync: SettingsSync }) {
             <p className="text-sm text-muted-foreground">
               1 行に 1 件、「揺れた表記 → 使う表記」の形で書きます（-&gt;
               も使えます）。保存するとき、本文にある揺れた表記を使う表記に直します。コードブロックとインラインコードの中は変えません。使う表記を含む語（「サーバ
-              → サーバー」のときの「サーバー」）はそのままです。{storedIn}
+              → サーバー」のときの「サーバー」）はそのままです。{storedIn(sync)}
             </p>
           </div>
           <div className="grid gap-2">
@@ -337,9 +365,12 @@ export function SettingsPage({
           </p>
         </div>
       </header>
+      <SyncNotice sync={settingsSync} />
       <DisplaySettings
+        key={settingsSync.revision}
         previewLayout={previewLayout}
         onPreviewLayoutChange={onPreviewLayoutChange}
+        sync={settingsSync}
       />
       <WritingSettings key={settingsSync.revision} sync={settingsSync} />
       {user?.repo && (

@@ -378,7 +378,7 @@ Typst・typst.tsはApache-2.0、NotoフォントはSIL Open Font License 1.1で�
 
 ## GitHub Actionsからのデプロイ
 
-`worker` ジョブが `vp build` でWorkerをビルドします。`main` へのpushでCIが全て成功すると、`deploy` ジョブが `void deploy --platform cloudflare` でProductionへデプロイします。`CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` をリポジトリのSecretに、`CLOUDFLARE_WORKERS_SUBDOMAIN` をリポジトリのVariableに設定してください。`void-deploy.yml` は二重デプロイを避けるため、手動実行（`workflow_dispatch`）だけにしています。
+`worker` ジョブが `vp build` でWorkerをビルドします。`main` へのpushでCIが全て成功すると、`void-deploy.yml` が `workflow_run` で動き、CIが確認した同じコミットを `void deploy --platform cloudflare` でProductionへデプロイします。CIが失敗したコミットはデプロイしません。ドキュメントだけの変更でも、CIが成功すれば再デプロイします。`CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` をリポジトリのSecretに、`CLOUDFLARE_WORKERS_SUBDOMAIN` をリポジトリのVariableに設定してください。手動で動かすときは、Actionsの「Deploy to Cloudflare」から `workflow_dispatch` で実行します。デプロイは `void-deploy.yml` だけが行い、`ci.yml` にはデプロイのジョブを置きません。
 プルリクエストやマージキューではデプロイしません。
 
 GitHubのリポジトリに次を設定します。`deploy` ジョブは `production` Environmentで実行されるため、シークレットはそのEnvironmentに登録します。

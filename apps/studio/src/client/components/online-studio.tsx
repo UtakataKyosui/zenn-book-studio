@@ -11,8 +11,11 @@ import { Studio } from "@/studio";
 import { api } from "@/lib/api";
 import { navigate, useRoute } from "@/lib/route";
 import { pullSettings, startSettingsSync } from "@/lib/settings-sync";
+import {
+  previewLayout as storedPreviewLayout,
+  setPreviewLayout as storePreviewLayout,
+} from "@/lib/writing-settings";
 
-const previewLayoutKey = "zenn-studio.preview-layout";
 /** Marks a settings entry the app pushed, so closing it can go back to the screen behind. */
 const settingsState = { studio: "settings" };
 
@@ -41,20 +44,17 @@ export function OnlineStudio() {
     else navigate({ page: "dashboard" }, { replace: true });
   };
   const [resetting, setResetting] = useState(false);
-  const [previewLayout, setPreviewLayout] = useState<PreviewLayout>(() => {
-    try {
-      return localStorage.getItem(previewLayoutKey) === "side" ? "side" : "modal";
-    } catch {
-      return "modal";
-    }
-  });
+  const [previewLayout, setPreviewLayout] = useState<PreviewLayout>(storedPreviewLayout);
+  // The server's settings are written to the browser when they arrive; show what they set.
+  const [syncedAt, setSyncedAt] = useState(settingsSync.dataUpdatedAt);
+  if (syncedAt !== settingsSync.dataUpdatedAt) {
+    setSyncedAt(settingsSync.dataUpdatedAt);
+    setPreviewLayout(storedPreviewLayout());
+  }
   function changePreviewLayout(next: PreviewLayout) {
     setPreviewLayout(next);
-    try {
-      localStorage.setItem(previewLayoutKey, next);
-    } catch {
-      // The selected layout still works for the current session.
-    }
+    // Also sends it to the server when the settings are synced.
+    storePreviewLayout(next);
   }
   async function onRepositorySelected() {
     // Unmount the old editor and its unload guard before loading the new workspace.

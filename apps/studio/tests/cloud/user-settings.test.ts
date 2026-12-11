@@ -32,6 +32,7 @@ const settings = {
   autofixOnSave: false,
   saveCheckOnSave: true,
   aiCheckOnSave: true,
+  previewLayout: "side",
 };
 
 beforeEach(() => {
@@ -89,12 +90,19 @@ test("設定の形が正しくないときは Void の検証が 400 を返し、
     {},
     { settings: { ...settings, wrapTerms: "MCP" } },
     { settings: { ...settings, aiCheckOnSave: "yes" } },
+    { settings: { ...settings, previewLayout: "right" } },
     { settings: { ...settings, wrapTerms: Array.from({ length: 201 }, (_, i) => "t" + i) } },
     { settings: { ...settings, notationRules: ["x".repeat(201)] } },
   ]) {
     assert.equal((await call(PUT, context(account(123), bad))).status, 400);
   }
   assert.equal(store.data.size, 0);
+});
+
+test("プレビューの配置のない古い保存値も、そのまま読める", async () => {
+  const { previewLayout: _omitted, ...old } = settings;
+  store.data.set("settings:v1:123", old);
+  assert.deepEqual(await (await call(GET, context(account(123)))).json(), { settings: old });
 });
 
 test("保存した値が今の形に合わないときは、未保存として返す", async () => {

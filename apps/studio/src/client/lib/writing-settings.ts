@@ -19,6 +19,7 @@ const notationKey = "zenn-studio:notation-rules";
 const autofixKey = "zenn-studio:autofix-on-save";
 const saveCheckKey = "zenn-studio:save-check";
 const aiOnSaveKey = "zenn-studio:ai-check-on-save";
+const previewLayoutKey = "zenn-studio.preview-layout";
 
 /** A term is one line of text that can sit between backticks as it is. */
 export function parseTerms(text: string): string[] {
@@ -130,6 +131,27 @@ export function setSaveCheckOnSave(value: boolean) {
   notify();
 }
 
+export type PreviewLayout = NonNullable<UserSettings["previewLayout"]>;
+
+/** How the preview opens on a wide screen. A modal unless the writer chose the side. */
+export function previewLayout(): PreviewLayout {
+  try {
+    return localStorage.getItem(previewLayoutKey) === "side" ? "side" : "modal";
+  } catch {
+    return "modal";
+  }
+}
+
+export function setPreviewLayout(value: PreviewLayout) {
+  try {
+    if (value === "side") localStorage.setItem(previewLayoutKey, "side");
+    else localStorage.removeItem(previewLayoutKey);
+  } catch {
+    /* See setWrapTerms. */
+  }
+  notify();
+}
+
 /** Every setting the server keeps for the signed-in user, as the browser holds it now. */
 export function collectUserSettings(): UserSettings {
   const rules = notationRules();
@@ -139,6 +161,7 @@ export function collectUserSettings(): UserSettings {
     autofixOnSave: autofixOnSave(),
     saveCheckOnSave: saveCheckOnSave(),
     aiCheckOnSave: aiCheckOnSave(),
+    previewLayout: previewLayout(),
   };
 }
 
@@ -151,6 +174,8 @@ export function applyUserSettings(settings: UserSettings) {
     setAutofixOnSave(settings.autofixOnSave);
     setSaveCheckOnSave(settings.saveCheckOnSave);
     setAiCheckOnSave(settings.aiCheckOnSave);
+    // Entries saved before the layout was added have none; the browser's choice stays.
+    if (settings.previewLayout) setPreviewLayout(settings.previewLayout);
   } finally {
     applying = false;
   }
@@ -164,6 +189,7 @@ export function hasCustomSettings() {
     now.notationRules.length > 0 ||
     !now.autofixOnSave ||
     !now.saveCheckOnSave ||
-    now.aiCheckOnSave
+    now.aiCheckOnSave ||
+    now.previewLayout !== "modal"
   );
 }
