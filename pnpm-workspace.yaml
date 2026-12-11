@@ -43,6 +43,20 @@ catalog:
 overrides:
   vite@*: "catalog:"
   vitest@*: "catalog:"
+  # Minimum fixed versions for transitive dependencies reported by Dependabot.
+  "cross-spawn@>=7.0.0 <7.1.1": ^7.1.1
+  "css-what@>=3.0.0 <8.1.0": ^8.1.0
+  "@esbuild-kit/core-utils>esbuild@<0.25.0": ^0.25.12
+  "glob@<=14.0.5": ^14.0.7
+  "katex@>=0.11.0 <0.18.2": ^0.18.2
+  "minimatch@>=7.0.0 <11.0.10": ^11.0.11
+  # The app does not polyfill crypto. The node-stdlib-browser patch maps it to its empty mock.
+  "node-stdlib-browser@1.3.1>crypto-browserify": "-"
+  "path-to-regexp@>=4.0.0 <6.3.0": ^6.3.0
+  "postcss-selector-parser@<6.1.5": ^6.1.5
+  "sharp@<0.35.5": ^0.35.5
+  "tar@<8.0.2": ^8.0.2
+  "ws@>=8.0.0 <8.23.0": ^8.23.0
 peerDependencyRules:
   allowAny:
     - vite
@@ -61,3 +75,5 @@ permissions:
   # Void ships the `void` and `migrate-vite-cloudflare-to-void` agent skills.
   void:
     skills: true
+patchedDependencies:
+  node-stdlib-browser@1.3.1: patches/node-stdlib-browser@1.3.1.patch

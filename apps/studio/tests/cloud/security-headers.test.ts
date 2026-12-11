@@ -62,7 +62,7 @@ test("the policy forbids framing, plugins and eval", () => {
   assert.ok(!cspDirectives["script-src"].includes("'unsafe-inline'"));
   // The preview frame's remote images and Zenn embeds pass through this policy too.
   assert.ok(cspDirectives["img-src"].includes("https:"));
-  assert.ok(cspDirectives["frame-src"].includes("https://embed.zenn.studio"));
+  assert.deepEqual(cspDirectives["frame-src"], ["'self'", "blob:", "https://embed.zenn.studio"]);
 });
 
 test("the allowed inline script is the installed Vditor icon set", () => {

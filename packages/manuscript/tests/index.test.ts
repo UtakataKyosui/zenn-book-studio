@@ -58,6 +58,19 @@ test("コロンの数で入れ子を閉じ、後の段落を保護しない", ()
   );
 });
 
+test("画像サイズと埋め込みの判定は複数の記法を含む行でも維持する", () => {
+  const sized = "余白 =1、![説明](cover.png =240x150)\n";
+  const ordinary = "![説明](cover.png)\n";
+  expect(protectMarkdown(ordinary + "\n" + sized, "fixture").blocks).toEqual([
+    { id: "zenn-studio-fixture-0", raw: sized },
+  ]);
+  expect(
+    printMarkdown(
+      "前 @[card](https://example.com) ／ @[空](https://) ／ @[code](http://example.org) 後",
+    ),
+  ).toBe("前 card: https://example.com ／ @[空](https://) ／ code: http://example.org 後");
+});
+
 test("CRLFのコードフェンス内を保持し、ファイル名だけを取り除く", () => {
   const source =
     "```md:a.md\r\n:::message\r\nx\r\n:::\r\n```\r\n```ts:src/a.ts\r\nconst x = 1;\r\n```\r\n";
