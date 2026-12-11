@@ -2,7 +2,9 @@ import { defineConfig } from "void/config";
 import { apiRateLimits } from "./src/cloud/rate-limit.ts";
 
 export default defineConfig({
-  inference: { appType: "void", bindings: { kv: false } },
+  // `SETTINGS_KV` is the namespace behind `void/kv` (src/cloud/user-settings.ts); Void creates it on the first deploy.
+  // `OAUTH_KV` is the provider's and stays pinned under `cloudflare.kv_namespaces`.
+  inference: { appType: "void", bindings: { kv: "SETTINGS_KV" } },
   worker: {
     compatibility_date: "2026-11-29",
     // global_fetch_strictly_public: the provider fetches client metadata documents (CIMD).

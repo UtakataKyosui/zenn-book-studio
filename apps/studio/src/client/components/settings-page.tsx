@@ -6,6 +6,7 @@ import { RepositorySettings } from "@/components/repository-settings";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { followLink } from "@/lib/route";
+import { pushSettings } from "@/lib/settings-sync";
 import {
   aiCheckOnSave,
   autofixOnSave,
@@ -94,7 +95,18 @@ function DisplaySettings({
   );
 }
 
-function WritingSettings() {
+/** How the writing settings are kept on the server; see `OnlineStudio`. */
+export type SettingsSync = {
+  /** `local`: this app keeps them in the browser only. `failed`: the first read from the server failed. */
+  status: "local" | "loading" | "synced" | "failed";
+  /** Changes when the server's settings were read into the browser, so the form starts over from them. */
+  revision: number;
+  reload: () => Promise<void>;
+  markSynced: () => void;
+};
+
+function WritingSettings({ sync }: { sync: SettingsSync }) {
+  const synced = sync.status === "synced";
   const [savedTerms, setSavedTerms] = useState(() => wrapTerms().join("\n"));
   const [savedNotation, setSavedNotation] = useState(() => formatNotationRules(notationRules()));
   const [savedAutofix, setSavedAutofix] = useState(autofixOnSave);
@@ -106,6 +118,10 @@ function WritingSettings() {
   const [check, setCheck] = useState(savedCheck);
   const [ai, setAi] = useState(savedAi);
   const [saved, setSaved] = useState(false);
+  const [syncError, setSyncError] = useState("");
+  const storedIn = synced
+    ? "この設定はアカウントに保存し、ほかのブラウザでも使います。"
+    : "この設定はこのブラウザにだけ保存します。";
   const dirty =
     terms !== savedTerms ||
     notation !== savedNotation ||
@@ -114,9 +130,32 @@ function WritingSettings() {
     ai !== savedAi;
   return (
     <Section id="settings-writing" title="執筆時設定">
+      {sync.status === "loading" && (
+        <p role="status" className="text-sm text-muted-foreground">
+          アカウントに保存した設定を読み込んでいます…
+        </p>
+      )}
+      {sync.status === "failed" && (
+        <div
+          role="alert"
+          className="grid gap-2 rounded-lg border border-destructive/50 p-3 text-sm"
+        >
+          <p>
+            アカウントに保存した設定を読み込めませんでした。いまはこのブラウザの設定を表示しています。「保存」を押すと、この内容をアカウントに保存します。
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="justify-self-start"
+            onClick={() => void sync.reload()}
+          >
+            もう一度読み込む
+          </Button>
+        </div>
+      )}
       <form
         className="grid gap-4"
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault();
           const normalized = parseTerms(terms);
           setWrapTerms(normalized);
@@ -135,102 +174,124 @@ function WritingSettings() {
           setSavedCheck(check);
           setSavedAi(ai);
           setSaved(true);
+          setSyncError("");
+          if (sync.status === "local" || sync.status === "loading") return;
+          // The browser already has the new values, so a failure here leaves them working.
+          try {
+            await pushSettings();
+            // After a failed first read, a save that goes through brings the sync back.
+            if (sync.status === "failed") sync.markSynced();
+          } catch (error) {
+            setSyncError(
+              (error instanceof Error ? error.message : "") +
+                " このブラウザには保存しました。サーバーへの保存はもう一度「保存」を押してください。",
+            );
+            setSaved(false);
+          }
         }}
       >
-        <div className="grid gap-2">
-          <Label htmlFor="wrap-terms">保存時にバッククォートで囲む語</Label>
-          <textarea
-            id="wrap-terms"
-            className="min-h-28 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm"
-            spellCheck={false}
-            placeholder={"Agentic Coding\nMCP"}
-            value={terms}
-            onChange={(event) => {
-              setTerms(event.target.value);
-              setSaved(false);
-            }}
-          />
-          <p className="text-sm text-muted-foreground">
-            1 行に 1 語を書きます。保存するとき、本文にあるこれらの語を `Agentic Coding`
-            のようにインラインコードで囲みます。コードブロックやすでに囲んだ語は変えません。この設定はこのブラウザにだけ保存します。
-          </p>
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="notation-rules">保存時に統一する表記ゆれ</Label>
-          <textarea
-            id="notation-rules"
-            className="min-h-28 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm"
-            spellCheck={false}
-            placeholder={"サーバ → サーバー\nユーザ → ユーザー"}
-            value={notation}
-            onChange={(event) => {
-              setNotation(event.target.value);
-              setSaved(false);
-            }}
-          />
-          <p className="text-sm text-muted-foreground">
-            1 行に 1 件、「揺れた表記 → 使う表記」の形で書きます（-&gt;
-            も使えます）。保存するとき、本文にある揺れた表記を使う表記に直します。コードブロックとインラインコードの中は変えません。使う表記を含む語（「サーバ
-            →
-            サーバー」のときの「サーバー」）はそのままです。この設定はこのブラウザにだけ保存します。
-          </p>
-        </div>
-        <div className="grid gap-2">
-          <Label className="flex items-center gap-2 font-normal">
-            <input
-              id="autofix-on-save"
-              type="checkbox"
-              checked={autofix}
+        {/* The server's settings replace the browser's when they arrive; edits made before then would be lost. */}
+        <fieldset disabled={sync.status === "loading"} className="grid min-w-0 gap-4">
+          <div className="grid gap-2">
+            <Label htmlFor="wrap-terms">保存時にバッククォートで囲む語</Label>
+            <textarea
+              id="wrap-terms"
+              className="min-h-28 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm"
+              spellCheck={false}
+              placeholder={"Agentic Coding\nMCP"}
+              value={terms}
               onChange={(event) => {
-                setAutofix(event.target.checked);
+                setTerms(event.target.value);
                 setSaved(false);
               }}
             />
-            「保存」ボタンでも Lint の指摘を自動で修正する
-          </Label>
-          <p className="text-sm text-muted-foreground">
-            保存前チェックで見つかる指摘のうち、自動で直せるもの（表記ゆれ・箇条書きの記号・空白など）を保存の前に直します。直した内容は保存前チェックの画面に件数で表示します。
-            キーボードでは、Ctrl+S（⌘S）は自動修正も語の囲みもせずに保存し、Ctrl+Shift+S（⌘+Shift+S）は自動修正と語の囲みを行ってから保存します。
-          </p>
-        </div>
-        <div className="grid gap-2">
-          <Label className="flex items-center gap-2 font-normal">
-            <input
-              id="save-check-on-save"
-              type="checkbox"
-              checked={check}
+            <p className="text-sm text-muted-foreground">
+              1 行に 1 語を書きます。保存するとき、本文にあるこれらの語を `Agentic Coding`
+              のようにインラインコードで囲みます。コードブロックやすでに囲んだ語は変えません。
+              {storedIn}
+            </p>
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="notation-rules">保存時に統一する表記ゆれ</Label>
+            <textarea
+              id="notation-rules"
+              className="min-h-28 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm"
+              spellCheck={false}
+              placeholder={"サーバ → サーバー\nユーザ → ユーザー"}
+              value={notation}
               onChange={(event) => {
-                setCheck(event.target.checked);
+                setNotation(event.target.value);
                 setSaved(false);
               }}
             />
-            保存前の Lint チェックを表示する
-          </Label>
-          <p className="text-sm text-muted-foreground">
-            オフにすると、保存のたびに Lint
-            の結果を確認する画面を開かず、そのまま保存します。保存前チェックの「次から Lint
-            のチェックを表示しない」でもオフになります。
-          </p>
-        </div>
-        <div className="grid gap-2">
-          <Label className="flex items-center gap-2 font-normal">
-            <input
-              id="ai-check-on-save"
-              type="checkbox"
-              checked={ai}
-              onChange={(event) => {
-                setAi(event.target.checked);
-                setSaved(false);
-              }}
-            />
-            保存のたびに AI 校正を開く
-          </Label>
-          <p className="text-sm text-muted-foreground">
-            オンにすると、保存のたびに AI 校正を直接開きます。Lint
-            のチェックを表示しない設定でも開きます。AI 校正を実行すると API 利用料が発生します。
-          </p>
-        </div>
-        <SaveRow dirty={dirty} saved={saved} />
+            <p className="text-sm text-muted-foreground">
+              1 行に 1 件、「揺れた表記 → 使う表記」の形で書きます（-&gt;
+              も使えます）。保存するとき、本文にある揺れた表記を使う表記に直します。コードブロックとインラインコードの中は変えません。使う表記を含む語（「サーバ
+              → サーバー」のときの「サーバー」）はそのままです。{storedIn}
+            </p>
+          </div>
+          <div className="grid gap-2">
+            <Label className="flex items-center gap-2 font-normal">
+              <input
+                id="autofix-on-save"
+                type="checkbox"
+                checked={autofix}
+                onChange={(event) => {
+                  setAutofix(event.target.checked);
+                  setSaved(false);
+                }}
+              />
+              「保存」ボタンでも Lint の指摘を自動で修正する
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              保存前チェックで見つかる指摘のうち、自動で直せるもの（表記ゆれ・箇条書きの記号・空白など）を保存の前に直します。直した内容は保存前チェックの画面に件数で表示します。
+              キーボードでは、Ctrl+S（⌘S）は自動修正も語の囲みもせずに保存し、Ctrl+Shift+S（⌘+Shift+S）は自動修正と語の囲みを行ってから保存します。
+            </p>
+          </div>
+          <div className="grid gap-2">
+            <Label className="flex items-center gap-2 font-normal">
+              <input
+                id="save-check-on-save"
+                type="checkbox"
+                checked={check}
+                onChange={(event) => {
+                  setCheck(event.target.checked);
+                  setSaved(false);
+                }}
+              />
+              保存前の Lint チェックを表示する
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              オフにすると、保存のたびに Lint
+              の結果を確認する画面を開かず、そのまま保存します。保存前チェックの「次から Lint
+              のチェックを表示しない」でもオフになります。
+            </p>
+          </div>
+          <div className="grid gap-2">
+            <Label className="flex items-center gap-2 font-normal">
+              <input
+                id="ai-check-on-save"
+                type="checkbox"
+                checked={ai}
+                onChange={(event) => {
+                  setAi(event.target.checked);
+                  setSaved(false);
+                }}
+              />
+              保存のたびに AI 校正を開く
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              オンにすると、保存のたびに AI 校正を直接開きます。Lint
+              のチェックを表示しない設定でも開きます。AI 校正を実行すると API 利用料が発生します。
+            </p>
+          </div>
+          {syncError && (
+            <p role="alert" className="text-sm text-destructive">
+              {syncError}
+            </p>
+          )}
+          <SaveRow dirty={dirty || syncError !== ""} saved={saved} />
+        </fieldset>
       </form>
     </Section>
   );
@@ -240,12 +301,14 @@ export function SettingsPage({
   user,
   previewLayout,
   onPreviewLayoutChange,
+  settingsSync,
   onRepositorySelected,
   onBack,
 }: {
   user: SettingsUser | null;
   previewLayout: PreviewLayout;
   onPreviewLayoutChange: (layout: PreviewLayout) => void;
+  settingsSync: SettingsSync;
   onRepositorySelected: () => Promise<void>;
   onBack: () => void;
 }) {
@@ -278,7 +341,7 @@ export function SettingsPage({
         previewLayout={previewLayout}
         onPreviewLayoutChange={onPreviewLayoutChange}
       />
-      <WritingSettings />
+      <WritingSettings key={settingsSync.revision} sync={settingsSync} />
       {user?.repo && (
         <Section id="settings-repository" title="リポジトリ設定">
           <div className="grid gap-2 text-sm">

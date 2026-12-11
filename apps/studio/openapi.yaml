@@ -63,6 +63,51 @@ paths:
           description: Key updated
         default:
           $ref: "#/components/responses/Error"
+  /api/settings:
+    get:
+      operationId: getUserSettings
+      summary: The writing settings the signed-in user saved on the server. Only the online Worker serves it; the local CLI keeps them in the browser.
+      responses:
+        "200":
+          description: The saved settings, or null before the first save
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settings]
+                properties:
+                  settings:
+                    oneOf:
+                      - $ref: "#/components/schemas/UserSettings"
+                      - type: "null"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: updateUserSettings
+      summary: Replace the signed-in user's saved writing settings.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [settings]
+              properties:
+                settings:
+                  $ref: "#/components/schemas/UserSettings"
+      responses:
+        "200":
+          description: The settings as saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settings]
+                properties:
+                  settings:
+                    $ref: "#/components/schemas/UserSettings"
+        default:
+          $ref: "#/components/responses/Error"
   /api/cloudflare/status:
     get:
       operationId: getCloudflareStatus
@@ -777,6 +822,33 @@ components:
           schema:
             type: string
   schemas:
+    UserSettings:
+      type: object
+      description: The writing settings that follow a signed-in user between browsers. Stored in KV under the GitHub user ID.
+      required: [wrapTerms, notationRules, autofixOnSave, saveCheckOnSave, aiCheckOnSave]
+      properties:
+        wrapTerms:
+          type: array
+          description: Terms to wrap in backticks when saving, one per item.
+          maxItems: 200
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+        notationRules:
+          type: array
+          description: Lines of "揺れた表記 → 使う表記".
+          maxItems: 200
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+        autofixOnSave:
+          type: boolean
+        saveCheckOnSave:
+          type: boolean
+        aiCheckOnSave:
+          type: boolean
     CloudflareAccount:
       type: object
       required: [id, name]

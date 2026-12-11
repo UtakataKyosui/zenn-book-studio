@@ -54,6 +54,135 @@ export const UpdateWritingKeyBody = zod.object({
 export const UpdateWritingKeyResponse = zod.void();
 
 /**
+ * @summary The writing settings the signed-in user saved on the server. Only the online Worker serves it; the local CLI keeps them in the browser.
+ */
+export const getUserSettingsResponseSettingsOneWrapTermsItemMin = 1;
+export const getUserSettingsResponseSettingsOneWrapTermsItemMax = 200;
+
+export const getUserSettingsResponseSettingsOneWrapTermsMax = 200;
+
+export const getUserSettingsResponseSettingsOneNotationRulesItemMin = 1;
+export const getUserSettingsResponseSettingsOneNotationRulesItemMax = 200;
+
+export const getUserSettingsResponseSettingsOneNotationRulesMax = 200;
+
+export const GetUserSettingsResponse = zod.object({
+  settings: zod.union([
+    zod
+      .object({
+        wrapTerms: zod
+          .array(
+            zod
+              .string()
+              .min(getUserSettingsResponseSettingsOneWrapTermsItemMin)
+              .max(getUserSettingsResponseSettingsOneWrapTermsItemMax),
+          )
+          .max(getUserSettingsResponseSettingsOneWrapTermsMax)
+          .describe("Terms to wrap in backticks when saving, one per item."),
+        notationRules: zod
+          .array(
+            zod
+              .string()
+              .min(getUserSettingsResponseSettingsOneNotationRulesItemMin)
+              .max(getUserSettingsResponseSettingsOneNotationRulesItemMax),
+          )
+          .max(getUserSettingsResponseSettingsOneNotationRulesMax)
+          .describe('Lines of "揺れた表記 → 使う表記".'),
+        autofixOnSave: zod.boolean(),
+        saveCheckOnSave: zod.boolean(),
+        aiCheckOnSave: zod.boolean(),
+      })
+      .describe(
+        "The writing settings that follow a signed-in user between browsers. Stored in KV under the GitHub user ID.",
+      ),
+    zod.null(),
+  ]),
+});
+
+/**
+ * @summary Replace the signed-in user's saved writing settings.
+ */
+export const updateUserSettingsBodySettingsWrapTermsItemMin = 1;
+export const updateUserSettingsBodySettingsWrapTermsItemMax = 200;
+
+export const updateUserSettingsBodySettingsWrapTermsMax = 200;
+
+export const updateUserSettingsBodySettingsNotationRulesItemMin = 1;
+export const updateUserSettingsBodySettingsNotationRulesItemMax = 200;
+
+export const updateUserSettingsBodySettingsNotationRulesMax = 200;
+
+export const UpdateUserSettingsBody = zod.object({
+  settings: zod
+    .object({
+      wrapTerms: zod
+        .array(
+          zod
+            .string()
+            .min(updateUserSettingsBodySettingsWrapTermsItemMin)
+            .max(updateUserSettingsBodySettingsWrapTermsItemMax),
+        )
+        .max(updateUserSettingsBodySettingsWrapTermsMax)
+        .describe("Terms to wrap in backticks when saving, one per item."),
+      notationRules: zod
+        .array(
+          zod
+            .string()
+            .min(updateUserSettingsBodySettingsNotationRulesItemMin)
+            .max(updateUserSettingsBodySettingsNotationRulesItemMax),
+        )
+        .max(updateUserSettingsBodySettingsNotationRulesMax)
+        .describe('Lines of "揺れた表記 → 使う表記".'),
+      autofixOnSave: zod.boolean(),
+      saveCheckOnSave: zod.boolean(),
+      aiCheckOnSave: zod.boolean(),
+    })
+    .describe(
+      "The writing settings that follow a signed-in user between browsers. Stored in KV under the GitHub user ID.",
+    ),
+});
+
+export const updateUserSettingsResponseSettingsWrapTermsItemMin = 1;
+export const updateUserSettingsResponseSettingsWrapTermsItemMax = 200;
+
+export const updateUserSettingsResponseSettingsWrapTermsMax = 200;
+
+export const updateUserSettingsResponseSettingsNotationRulesItemMin = 1;
+export const updateUserSettingsResponseSettingsNotationRulesItemMax = 200;
+
+export const updateUserSettingsResponseSettingsNotationRulesMax = 200;
+
+export const UpdateUserSettingsResponse = zod.object({
+  settings: zod
+    .object({
+      wrapTerms: zod
+        .array(
+          zod
+            .string()
+            .min(updateUserSettingsResponseSettingsWrapTermsItemMin)
+            .max(updateUserSettingsResponseSettingsWrapTermsItemMax),
+        )
+        .max(updateUserSettingsResponseSettingsWrapTermsMax)
+        .describe("Terms to wrap in backticks when saving, one per item."),
+      notationRules: zod
+        .array(
+          zod
+            .string()
+            .min(updateUserSettingsResponseSettingsNotationRulesItemMin)
+            .max(updateUserSettingsResponseSettingsNotationRulesItemMax),
+        )
+        .max(updateUserSettingsResponseSettingsNotationRulesMax)
+        .describe('Lines of "揺れた表記 → 使う表記".'),
+      autofixOnSave: zod.boolean(),
+      saveCheckOnSave: zod.boolean(),
+      aiCheckOnSave: zod.boolean(),
+    })
+    .describe(
+      "The writing settings that follow a signed-in user between browsers. Stored in KV under the GitHub user ID.",
+    ),
+});
+
+/**
  * @summary Whether the local server is signed in to Cloudflare for Workers AI. Only the local CLI serves it; the online Worker uses /auth/cloudflare/*.
  */
 export const getCloudflareStatusResponseAccountsItemIdRegExp = new RegExp("^[0-9a-f]{32}$");

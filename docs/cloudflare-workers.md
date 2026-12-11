@@ -93,12 +93,16 @@ App側で「Expire user authorization tokens」を無効にしていると、更
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `middleware/01.worker.ts`                               | OAuthプロバイダーを前に置いたエントリです。Origin・認証・レート制限の検査もここで行います |
 | `kv_namespaces` の `OAUTH_KV`                           | プロバイダーが登録済みクライアント・認可・トークンを保存するKV namespace                  |
+| `inference.bindings.kv` の `SETTINGS_KV`                | 設定ページの「執筆時設定」を、GitHubのユーザーIDごとに保存するKV namespace                |
 | `compatibility_flags` の `global_fetch_strictly_public` | CIMD（Client ID Metadata Document）のURLをWorkerから取得するために必要です                |
 
 - `OAUTH_KV` は `id` を指定していないため、デプロイが初回にnamespaceを作成します。
   2回目以降は、デプロイ済みのWorkerにある同名のバインディングのnamespaceを引き継ぎます。
   作成にはAPIトークンに「Workers KV Storage」のEdit権限が要るため、「GitHub Actionsからのデプロイ」の `CLOUDFLARE_API_TOKEN` に足してください。
   トークンの権限を増やさない場合は、KV namespaceを手動で作成し、`void.config.ts` の `kv_namespaces` に `id` を書いて固定します。
+- `SETTINGS_KV` は、`src/cloud/user-settings.ts` が `void/kv` の `kv.map("settings:v1")` で読み書きします。Voidがデプロイ時にnamespaceを作成し、IDを `void.lock.json` に記録します。記録されたら `void.lock.json` をコミットしてください。キーは `settings:v1:<GitHubのユーザーID>` で、値は小さなJSONです。`OAUTH_KV` とはnamespaceを分けているため、プロバイダーのデータと混ざりません。
+  KVは同じキーへの書き込みを1秒に1回に制限するので、クライアントは変更を1.5秒まとめてから送ります。無料枠は書き込みが1日1,000回までです。
+- `/api/settings` は、`routes/api/settings.ts` が `defineHandler.withValidator` で本文を検査します。スキーマは `openapi.yaml` から生成した `UpdateUserSettingsBody` です。検査に通らない本文はVoidが400で返します（JSONの本文で、他の `/api/*` のtext/plainとは形が違います）。ログインの確認とGitHubトークンの更新は、`routes/_private.ts` の `forSignedInUser` が行います。このエンドポイントは `src/cloud/api/routes.ts` の表には載せません。表は `worker.fetch` から呼ぶテスト用で、`vi.mock("void/kv")` でKVを差し替える `tests/cloud/user-settings.test.ts` が、ルートのハンドラーを直接呼びます。
 - 画面のファイルとAPIは `apps/studio/routes/` が返します。`/api/*` の各エンドポイントは `routes/api/` の1ファイル1エンドポイントで、処理本体は `src/cloud/api/`（`account.ts` / `library.ts` / `write.ts` / `writing.ts`）にあります。ミドルウェアが検査とセッションの読み取りを済ませ、`routes/_private.ts` がGitHubトークンの更新とCookieの再発行を行います。
 - `routes/[...path].ts` は、他のルートが返さないパス（画面のパス、静的ファイル）を `src/cloud/worker.ts` の `route` に渡します。`worker.ts` はこの静的ファイルの配信と、テストから呼ぶ `fetch` だけを持つ薄いアダプターです。
 - `/` は Void の Islands ページ `pages/index.island.tsx` が返します。セッションが無いリクエストには、ウェルカム画面をサーバーで描画した HTML を返します。island は無く、JavaScript を送りません。`og:url` と `og:image` は `pages/index.server.ts` の `head()` に相対パスで書き、Void がリクエストのオリジンで絶対 URL にします。そのため `prerender = false` にしています。

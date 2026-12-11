@@ -3,13 +3,14 @@ import { RepositorySettings } from "@/components/repository-settings";
 import { SettingsPage } from "@/components/settings-page";
 import { SupportContact } from "@/components/support-contact";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StudioMark } from "@/components/studio-mark";
 import { Welcome } from "@/components/welcome";
 import type { PreviewLayout } from "@/components/live-zenn-preview";
 import { Studio } from "@/studio";
 import { api } from "@/lib/api";
 import { navigate, useRoute } from "@/lib/route";
+import { pullSettings, startSettingsSync } from "@/lib/settings-sync";
 
 const previewLayoutKey = "zenn-studio.preview-layout";
 /** Marks a settings entry the app pushed, so closing it can go back to the screen behind. */
@@ -17,6 +18,22 @@ const settingsState = { studio: "settings" };
 
 export function OnlineStudio() {
   const session = useQuery({ queryKey: ["session"], queryFn: api.session, retry: false });
+  const queryClient = useQueryClient();
+  // Only the online Worker keeps settings for a signed-in user; the local CLI keeps them in the browser.
+  const syncedLogin =
+    session.data?.online && !session.data.local ? (session.data.login ?? null) : null;
+  const settingsSyncKey = ["settings-sync", syncedLogin];
+  const settingsSync = useQuery({
+    queryKey: settingsSyncKey,
+    enabled: syncedLogin !== null,
+    queryFn: async () => {
+      await pullSettings();
+      return true;
+    },
+    staleTime: Infinity,
+  });
+  const syncing = settingsSync.isSuccess;
+  useEffect(() => (syncing ? startSettingsSync() : undefined), [syncing]);
   const settingsOpen = useRoute().page === "settings";
   const setSettingsOpen = (open: boolean) => {
     if (open) navigate({ page: "settings" }, { state: settingsState });
@@ -39,7 +56,6 @@ export function OnlineStudio() {
       // The selected layout still works for the current session.
     }
   }
-  const queryClient = useQueryClient();
   async function onRepositorySelected() {
     // Unmount the old editor and its unload guard before loading the new workspace.
     setResetting(true);
@@ -75,6 +91,22 @@ export function OnlineStudio() {
       user={user}
       previewLayout={previewLayout}
       onPreviewLayoutChange={changePreviewLayout}
+      settingsSync={{
+        status:
+          syncedLogin === null
+            ? "local"
+            : settingsSync.isSuccess
+              ? "synced"
+              : settingsSync.isError
+                ? "failed"
+                : "loading",
+        revision: settingsSync.dataUpdatedAt,
+        reload: async () => {
+          await settingsSync.refetch();
+        },
+        // A save that reached the server shows the connection works, so later changes sync.
+        markSynced: () => queryClient.setQueryData(settingsSyncKey, true),
+      }}
       onRepositorySelected={onRepositorySelected}
       onBack={() => setSettingsOpen(false)}
     />
