@@ -24,10 +24,19 @@ jobs:
         with:
           node-version: "24"
       - run: vp run -r build
-      - name: Evaluate writing assist
+      - name: Evaluate writing assist via OpenAI
+        if: startsWith(inputs.model, 'openai/')
         run: pnpm exec vp run @utakatakyosui/zenn-book-studio#test:writing-eval
         env:
           WRITING_EVAL_LIVE: "1"
           WRITING_EVAL_MODEL: ${{ inputs.model }}
           WRITING_EVAL_LONG: ${{ inputs.long_rewrite && '1' || '0' }}
-          WRITING_EVAL_API_KEY: ${{ secrets[startsWith(inputs.model, 'openai/') && 'OPENAI_EVAL_API_KEY' || 'ANTHROPIC_EVAL_API_KEY'] }}
+          WRITING_EVAL_API_KEY: ${{ secrets.OPENAI_EVAL_API_KEY }}
+      - name: Evaluate writing assist via Anthropic
+        if: ${{ !startsWith(inputs.model, 'openai/') }}
+        run: pnpm exec vp run @utakatakyosui/zenn-book-studio#test:writing-eval
+        env:
+          WRITING_EVAL_LIVE: "1"
+          WRITING_EVAL_MODEL: ${{ inputs.model }}
+          WRITING_EVAL_LONG: ${{ inputs.long_rewrite && '1' || '0' }}
+          WRITING_EVAL_API_KEY: ${{ secrets.ANTHROPIC_EVAL_API_KEY }}

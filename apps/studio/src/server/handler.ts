@@ -445,7 +445,7 @@ export function createStudioHandler({
       send(
         res,
         "text/plain; charset=utf-8",
-        error instanceof Error ? error.message : String(error),
+        error instanceof Error ? error.message : "リクエストを処理できませんでした",
         error instanceof WritingGenerationError || error instanceof CloudflareLoginError
           ? error.status
           : 400,

@@ -76,6 +76,20 @@ test("the library reports only tools declared in its own root manifest", async (
   });
 });
 
+test("例外として渡された内部情報をそのままAPI応答に含めない", async () => {
+  const { call, library } = await start();
+  const read = vi.spyOn(library, "read").mockImplementation(() => {
+    throw new Error("internal").stack;
+  });
+  try {
+    const response = await call("/api/source?id=articles/example.md");
+    assert.equal(response.status, 400);
+    assert.equal(await response.text(), "リクエストを処理できませんでした");
+  } finally {
+    read.mockRestore();
+  }
+});
+
 test("表紙を追加・差し替え・配信し、競合とPNG以外を拒否する", async () => {
   const { call, post, library, root } = await start();
   library.createBook("demo", "本");

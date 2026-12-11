@@ -111,10 +111,14 @@ export function proposeManuscriptUpdate(
   const { metadata, body } = splitManuscript(source);
   const result = suggestionResult(body, suggestion, task, blocks);
   if (!result.ok) return { ...result, revision: current };
+  let end = result.text.length;
+  if (task === "rewrite") {
+    while (end > 0 && result.text[end - 1] === "\n") end--;
+  }
   const joined =
     task === "rewrite"
-      ? result.text.replace(/\n*$/, "\n")
-      : body.replace(/\s*$/, "") + "\n\n" + result.text.trim() + "\n";
+      ? result.text.slice(0, end) + "\n"
+      : body.trimEnd() + "\n\n" + result.text.trim() + "\n";
   // Keep the file's line endings; models answer with LF.
   const lf = joined.replaceAll("\r\n", "\n");
   const nextBody = source.includes("\r\n") ? lf.replaceAll("\n", "\r\n") : lf;

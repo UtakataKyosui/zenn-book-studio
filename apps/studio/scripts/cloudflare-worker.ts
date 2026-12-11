@@ -11,7 +11,9 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url);
 // Mastra loads these Chat SDK packages on demand. The Worker never uses them.
 const optionalModules = new Set(["chat", "chat/ai/tanstack", "@json-render/chat"]);
-const optionalImport = /\bimport\(\s*(?:\/\*[\s\S]*?\*\/\s*)+["']([^"']+)["']\s*\)/g;
+// Each comment stops at its first closing delimiter, as it does in JavaScript.
+const dynamicImport =
+  /\bimport\(\s*((?:\/\*(?:[^*]|\*(?!\/))*\*\/\s*)*)(["'\x60])([^"'\x60]+)\2\s*\)/g;
 const unavailable = "\0unavailable:";
 
 const workerEnvironment = "ssr";
@@ -66,8 +68,12 @@ function workerShims(): Plugin {
     applyToEnvironment: (environment) => environment.name === workerEnvironment,
     // The magic comments would keep the bundler from resolving these imports at all.
     transform(code) {
-      const next = code.replace(optionalImport, (_, id: string) =>
-        optionalModules.has(id) ? `import(${JSON.stringify(id)})` : _,
+      const next = code.replace(
+        dynamicImport,
+        (original, comments: string, quote: string, id: string) =>
+          comments && quote !== "\x60" && optionalModules.has(id)
+            ? `import(${JSON.stringify(id)})`
+            : original,
       );
       if (next !== code) return { code: next, map: null };
     },
@@ -90,15 +96,9 @@ function workerChecks(): Plugin {
     async writeBundle(options, bundle) {
       const bareImports = Object.values(bundle)
         .flatMap((output) =>
-          output.type === "chunk"
-            ? [
-                ...output.code.matchAll(
-                  /\bimport\(\s*(?:\/\*[\s\S]*?\*\/\s*)*["'`]([^"'`]+)["'`]\s*\)/g,
-                ),
-              ]
-            : [],
+          output.type === "chunk" ? [...output.code.matchAll(dynamicImport)] : [],
         )
-        .map(([, id]) => id)
+        .map(([, , , id]) => id)
         .filter((id) => !id.startsWith(".") && !isBuiltin(id));
       if (bareImports.length)
         throw Error("Unbundled imports in the Worker: " + bareImports.join(", "));

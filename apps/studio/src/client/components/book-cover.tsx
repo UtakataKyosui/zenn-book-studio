@@ -66,7 +66,11 @@ export function BookCover({
       decoded.close();
       if (!mounted.current) return;
       // Keep the revision seen now, so a later refresh cannot hide another editor's change.
-      setCandidate({ bytes, url: URL.createObjectURL(file), revision: revision ?? null });
+      setCandidate({
+        bytes,
+        url: URL.createObjectURL(new Blob([bytes], { type: "image/png" })),
+        revision: revision ?? null,
+      });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "PNG画像を読み込めませんでした");
     } finally {

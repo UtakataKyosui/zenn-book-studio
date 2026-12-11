@@ -58,7 +58,7 @@
     "agents": "catalog:",
     "class-variance-authority": "^0.7.1",
     "cn": "catalog:",
-    "katex": "0.16.47",
+    "katex": "0.18.10",
     "kuromojin": "catalog:",
     "lucide-react": "^1.83.0",
     "markdownlint": "catalog:",

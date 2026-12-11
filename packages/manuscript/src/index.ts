@@ -13,6 +13,18 @@ function fence(line: string) {
   return /^[ \t]{0,3}(`{3,}|~{3,})(.*)$/.exec(line.replace(/\r?\n$|\r$/, ""));
 }
 
+function hasSizedImage(line: string) {
+  // Any image opening before a closing bracket belongs to the same bracket-delimited run.
+  let start = 0;
+  for (const match of line.matchAll(/\]/g)) {
+    const end = match.index;
+    if (line[end + 1] === "(" && line.slice(start, end).includes("!["))
+      return /\s=\d/.test(line.slice(end + 2));
+    start = end + 1;
+  }
+  return false;
+}
+
 // Keep non-standard Zenn blocks out of the WYSIWYG conversion pipeline.
 export function protectMarkdown(
   body: string,
@@ -58,10 +70,7 @@ export function protectMarkdown(
       }
       i = Math.min(i, lines.length - 1);
       special = true;
-    } else if (
-      /^\s*(?:@\[|\$\$|<[/!A-Za-z])/.test(lines[i]) ||
-      /!\[[^\]]*\]\([^\n]*\s=\d/.test(lines[i])
-    ) {
+    } else if (/^\s*(?:@\[|\$\$|<[/!A-Za-z])/.test(lines[i]) || hasSizedImage(lines[i])) {
       // Raw HTML and math blocks may span several lines; preserve through the next blank line.
       while (i + 1 < lines.length && lines[i + 1].trim()) i++;
       special = true;
@@ -91,6 +100,35 @@ export function restoreMarkdown(markdown: string, blocks: ProtectedBlock[]): str
   return markdown;
 }
 
+function printEmbeds(line: string) {
+  const urlToken = /[^\s)]+/y;
+  let rendered = "";
+  let copied = 0;
+  let bracket = -1;
+  let urlEnd = -1;
+  for (const match of line.matchAll(/@\[/g)) {
+    if (match.index < copied) continue;
+    const label = match.index + 2;
+    if (bracket < label) bracket = line.indexOf("]", label);
+    if (bracket < 0) break;
+    if (bracket === label || line[bracket + 1] !== "(") continue;
+    const url = bracket + 2;
+    const scheme = line.startsWith("https://", url) ? 8 : line.startsWith("http://", url) ? 7 : 0;
+    if (!scheme) continue;
+    // Overlapping candidates can share the same URL token's end.
+    if (url >= urlEnd) {
+      urlToken.lastIndex = url;
+      urlToken.exec(line);
+      urlEnd = urlToken.lastIndex;
+    }
+    if (urlEnd <= url + scheme || line[urlEnd] !== ")") continue;
+    rendered += line.slice(copied, match.index) + line.slice(label, bracket) + ": ";
+    rendered += line.slice(url, urlEnd);
+    copied = urlEnd + 1;
+  }
+  return rendered + line.slice(copied);
+}
+
 // Convert web-only containers to ordinary print paragraphs, leaving code examples intact.
 export function printMarkdown(source: string): string {
   const { metadata, body } = splitManuscript(source);
@@ -106,12 +144,17 @@ export function printMarkdown(source: string): string {
       return line;
     }
     if (code) return line;
-    if (/^\s*:{3,}\s*$/.test(line)) return "";
-    const container = /^\s*:{3,}\s*(message(?:\s+alert)?|details)(?:\s+(.*))?$/.exec(
-      line.replace(/\r$/, ""),
-    );
-    if (container) return container[2] ? "**" + container[2] + "**" : "";
-    return line.replace(/@\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, "$1: $2");
+    const colons = /^:{3,}/.exec(line.trimStart());
+    if (colons) {
+      const contents = line.trimStart().slice(colons[0].length).replace(/\r$/, "").trimStart();
+      if (!contents) return "";
+      const kind = /^(?:message(?:\s+alert)?|details)(?=\s|$)/.exec(contents);
+      if (kind) {
+        const title = contents.slice(kind[0].length).trimStart();
+        return title ? "**" + title + "**" : "";
+      }
+    }
+    return printEmbeds(line);
   });
   return metadata + lines.join("\n");
 }
