@@ -214,3 +214,14 @@ test("統一してから語を囲む", async () => {
   expect(result.source).toBe("# 題\n\n`サーバー`を使う。\n");
   expect(result).toMatchObject({ unified: 1, wrapped: 1 });
 });
+
+test("辞書の自動修正で、登録した表記が元に戻らない", async () => {
+  // The bundled dictionary prefers "VSCode"; the writer's rule has the last word.
+  const result = await fixManuscript("# 題\n\nVSCodeを使います。\n", both, {
+    terms: [],
+    notation: [rule("VSCode", "VS Code")],
+    autofix: true,
+  });
+  expect(result.source).toContain("VS Code");
+  expect(result.source).not.toContain("VSCode");
+});

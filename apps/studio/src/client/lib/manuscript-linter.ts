@@ -134,8 +134,8 @@ export async function fixManuscript(
   let unified = 0;
   let fixed = 0;
   const notation = settings.notation ?? [];
-  if (notation.length > 0) {
-    // Its own pass, before the terms are wrapped, so the two never compete for the same text.
+  const unify = async () => {
+    if (notation.length === 0) return;
     const result = await new TextlintKernel().fixText(text, {
       ...options,
       rules: [
@@ -145,9 +145,11 @@ export async function fixManuscript(
         },
       ],
     });
-    unified = result.applyingMessages.length;
+    unified += result.applyingMessages.length;
     text = result.output;
-  }
+  };
+  // Its own pass, before the terms are wrapped, so the two never compete for the same text.
+  await unify();
   const rules: TextlintKernelRule[] = [
     ...(settings.terms.length > 0
       ? [
@@ -178,5 +180,8 @@ export async function fixManuscript(
       fixed += fixable.length;
     }
   }
+  // The dictionary's own fixes may have undone a spelling the writer chose, so the writer's rules
+  // get the last word.
+  await unify();
   return { ...(await checkManuscript(text, enabled)), source: text, wrapped, unified, fixed };
 }
