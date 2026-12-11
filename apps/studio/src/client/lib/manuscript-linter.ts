@@ -15,6 +15,7 @@ import textConfig from "../../../../../.textlintrc.json";
 import dictionary from "../../../../../prh.yml?raw";
 import type { ManuscriptIssue, ManuscriptLintResult } from "./manuscript-lint";
 import { wrapTermsRule, wrapTermsRuleId } from "./wrap-terms";
+import { unifyNotationRule, unifyNotationRuleId, type NotationRule } from "./unify-notation";
 import type { RepositoryLint } from "../../shared/repository-lint";
 
 type Preset = {
@@ -103,6 +104,8 @@ export async function checkManuscript(
 export interface FixSettings {
   /** Terms to put between backticks. */
   terms: string[];
+  /** Spellings to replace by the one the writer keeps. Optional: absent means none. */
+  notation?: NotationRule[];
   /** Whether to apply the fixes that Lint can make. */
   autofix: boolean;
 }
@@ -111,6 +114,8 @@ export interface FixedManuscript extends ManuscriptLintResult {
   source: string;
   /** How many terms were put between backticks. */
   wrapped: number;
+  /** How many spellings were replaced by the one the writer keeps. */
+  unified: number;
   /** How many Lint findings were fixed. */
   fixed: number;
 }
@@ -126,7 +131,25 @@ export async function fixManuscript(
 ): Promise<FixedManuscript> {
   let text = source;
   let wrapped = 0;
+  let unified = 0;
   let fixed = 0;
+  const notation = settings.notation ?? [];
+  const unify = async () => {
+    if (notation.length === 0) return;
+    const result = await new TextlintKernel().fixText(text, {
+      ...options,
+      rules: [
+        {
+          ruleId: unifyNotationRuleId,
+          rule: unifyNotationRule(notation) as TextlintKernelRule["rule"],
+        },
+      ],
+    });
+    unified += result.applyingMessages.length;
+    text = result.output;
+  };
+  // Its own pass, before the terms are wrapped, so the two never compete for the same text.
+  await unify();
   const rules: TextlintKernelRule[] = [
     ...(settings.terms.length > 0
       ? [
@@ -157,5 +180,8 @@ export async function fixManuscript(
       fixed += fixable.length;
     }
   }
-  return { ...(await checkManuscript(text, enabled)), source: text, wrapped, fixed };
+  // The dictionary's own fixes may have undone a spelling the writer chose, so the writer's rules
+  // get the last word.
+  await unify();
+  return { ...(await checkManuscript(text, enabled)), source: text, wrapped, unified, fixed };
 }

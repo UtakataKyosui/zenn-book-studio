@@ -1,3 +1,5 @@
+import type { NotationRule } from "./unify-notation";
+
 export interface ManuscriptIssue {
   engine: "MarkdownLint" | "Textlint";
   rule: string;
@@ -22,6 +24,7 @@ export function lintManuscript(
 export interface FixedSource extends ManuscriptLintResult {
   source: string;
   wrapped: number;
+  unified: number;
   fixed: number;
 }
 
@@ -29,7 +32,7 @@ export interface FixedSource extends ManuscriptLintResult {
 export function fixManuscriptSource(
   source: string,
   enabled: RepositoryLint,
-  fix: { terms: string[]; autofix: boolean },
+  fix: { terms: string[]; notation?: NotationRule[]; autofix: boolean },
   signal: AbortSignal,
 ): Promise<FixedSource> {
   return runWorker<FixedSource>({ source, enabled, fix }, signal);

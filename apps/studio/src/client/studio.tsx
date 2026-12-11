@@ -44,7 +44,13 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { coverBase64 } from "../shared/book-cover";
 import { fixManuscriptSource } from "@/lib/manuscript-lint";
-import { aiCheckOnSave, autofixOnSave, saveCheckOnSave, wrapTerms } from "@/lib/writing-settings";
+import {
+  aiCheckOnSave,
+  autofixOnSave,
+  notationRules,
+  saveCheckOnSave,
+  wrapTerms,
+} from "@/lib/writing-settings";
 import { describeAutoFix, type AutoFixed } from "@/lib/auto-fix";
 import { detectImage } from "../shared/image-upload";
 import { wrapMarkFor, wrapTextareaSelection } from "@/lib/selection-wrap";
@@ -333,10 +339,14 @@ export function Studio({
     return (saveCheckOnSave() && lintAvailable) || aiCheckOnSave();
   }
 
-  /** `force` overrides the writer's setting: true fixes and wraps terms, false does neither. */
+  /** `force` overrides the writer's setting: true fixes, unifies spellings and wraps terms, false does none. */
   function autoFixSettings(force?: boolean) {
-    if (force === false) return { terms: [], autofix: false };
-    return { terms: wrapTerms(), autofix: (force ?? autofixOnSave()) && lintAvailable };
+    if (force === false) return { terms: [], notation: [], autofix: false };
+    return {
+      terms: wrapTerms(),
+      notation: notationRules(),
+      autofix: (force ?? autofixOnSave()) && lintAvailable,
+    };
   }
 
   /**
@@ -357,7 +367,7 @@ export function Studio({
     current.setSource(result.source);
     show(previousMode);
     setUndo({ session: current, source: before, applied: current.current() });
-    return { wrapped: result.wrapped, fixed: result.fixed };
+    return { wrapped: result.wrapped, unified: result.unified, fixed: result.fixed };
   }
 
   /** Saves, first showing the pre-save check when there is Lint or the writer asked for the AI review. */
@@ -366,7 +376,10 @@ export function Studio({
     if (busyRef.current || !current) return;
     let autoFixed: AutoFixed | null = null;
     const settings = autoFixSettings(autoFix);
-    if (markdownChanged(current) && (settings.terms.length > 0 || settings.autofix)) {
+    if (
+      markdownChanged(current) &&
+      (settings.terms.length > 0 || settings.notation.length > 0 || settings.autofix)
+    ) {
       busyRef.current = true;
       setBusy(true);
       try {

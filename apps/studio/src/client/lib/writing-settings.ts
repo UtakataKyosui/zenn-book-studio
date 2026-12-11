@@ -1,4 +1,7 @@
+import { formatNotationRules, parseNotationRules, type NotationRule } from "./unify-notation";
+
 const wrapTermsKey = "zenn-studio:wrap-terms";
+const notationKey = "zenn-studio:notation-rules";
 const autofixKey = "zenn-studio:autofix-on-save";
 const saveCheckKey = "zenn-studio:save-check";
 const aiOnSaveKey = "zenn-studio:ai-check-on-save";
@@ -30,6 +33,27 @@ export function setWrapTerms(terms: string[]) {
     else localStorage.setItem(wrapTermsKey, JSON.stringify(terms));
   } catch {
     /* Private windows may refuse storage; the setting then lasts until the page is closed. */
+  }
+}
+
+/** Spelling rules the writer asked to apply every time they save. */
+export function notationRules(): NotationRule[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(notationKey) ?? "[]");
+    return Array.isArray(value)
+      ? parseNotationRules(value.filter((line) => typeof line === "string").join("\n"))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setNotationRules(rules: NotationRule[]) {
+  try {
+    if (rules.length === 0) localStorage.removeItem(notationKey);
+    else localStorage.setItem(notationKey, JSON.stringify(formatNotationRules(rules).split("\n")));
+  } catch {
+    /* See setWrapTerms. */
   }
 }
 
