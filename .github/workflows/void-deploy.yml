@@ -1,6 +1,12 @@
 name: Deploy to Cloudflare
 on:
-  # `ci.yml` deploys on every push to main; this one is for manual runs only.
+  # Deploys a commit of main once its CI run has succeeded. `workflow_run` uses the workflow file
+  # on the default branch, and `head_sha` below is the commit that CI run checked.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # Manual runs deploy the commit they are started on.
   workflow_dispatch:
 
 concurrency:
@@ -12,12 +18,16 @@ permissions:
 
 jobs:
   deploy:
+    name: Deploy to Cloudflare Workers
+    # Only a push to main whose CI run succeeded: not pull requests, merge queues or failed runs.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
       - uses: voidzero-dev/setup-vp@v1.22.0
         with:

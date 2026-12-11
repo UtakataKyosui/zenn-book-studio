@@ -10,8 +10,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   # PR runs always re-check the whole PR diff, so superseded runs can be dropped.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-  # Preserve main pushes: replacing a pending code push with a docs-only push
-  # would lose the deployment selected from that code push's diff.
+  # Preserve main pushes: void-deploy.yml deploys the commits whose CI run succeeded, so
+  # replacing a pending push with a later one would skip the deployment of the earlier commit.
   queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
 jobs:
   changes:
@@ -24,7 +24,6 @@ jobs:
       unit: ${{ steps.filter.outputs.unit }}
       e2e: ${{ steps.filter.outputs.e2e }}
       package: ${{ steps.filter.outputs.package }}
-      deploy: ${{ steps.filter.outputs.deploy }}
     steps:
       # Keep the workflow itself unfiltered so required checks finish for docs-only PRs.
       - uses: actions/github-script@v9.0.0
@@ -33,14 +32,6 @@ jobs:
           script: |
             let files = [];
             let full = false;
-            let deploy = false;
-            const affectsDeployment = path => !(
-              /^(\.github\/|\.claude\/|docs\/)/.test(path) ||
-              /^[^/]+\.md$/i.test(path) ||
-              /^(apps|packages)\/[^/]+\/(tests\/|README(\..*)?$)/i.test(path) ||
-              /^apps\/studio\/(e2e\/|fixtures\/|playwright\.config\.)/.test(path) ||
-              /^scripts\/(verify-packages|ci-test-key)\.sh$/.test(path)
-            );
             try {
               if (context.eventName === 'pull_request') {
                 files = await github.paginate(github.rest.pulls.listFiles, {
@@ -58,21 +49,6 @@ jobs:
                     ...context.repo, commit_sha: context.sha,
                   });
                   full = !prs.some(pr => pr.merged_at && pr.base.ref === 'main' && pr.merge_commit_sha === context.sha);
-                  // Compare the entire push, including multi-commit pushes and renames.
-                  // Unknown/truncated diffs must never suppress an application deployment.
-                  deploy = true;
-                  if (!/^0+$/.test(context.payload.before)) {
-                    const { data } = await github.rest.repos.compareCommitsWithBasehead({
-                      ...context.repo,
-                      basehead: `${context.payload.before}...${context.sha}`,
-                    });
-                    // An empty diff means the commits were pushed to main in an earlier push
-                    // (for example a stacked-PR merge), so this push alone says nothing: deploy.
-                    if (Array.isArray(data.files) && data.files.length > 0 && data.files.length < 300) {
-                      deploy = data.files.some(file =>
-                        [file.filename, file.previous_filename].filter(Boolean).some(affectsDeployment));
-                    }
-                  }
                 }
               }
             } catch (error) {
@@ -97,10 +73,9 @@ jobs:
               }
             }
             for (const [name, enabled] of Object.entries(checks)) core.setOutput(name, String(enabled));
-            core.setOutput('deploy', String(deploy));
             await core.summary.addHeading('Checks selected from changed files')
-              .addTable([['Unit tests', 'Browser tests', 'Package smoke test', 'Deploy'],
-                [checks.unit, checks.e2e, checks.package, deploy].map(String)])
+              .addTable([['Unit tests', 'Browser tests', 'Package smoke test'],
+                [checks.unit, checks.e2e, checks.package].map(String)])
               .write();
   test:
     needs: changes
@@ -247,44 +222,3 @@ jobs:
         env:
           FAILED: ${{ needs.changes.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: test "$FAILED" = false
-  deploy:
-    name: Deploy to Cloudflare Workers
-    needs: [ci, changes]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.deploy == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: production
-    permissions:
-      contents: read
-    concurrency:
-      group: deploy-worker
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - uses: voidzero-dev/setup-vp@v1.22.0
-        with:
-          node-version-file: .node-version
-          # The deployed Worker is built without restoring dependency/build caches.
-          cache: false
-      # Cached font bytes are always checked against the SHA-256 hashes in this script.
-      - uses: actions/cache@v6.1.0
-        with:
-          path: apps/studio/node_modules/.cache/studio-fonts
-          key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
-      # Builds the workspace packages that the Worker bundles; `void deploy` then builds the Worker itself.
-      - run: vp run @utakatakyosui/zenn-book-studio#build:worker
-      - name: Deploy
-        run: vp run @utakatakyosui/zenn-book-studio#deploy:cloudflare
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
-      - uses: actions/upload-artifact@v7.0.2
-        if: failure()
-        with:
-          name: void-deploy-logs-${{ github.run_id }}
-          path: ~/.void/logs
-          if-no-files-found: ignore
-          retention-days: 7
