@@ -60,11 +60,15 @@ function NotationRulesEditor({
   const update = (id: number, patch: Partial<NotationRow>) =>
     onChange(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   const inputClass =
-    "h-9 min-w-0 flex-1 rounded-lg border border-input bg-transparent px-2.5 text-sm";
+    "h-9 w-0 min-w-0 flex-1 rounded-lg border border-input bg-transparent px-2.5 text-sm";
   return (
-    <div className="grid gap-2" role="group" aria-labelledby="notation-rules-label">
+    <div
+      className="grid grid-cols-[minmax(0,1fr)] gap-2"
+      role="group"
+      aria-labelledby="notation-rules-label"
+    >
       {rows.map((row, index) => (
-        <div key={row.id} className="flex items-center gap-2">
+        <div key={row.id} className="flex min-w-0 items-center gap-2">
           <input
             className={inputClass}
             spellCheck={false}
@@ -88,6 +92,7 @@ function NotationRulesEditor({
             type="button"
             variant="ghost"
             size="icon"
+            className="shrink-0"
             aria-label={`${index + 1} 件目を削除`}
             onClick={() => {
               const rest = rows.filter(({ id }) => id !== row.id);
