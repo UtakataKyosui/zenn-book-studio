@@ -143,6 +143,14 @@ export function VditorEditor({
             if (counter && counter.getAttribute("aria-label") !== "文字数") {
               counter.setAttribute("aria-label", "文字数");
             }
+            // The counter lives in the toolbar, so its tooltip must open downwards like the
+            // toolbar buttons; Vditor's default (upwards) lands outside the editor and is clipped.
+            if (counter && !counter.classList.contains("vditor-tooltipped__sw")) {
+              counter.className = counter.className.replace(
+                /vditor-tooltipped__\w+/,
+                "vditor-tooltipped__sw",
+              );
+            }
           },
         },
         input: () => latest.current.onInput?.(),
