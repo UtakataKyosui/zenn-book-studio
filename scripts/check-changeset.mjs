@@ -48,7 +48,7 @@ function findMissing() {
     }
   }
   if (!files) return undefined;
-  const sources = [...files].filter((path) => isReleaseSource(path) && existsSync(path));
+  const sources = [...files].filter(isReleaseSource); // 削除されたソースも利用者に見える変更です;
   const hasChangeset = [...files].some((path) => isChangeset(path) && existsSync(path));
   return sources.length > 0 && !hasChangeset ? sources : undefined;
 }
