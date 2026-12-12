@@ -93,6 +93,16 @@ test("ローカル版は別タブで選んだ保存先への書き込みを拒�
   assert.equal(library.read(id), data.source);
 });
 
+test("ローカル版は変更前後の合計が 8 MiB を超える原稿も保存できる", async () => {
+  const { library, post } = await start();
+  const id = "articles/large.md";
+  const original = "a".repeat(4 * 1024 * 1024);
+  const source = '"\n'.repeat((4 * 1024 * 1024) / 2);
+  library.save(id, original, null);
+  assert.equal((await post("PUT", "/api/source?id=" + id, { original, source })).status, 200);
+  assert.equal(library.read(id), source);
+});
+
 test("the library reports only tools declared in its own root manifest", async () => {
   const { root, call } = await start();
   assert.deepEqual(GetLibraryResponse.parse(await (await call("/api/library")).json()).lint, {

@@ -927,6 +927,32 @@ test("本と章を作成し目次と章を同一コミットに保存、古い�
   );
 });
 
+test("4 MiB の原稿は変更前後の JSON が 8 MiB を超えても競合を検出して保存する", async () => {
+  const { call, current, commits } = await start();
+  const id = "articles/limit.md";
+  const size = 4 * 1024 * 1024;
+  const original = "a".repeat(size);
+  const source = '"\n'.repeat(size / 2);
+  current()[id] = original;
+  const save = () => call("/api/source?id=" + id, "PUT", { original, source });
+  assert.equal((await save()).status, 200);
+  assert.equal(current()[id], source);
+  assert.equal((await save()).status, 409);
+  assert.equal(commits.length, 1);
+});
+
+test("エスケープで JSON が 8 MiB を超えても、上限を 1 バイト超える原稿は拒否する", async () => {
+  const { call, current, commits } = await start();
+  const id = "articles/limit.md";
+  const original = "a".repeat(4 * 1024 * 1024);
+  current()[id] = original;
+  const source = '"\n'.repeat((4 * 1024 * 1024) / 2) + "a";
+  const response = await call("/api/source?id=" + id, "PUT", { original, source });
+  assert.equal(response.status, 413);
+  assert.equal(current()[id], original);
+  assert.equal(commits.length, 0);
+});
+
 test("読み込み上限を超える原稿はコミット前に拒否する", async () => {
   const { call, commits } = await start();
   await call("/api/books", "POST", { slug: "demo", title: "本" });

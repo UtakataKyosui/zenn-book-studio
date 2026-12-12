@@ -8,6 +8,7 @@ import {
   UploadImageBody,
   WriteSourceBody,
 } from "../../shared/api.zod.ts";
+import { maxSourceBody } from "../../shared/body-limits.ts";
 import { decodeCover } from "../../shared/book-cover.ts";
 import { decodeImage } from "../../shared/image-upload.ts";
 import { decode } from "../../shared/validate.ts";
@@ -68,7 +69,7 @@ export const putSource: PrivateHandler = async (request, _env, session) => {
   const { library, snapshot } = await openLibrary(session);
   const data = decode(
     WriteSourceBody,
-    await body(request),
+    await body(request, maxSourceBody),
     () => new HttpError(400, "本文と保存前の原稿が必要です"),
   );
   const id = url.searchParams.get("id") ?? "";

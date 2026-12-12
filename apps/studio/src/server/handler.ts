@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
 import { renderBookPdf, type Library } from "@utakatakyosui/zenn-book-core";
 import type { LocalWorkspace } from "./workspace.ts";
+import { maxBody, maxSourceBody } from "../shared/body-limits.ts";
 import { workspaceChanged, workspaceHeader, workspaceId } from "../shared/workspace.ts";
 import { readAsset } from "./assets.ts";
 import {
@@ -62,8 +63,6 @@ export interface StudioHandlerOptions {
   cloudflareOAuth?: CloudflareOAuth;
 }
 
-const maxBody = 8 * 1024 * 1024;
-
 const manualCredentialsMessage = "Cloudflare のアカウント ID と API トークンを入力してください";
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
@@ -81,12 +80,15 @@ export function send(res: ServerResponse, type: string, data: string | Uint8Arra
   res.end(data);
 }
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown> | null> {
+async function readJson(
+  req: IncomingMessage,
+  limit: number,
+): Promise<Record<string, unknown> | null> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > maxBody) return null;
+    if (size > limit) return null;
     chunks.push(chunk);
   }
   const data = JSON.parse(Buffer.concat(chunks).toString());
@@ -275,7 +277,7 @@ export function createStudioHandler({
           send(res, "text/plain", "Forbidden", 403);
           return true;
         }
-        const data = await readJson(req);
+        const data = await readJson(req, url.pathname === "/api/source" ? maxSourceBody : maxBody);
         if (!data) {
           send(res, "text/plain; charset=utf-8", "原稿が大きすぎます", 413);
           return true;
