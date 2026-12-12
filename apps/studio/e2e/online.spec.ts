@@ -2,6 +2,64 @@ import { test, expect } from "./fixtures.ts";
 import { readFile } from "node:fs/promises";
 import { browserBook } from "@utakatakyosui/zenn-book-core/browser";
 
+test("セッション初回取得の失敗は再試行で復旧できる", async ({ page }) => {
+  let failed = true;
+  await page.route("**/api/session", (route) =>
+    failed
+      ? route.fulfill({ status: 503, body: "一時停止中" })
+      : route.fulfill({ json: { online: true, login: null, repo: null, branch: null } }),
+  );
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("一時停止中");
+  await expect(page.locator("#save")).toHaveCount(0);
+  failed = false;
+  await page.getByRole("button", { name: "再試行" }).click();
+  await expect(page.getByRole("link", { name: "GitHubでログイン" })).toBeVisible();
+});
+
+test("再接続時のセッション取得失敗や別ブランチの応答でも未保存の原稿を維持する", async ({
+  page,
+}) => {
+  let branch = "main";
+  await page.route("**/api/session", (route) =>
+    branch
+      ? route.fulfill({ json: { online: true, login: "author", repo: "author/book", branch } })
+      : route.fulfill({ status: 503, body: "一時停止中" }),
+  );
+  const id = "books/demo/config.yaml";
+  await page.route("**/api/library", (route) =>
+    route.fulfill({ json: { files: [id], zenn: "", online: true } }),
+  );
+  let saved = "title: 元の本\n";
+  await page.route("**/api/source?*", (route) => {
+    if (route.request().method() === "PUT") saved = route.request().postDataJSON().source;
+    return route.fulfill({ body: saved });
+  });
+  await page.goto("/");
+  await page.locator(`[data-dashboard-id="${id}"]`).click();
+  const source = page.locator("#source");
+  const draft = "title: 未保存の本\n";
+  await source.fill(draft);
+  branch = "";
+  // The e2e project has no DOM types, so the browser-side code is a string.
+  await page.evaluate('dispatchEvent(new Event("offline")); dispatchEvent(new Event("online"));');
+  const alert = page.getByRole("alert").filter({ hasText: "セッションを確認できません" });
+  await expect(alert).toContainText("一時停止中");
+  await expect(source).toHaveValue(draft);
+  const retry = alert.getByRole("button", { name: "再試行" });
+  branch = "other";
+  await retry.click();
+  await expect(alert).toContainText("保存先が変わりました");
+  await expect(source).toHaveValue(draft);
+  branch = "main";
+  await retry.click();
+  await expect(alert).toHaveCount(0);
+  await expect(source).toHaveValue(draft);
+  await page.locator("#save").click();
+  await expect(page.getByTestId("save-state")).toContainText("保存済み");
+  expect(saved).toBe(draft);
+});
+
 test("オンライン版の未ログイン画面にGitHubログインを表示する", async ({ page }) => {
   await page.route("**/api/session", (route) =>
     route.fulfill({ json: { online: true, login: null, repo: null, branch: null } }),

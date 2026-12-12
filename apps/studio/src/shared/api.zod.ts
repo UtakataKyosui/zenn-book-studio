@@ -6,6 +6,9 @@
  * (src/server/handler.ts) and the online Cloudflare Worker (src/cloud/worker.ts).
  * Errors are returned as text/plain messages meant to be shown to the user.
  * Mutations must be sent from the studio origin with Content-Type: application/json.
+ * The editor sends X-Studio-Workspace on repository requests, encoding the session's
+ * [login, repo, branch] with JSON.stringify and encodeURIComponent. Both servers
+ * return 409 before accessing a different workspace if the selection has changed.
  *
  * OpenAPI spec version: 0.1.0
  */

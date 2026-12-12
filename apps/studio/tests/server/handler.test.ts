@@ -18,6 +18,8 @@ import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { openLibrary } from "@utakatakyosui/zenn-book-core";
 import { createStudioHandler } from "../../src/server/handler.ts";
+import { localWorkspace } from "../../src/server/workspace.ts";
+import { workspaceHeader, workspaceId } from "../../src/shared/workspace.ts";
 import {
   createCloudflareOAuth,
   loginRequiredMessage,
@@ -25,7 +27,7 @@ import {
 } from "../../src/server/cloudflare-oauth.ts";
 import { writingProgressType } from "../../src/shared/writing-progress.ts";
 
-async function start(cloudflareOAuth?: CloudflareOAuth) {
+async function start(cloudflareOAuth?: CloudflareOAuth, withWorkspace = false) {
   const root = mkdtempSync(join(tmpdir(), "studio-api-"));
   const library = openLibrary(root);
   const server = createServer();
@@ -33,6 +35,7 @@ async function start(cloudflareOAuth?: CloudflareOAuth) {
   const origin = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
   const handle = createStudioHandler({
     library,
+    workspace: withWorkspace ? localWorkspace(library, async () => {}) : undefined,
     origin,
     zennUrl: "http://127.0.0.1:1",
     // The environment of whoever runs the tests must not switch sign-in on, nor reach their config directory.
@@ -62,6 +65,32 @@ async function start(cloudflareOAuth?: CloudflareOAuth) {
     });
   return { root, library, origin, call, post };
 }
+
+test("ローカル版は別タブで選んだ保存先への書き込みを拒否する", async () => {
+  const { library, call, origin, post } = await start(undefined, true);
+  const session = (await (await call("/api/session")).json()) as Parameters<typeof workspaceId>[0];
+  const id = "articles/a.md";
+  library.save(id, "同じ原稿", null);
+  const path = "/api/source?id=" + id;
+  const headers: Record<string, string> = {
+    Origin: origin,
+    [workspaceHeader]: workspaceId({ ...session, branch: "draft" }),
+  };
+  const data = { source: "変更", original: "同じ原稿" };
+  assert.equal((await call(path, { headers })).status, 409);
+  assert.equal((await post("PUT", path, data, headers)).status, 409);
+  assert.equal(
+    (await post("POST", "/api/books", { slug: "demo", title: "本" }, headers)).status,
+    409,
+  );
+  assert.equal((await post("POST", "/api/chapters/rename", {}, headers)).status, 409);
+  assert.equal((await post("POST", "/api/chapters/delete", {}, headers)).status, 409);
+  assert.deepEqual(library.list(), [id]);
+  assert.equal(library.read(id), data.original);
+  headers[workspaceHeader] = workspaceId(session);
+  assert.equal((await post("PUT", path, data, headers)).status, 200);
+  assert.equal(library.read(id), data.source);
+});
 
 test("the library reports only tools declared in its own root manifest", async () => {
   const { root, call } = await start();

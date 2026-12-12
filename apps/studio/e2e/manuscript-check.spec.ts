@@ -14,7 +14,7 @@ for (const online of [false, true]) {
     await page.route("**/api/source?**", (route) => {
       if (new URL(route.request().url()).searchParams.get("id") === "books/demo/intro.md")
         return route.fulfill({ body: "# Heading\r\n\r\n* item\r\n", contentType: "text/plain" });
-      return route.continue();
+      return route.fallback();
     });
     await page.goto("/");
     await page.locator('[data-dashboard-id="books/demo/config.yaml"]').click();

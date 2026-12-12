@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
 import { cn } from "cn";
-import { api, type LibraryIndex } from "@/lib/api";
+import type { LibraryIndex } from "@/lib/api";
+import { useWorkspaceApi } from "@/lib/workspace-api";
 import type { SearchDocument } from "@/lib/semantic-search";
 import { FilterFields, MobileFilterDialog } from "@/components/dashboard-filters";
 import { countActiveFilters } from "@/lib/dashboard-filter";
@@ -16,8 +17,9 @@ import { coverUrl } from "../../shared/book-cover";
 
 /** Where a draft came from. Shows nothing while loading, or when GitHub cannot tell. */
 function OriginBranch({ id, className }: { id: string; className?: string }) {
+  const api = useWorkspaceApi();
   const origin = useQuery({
-    queryKey: ["origin-branch", id],
+    queryKey: ["origin-branch", api.workspace, id],
     queryFn: () => api.originBranch(id),
     staleTime: 5 * 60_000,
   });
@@ -97,6 +99,7 @@ export function Dashboard({
   onPrefetch?: (id: string) => void;
 }) {
   const [kind, setKind] = useState("本");
+  const api = useWorkspaceApi();
   const [publication, setPublication] = useState("all");
   const [articleType, setArticleType] = useState("");
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);

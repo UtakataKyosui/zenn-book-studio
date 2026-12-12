@@ -1,7 +1,36 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import { api } from "../../src/client/lib/api.ts";
+import { api, workspaceApi } from "../../src/client/lib/api.ts";
+import { workspaceHeader, workspaceId } from "../../src/shared/workspace.ts";
 
 afterEach(() => vi.unstubAllGlobals());
+
+test("保存先はタブごとに固定し、読み込みと原稿の更新に同じ条件を送る", async () => {
+  const session = { login: "author", repo: "author/book", branch: "feature/下書き" };
+  const draft = workspaceId(session);
+  const main = workspaceId({ ...session, branch: "main" });
+  const first = workspaceApi(draft);
+  const second = workspaceApi(main);
+  const requests: Headers[] = [];
+  vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+    requests.push(new Headers(init?.headers));
+    return new Response("原稿");
+  });
+  const original = await first.read("articles/test.md");
+  await second.createBook("test", "本");
+  await first.write("articles/test.md", "変更", original);
+  await first.deleteChapter("test", "intro", original);
+  await second.renameBook("test", "new");
+  await api.selectRepository("author/book", "main");
+  expect(requests.map((headers) => headers.get(workspaceHeader))).toEqual([
+    draft,
+    main,
+    draft,
+    draft,
+    main,
+    null,
+  ]);
+  expect(requests[2]?.get("Content-Type")).toBe("application/json");
+});
 
 function respond(response: Response) {
   const fetch = vi.fn(async () => response);

@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
 import { renderBookPdf, type Library } from "@utakatakyosui/zenn-book-core";
 import type { LocalWorkspace } from "./workspace.ts";
+import { workspaceChanged, workspaceHeader, workspaceId } from "../shared/workspace.ts";
 import { readAsset } from "./assets.ts";
 import {
   CreateBookBody,
@@ -117,6 +118,12 @@ export function createStudioHandler({
       }
       const url = new URL(req.url ?? "/", origin);
       const library = workspace?.library ?? initialLibrary;
+      // Check the same workspace we captured above, before reading the body can yield.
+      const expected = req.headers[workspaceHeader];
+      if (expected !== undefined && (!workspace || expected !== workspaceId(workspace.session()))) {
+        send(res, "text/plain; charset=utf-8", workspaceChanged, 409);
+        return true;
+      }
       const id = url.searchParams.get("id") ?? "";
       if (req.method === "GET" || req.method === "HEAD") {
         // A top-level navigation from Cloudflare has no Origin; the state it carries ties it to a sign-in this server started.
