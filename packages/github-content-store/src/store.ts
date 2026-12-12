@@ -235,7 +235,9 @@ export class GithubStore {
   /** A file as UTF-8 text. @throws HttpError 400 for a path that is not editable, 404, 413 */
   async read(snapshot: Snapshot, path: string) {
     if (!this.isEditable(path)) throw new HttpError(400, this.messages.invalidPath);
-    return new TextDecoder("utf-8", { fatal: true }).decode(await this.blob(snapshot, path));
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      await this.blob(snapshot, path),
+    );
   }
 
   /**

@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { openLibrary } from "@utakatakyosui/zenn-book-core";
+import { api } from "../../src/client/lib/api.ts";
 import { createStudioHandler } from "../../src/server/handler.ts";
 import { localWorkspace } from "../../src/server/workspace.ts";
 import { workspaceHeader, workspaceId } from "../../src/shared/workspace.ts";
@@ -192,6 +193,28 @@ test("images がフォルダーでないときは画像を保存しない", asyn
   const image =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
   assert.equal((await post("PUT", "/api/image", { name: "a.png", image })).status, 400);
+});
+
+test("原稿APIの読み書きでBOMの有無を保ち、外部からの変更を検出する", async () => {
+  const { library, origin } = await start();
+  const local = fetch;
+  vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    headers.set("Origin", origin);
+    return local(origin + path, { ...init, headers });
+  });
+  for (const bom of ["\uFEFF", ""]) {
+    const id = bom ? "articles/bom.md" : "articles/plain.md";
+    const source = bom + "---\r\ntitle: 記事\r\n---\r\n本文";
+    library.save(id, source, null);
+    const original = await api.read(id);
+    assert.equal(original, source);
+    await api.write(id, original + "追記", original);
+    assert.equal(library.read(id), source + "追記");
+    library.save(id, source + "外部の変更", source + "追記");
+    await assert.rejects(api.write(id, source, original + "追記"), /更新/);
+    assert.equal(library.read(id), source + "外部の変更");
+  }
 });
 
 test("APIで本と章を作成し、楽観的排他で原稿を保存する", async () => {

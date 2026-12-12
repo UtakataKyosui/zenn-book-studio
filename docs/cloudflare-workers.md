@@ -23,7 +23,8 @@ GitHub APIへの往復を減らし、待ち時間を短く見せるために、�
 - `GET /api/library` は、読む予定の原稿（`articles/*.md`、`books/*/config.yaml`、条件を満たす `package.json`）のうちキャッシュにないblobを、GitHub GraphQL API（`POST /graphql`）でblob SHAを指定してまとめて取得します。1回の問い合わせは50件、合計2MiBまでです。WorkerはGitHubへの同時接続が6本までなので、原稿ごとにREST APIを呼ぶより往復が少なくなります。GraphQLの失敗、見つからないblob、バイナリ、`text` が `null` の大きなblob、内容がblob SHAと一致しないテキスト（BOMや不正なUTF-8が変わった場合など）は、従来どおりREST APIで1件ずつ取得します。
 - `GET /api/library` と `GET /api/preview` はツリーのSHA、`GET /api/source` はblob SHAを `ETag` にし、`Cache-Control: private, no-cache` で返します。
   ブラウザは毎回再検証し、変わっていなければ本文のない `304` を受け取って手元の応答を使います。
-  応答の形を変えたときは `api/library.ts` の `libraryVersion` か `previewVersion` を上げてください。
+  応答の形を変えたときは `api/library.ts` の `libraryVersion`、`previewVersion`、`sourceVersion` のどれかを上げてください。
+- 原稿の先頭のBOM（U+FEFF）は、読み込みから保存の競合検査まで落とさず保ちます。WorkerはUTF-8として読むときにBOMを残し、ブラウザは `Response.text()` ではなく `ignoreBOM` 付きの `TextDecoder` で読みます。保存時の `original` は、読み込んだ本文と1バイトも違わない必要があるためです。BOMを落としていた旧版の応答は、`sourceVersion` を上げて無効にしています。
 - ブラウザ: 最後に受け取ったセッションと原稿一覧を `localStorage` に残し、次に開いたときはまずそれを表示してから、サーバーの最新の一覧に置き換えます。一覧は最後に開いたリポジトリとブランチの1件だけで、ログアウトすると消します。原稿の本文は残さず、開くときに毎回サーバーから読みます。
 - 保存先の固定: エディターは、開いたときのログイン名・リポジトリ・ブランチを `X-Studio-Workspace` ヘッダーに付けて、読み書きのたびに送ります。Cookieは別のタブと共有されるため、ほかのタブで保存先を切り替えると、古いタブの保存が別のブランチに書き込まれるおそれがあるからです。Workerはヘッダーが現在の選択と違えば、GitHubにアクセスする前に `409` を返します。ローカル版も同じ条件で検査します。ヘッダーは保存先の確認用で、リポジトリへの権限を与えるものではありません。
 - 再接続時の保持: ネットワークの復帰などでセッションを再取得したとき、応答が失敗したり、ログイン状態や保存先が変わっていたりしても、開いているエディターは閉じず、未保存の内容を残したまま画面上部に警告と「再試行」を出します。保存先を切り替えるときだけ、新しいセッションに置き換えます。
