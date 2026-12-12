@@ -394,6 +394,7 @@ function statesOf(plan: Plan): string[] {
   });
   const last = plan.parts.at(-1);
   if (last?.block && !last.source.endsWith("\n")) states.add("block-at-eof");
+  if (last?.kind === "html") states.add("html-at-eof");
   if (hasBlock && plan.parts.some((p) => p.source.includes("\r\n"))) states.add("crlf-block");
   if (hasBlock && /[.*+?^${}()|[\]\\]/.test(plan.token)) states.add("regex-token");
   return [...states];
@@ -416,6 +417,7 @@ const STATES = [
   "nested-container",
   "filename-fence",
   "block-at-eof",
+  "html-at-eof",
   "crlf-block",
   "regex-token",
 ];
@@ -542,6 +544,14 @@ const constructed = [
     build: (g: History): History => ({
       ...g,
       segs: [text(), s({ k: "filenameFence", glue: true, mark: 1, lines: [0, 1, 7] })],
+    }),
+  },
+  {
+    name: "html-at-eof",
+    enters: ["html-at-eof"],
+    build: (g: History): History => ({
+      ...g,
+      segs: [text(), s({ k: "html", lines: [0, 1] })],
     }),
   },
   {
