@@ -7,7 +7,7 @@
  * const { markdown, blocks } = protectMarkdown(body, token)
  * restoreMarkdown(markdown, blocks) // → body, byte for byte, for any token
  * restoreMarkdown(edit(markdown), blocks) // → the edited text, each block back once and unchanged
- * restoreMarkdown(without(markdown, blocks[0]), blocks) // → throws when a marker is missing or repeated
+ * restoreMarkdown(without(markdown, blocks[0]), blocks) // → throws an Error with a message when a marker is missing or repeated
  * protectMarkdown('@[card](https://example.com)\n続き\n').blocks // → ['@[card](https://example.com)\n']
  * protectMarkdown('<https://example.com> を参照\n続き\n').blocks // → [] (an ordinary paragraph)
  * ```
@@ -21,14 +21,14 @@
  * A body is a list of parts: blank lines, paragraph text, code examples that only look like notation (a plain
  * fence, an indented block), and six Zenn elements, which are the blocks: a `:::` container (closed by the same
  * number of colons, or by the end of the body), a code fence with a filename, a lone `@[…](…)` line, a `$$` math
- * block, a line that holds an `=NxM` image, and an HTML block that runs to the next blank line. The model is that
+ * block (closed by a later `$$` line, or the one-line `$$x$$` form; a `$$` line with no closing one is a paragraph), a line that holds an `=NxM` image, and an HTML block that runs to the next blank line. The model is that
  * list: the body is its parts joined, the blocks are the Zenn parts in order. A marker is a `zenn-preserved` fence
  * that holds the block's id, and `protectMarkdown` pads it with blank lines that `restoreMarkdown` must take away
  * again.
  *
  * For every body and every token, `restoreMarkdown(protect(body))` is the body (round trip). For every text edit
  * outside the markers, the restored text is the edited text (edit). For every markdown that lost or repeated a
- * marker, `restoreMarkdown` throws (marker misuse). For every body, the blocks are exactly its Zenn parts, each
+ * marker, `restoreMarkdown` throws an Error that carries a message (marker misuse). For every body, the blocks are exactly its Zenn parts, each
  * with its own lines and no others (block extent). The sources are README.md of this package, the Zenn parser
  * `zenn-markdown-html` 0.5.17 that `packages/core` renders with, the CommonMark rules for HTML blocks, and the
  * decisions recorded in each law.
@@ -38,9 +38,9 @@
  * Constructed histories enter each case the probes found. The driver calls the real functions and records the
  * returned strings and whether a call threw. The check compares them with the model.
  *
- * Limits: the one-line `$$x$$ …` form, `<!--` comments and the other CommonMark HTML block kinds that start with a
+ * Limits: text after `$$x$$` on the same line, the default token (the oracle always passes a token), `<!--` comments and the other CommonMark HTML block kinds that start with a
  * fixed marker, an embed with text after it on its line, a `$$` block that follows a text line directly, a `:::`
- * inside a list item, a closing-looking line inside a code fence that sits inside a container, and tokens that hold
+ * inside a list item, and tokens that hold
  * a line break.
  */
 import * as fc from "fast-check";
@@ -82,7 +82,7 @@ const INDENTED = [
   "    @[card](https://example.com)",
   "    $$",
 ];
-// Content of a container. Fences inside carry no closing-looking colon line (see the limits).
+// Content of a container. A line of only colons is content only when it is shorter than the container's own colons.
 const INNER = [
   ["本文の行"],
   ["二つの", "行"],
@@ -92,6 +92,9 @@ const INNER = [
   ["~~~", "$$", "~~~"],
   ["$$", "x", "$$"],
   ["<div>"],
+  [":::"],
+  ["```md", "~~~", "```"],
+  ["````md", "```", "$$", "````"],
 ];
 const TITLES = ["message", "message alert", "details 題"];
 const EMBEDS = [
@@ -110,7 +113,7 @@ const AFTER_IMAGE = ["", " 後", "、続く"];
 // Block-level tags, and a complete tag alone on its line (CommonMark HTML blocks of the two kinds that end at a blank line).
 const HTML_FIRST = ["<div>", "<table>", '<section class="note">', "</div>", "<span>", "<details>"];
 const HTML_REST = ["内側の行", "<p>段落</p>", ":::message", "@[card](https://example.com)"];
-const TOKEN_CHARS = [..."aZ09-_ .*+?()[]{}|^$\\/"];
+const TOKEN_CHARS = "aZ09-_ .*+?()[]{}|^$\\/".split("");
 
 const pick = <T>(table: readonly T[], index: number): T => table[index % table.length] as T;
 const closesFence = (line: string, mark: string) =>
@@ -124,6 +127,8 @@ const KINDS = [
   "container",
   "embed",
   "math",
+  "mathLine",
+  "openMath",
   "sized",
   "html",
   "openContainer",
@@ -202,21 +207,37 @@ function renderSeg(seg: Seg, wordNo: number): Rendered {
     case "text": {
       const chosen = seg.lines.map((i) => pick(TEXT, i));
       const word = seg.word ? `⟦W${wordNo}⟧` : undefined;
-      const lines = word ? [`${word} 本文`, ...chosen] : chosen.length ? chosen : [TEXT[0] as string];
+      const lines = word
+        ? [`${word} 本文`, ...chosen]
+        : chosen.length
+          ? chosen
+          : [TEXT[0] as string];
       const kind = chosen.some((l) => l.startsWith("<")) ? "text-autolink" : "text";
       return { kind, block: false, lines, word };
     }
     case "plainFence":
     case "openPlainFence": {
-      const { body, lines } = fenced(pick(MARKS, seg.mark), pick(PLAIN_INFO, seg.info), seg.k === "plainFence");
+      const { body, lines } = fenced(
+        pick(MARKS, seg.mark),
+        pick(PLAIN_INFO, seg.info),
+        seg.k === "plainFence",
+      );
       const look = body.some((l) => l !== "普通の行");
       const kind = seg.k === "plainFence" ? "plain-fence" : "open-plain-fence";
       return { kind: look ? `${kind}-lookalike` : kind, block: false, lines };
     }
     case "filenameFence":
     case "openFilenameFence": {
-      const { lines } = fenced(pick(MARKS, seg.mark), pick(FILENAMES, seg.info), seg.k === "filenameFence");
-      return { kind: seg.k === "filenameFence" ? "filename-fence" : "open-filename-fence", block: true, lines };
+      const { lines } = fenced(
+        pick(MARKS, seg.mark),
+        pick(FILENAMES, seg.info),
+        seg.k === "filenameFence",
+      );
+      return {
+        kind: seg.k === "filenameFence" ? "filename-fence" : "open-filename-fence",
+        block: true,
+        lines,
+      };
     }
     case "indented": {
       const lines = (seg.lines.length ? seg.lines : [0]).map((i) => pick(INDENTED, i));
@@ -225,18 +246,25 @@ function renderSeg(seg: Seg, wordNo: number): Rendered {
     case "container":
     case "openContainer": {
       const colons = ":".repeat(seg.colons);
-      const items = seg.lines.flatMap((i) => pick(INNER, i));
+      const keep = (limit: number) => (line: string) =>
+        !(/^:+$/.test(line) && line.length >= limit);
+      const items = seg.lines.flatMap((i) => pick(INNER, i)).filter(keep(seg.colons));
       const nested = seg.colons >= 4 && seg.nested >= 0;
       const inner = ":".repeat(seg.colons - 1);
       const lines = [
         colons + pick(TITLES, seg.title),
         ...items,
         ...(nested
-          ? [inner + pick(TITLES, seg.title + 1), ...seg.nestedLines.flatMap((i) => pick(INNER, i)), inner]
+          ? [
+              inner + pick(TITLES, seg.title + 1),
+              ...seg.nestedLines.flatMap((i) => pick(INNER, i)).filter(keep(seg.colons - 1)),
+              inner,
+            ]
           : []),
         ...(seg.k === "container" ? [colons] : []),
       ];
-      const kind = seg.k === "openContainer" ? "open-container" : nested ? "nested-container" : "container";
+      const kind =
+        seg.k === "openContainer" ? "open-container" : nested ? "nested-container" : "container";
       return { kind, block: true, lines };
     }
     case "embed":
@@ -247,11 +275,22 @@ function renderSeg(seg: Seg, wordNo: number): Rendered {
         block: true,
         lines: ["$$", ...(seg.lines.length ? seg.lines : [0]).map((i) => pick(MATH, i)), "$$"],
       };
+    case "mathLine":
+      return { kind: "math-line", block: true, lines: [`$$${pick(MATH, seg.size)}$$`] };
+    case "openMath":
+      // A `$$` line with no closing `$$` after it is a paragraph in Zenn, not a math block.
+      return {
+        kind: "open-math",
+        block: false,
+        lines: ["$$", ...(seg.lines.length ? seg.lines : [0]).map((i) => pick(MATH, i))],
+      };
     case "sized":
       return {
         kind: "sized",
         block: true,
-        lines: [pick(BEFORE_IMAGE, seg.info) + pick(IMAGES, seg.size) + pick(AFTER_IMAGE, seg.title)],
+        lines: [
+          pick(BEFORE_IMAGE, seg.info) + pick(IMAGES, seg.size) + pick(AFTER_IMAGE, seg.title),
+        ],
       };
     case "html":
       return {
@@ -294,7 +333,12 @@ function render(history: History, ensureBlock: boolean): Plan {
   let previous: Seg | undefined;
   segs.forEach((seg, index) => {
     const rendered = renderSeg(seg, index);
-    const glued = previous !== undefined && seg.glue && seg.extra === 0 && GLUABLE.has(seg.k) && !NOT_GLUED_AFTER.has(previous.k);
+    const glued =
+      previous !== undefined &&
+      seg.glue &&
+      seg.extra === 0 &&
+      GLUABLE.has(seg.k) &&
+      !NOT_GLUED_AFTER.has(previous.k);
     const blanks = previous === undefined ? 0 : glued ? 0 : 1 + seg.extra;
     for (let i = 0; i < blanks; i++) parts.push({ kind: "blank", source: eol, block: false });
     parts.push({
@@ -329,11 +373,17 @@ function statesOf(plan: Plan): string[] {
     const next = kinds[i + 1] ?? "";
     if (kind === "container" && next.startsWith("text")) states.add("container-then-text");
     if (kind === "embed" && next.startsWith("text")) states.add("embed-then-text");
-    if (kind === "math" && next.startsWith("text")) states.add("math-then-text");
+    if ((kind === "math" || kind === "math-line") && next.startsWith("text"))
+      states.add("math-then-text");
     if (kind === "sized" && next.startsWith("text")) states.add("sized-then-text");
-    if ((kind === "container" || kind === "nested-container") && (next === "container" || next === "nested-container"))
+    if (
+      (kind === "container" || kind === "nested-container") &&
+      (next === "container" || next === "nested-container")
+    )
       states.add("adjacent-containers");
     if (kind === "html") states.add("html-block");
+    if (kind === "math-line") states.add("math-one-line");
+    if (kind === "open-math") states.add("unclosed-math");
     if (kind === "text-autolink") states.add("autolink-line");
     if (kind === "indented") states.add("indented-code");
     if (kind.startsWith("plain-fence") && kind.endsWith("lookalike")) states.add("fence-lookalike");
@@ -353,6 +403,8 @@ const STATES = [
   "container-then-text",
   "embed-then-text",
   "math-then-text",
+  "math-one-line",
+  "unclosed-math",
   "sized-then-text",
   "adjacent-containers",
   "html-block",
@@ -394,6 +446,22 @@ const constructed = [
     build: (g: History): History => ({
       ...g,
       segs: [s({ k: "math", lines: [0] }), text({ glue: true, word: false, lines: [1] })],
+    }),
+  },
+  {
+    name: "math-one-line",
+    enters: ["math-one-line"],
+    build: (g: History): History => ({
+      ...g,
+      segs: [s({ k: "mathLine", size: 1 }), text({ glue: true, word: false, lines: [1] })],
+    }),
+  },
+  {
+    name: "unclosed-math",
+    enters: ["unclosed-math"],
+    build: (g: History): History => ({
+      ...g,
+      segs: [s({ lines: [0] }), s({ k: "openMath", lines: [0, 1] })],
     }),
   },
   {
@@ -518,14 +586,16 @@ const recordOf = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 const find = (trace: ReadonlyArray<Observation>, checkpoint: string) =>
   trace.find((o) => o.checkpoint === checkpoint)?.value;
-const recorded = (checkpoint: string, law: string) =>
+const recorded =
+  (checkpoint: string, law: string) =>
   (_plan: Plan, trace: ReadonlyArray<Observation>, expected: unknown) =>
     differs(checkpoint, law, find(trace, checkpoint), expected) ?? pass;
 const mapObservation = (
   trace: ReadonlyArray<Observation>,
   checkpoint: string,
   change: (value: Record<string, unknown>) => unknown,
-) => trace.map((o) => (o.checkpoint === checkpoint ? { ...o, value: change(recordOf(o.value)) } : o));
+) =>
+  trace.map((o) => (o.checkpoint === checkpoint ? { ...o, value: change(recordOf(o.value)) } : o));
 
 oracleProperty({
   id: "round trip",
@@ -601,7 +671,7 @@ oracleProperty({
   id: "marker misuse",
   law: {
     statement:
-      "For every manuscript body with at least one block and every token, a markdown in which one marker (a zenn-preserved fence holding the block's id) is removed, or repeated once more, makes restoreMarkdown throw.",
+      "For every manuscript body with at least one block and every token, a markdown in which one marker (a zenn-preserved fence holding the block's id) is removed, or repeated once more, makes restoreMarkdown throw an Error that carries a message.",
     authority:
       "packages/manuscript/README.md, restoreMarkdown: it throws when a protected block was deleted or duplicated.",
     limits:
@@ -611,7 +681,7 @@ oracleProperty({
   histories: generated,
   resolve: (history: History) => render(history, true),
   reached: (plan: Plan) => statesOf(plan),
-  model: () => ({ threw: true }),
+  model: () => ({ threw: true, isError: true, hasMessage: true }),
   driver: (plan: Plan, observe) => {
     const { markdown, blocks } = protectMarkdown(bodyOf(plan), plan.token);
     const target = blocks[plan.pick % blocks.length];
@@ -627,8 +697,13 @@ oracleProperty({
     try {
       restoreMarkdown(lines.join("\n"), blocks);
       observe("misuse", { threw: false });
-    } catch {
-      observe("misuse", { threw: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      observe("misuse", {
+        threw: true,
+        isError: error instanceof Error,
+        hasMessage: message.length > 0,
+      });
     }
   },
   check: recorded("misuse", "marker misuse"),
@@ -637,7 +712,8 @@ oracleProperty({
       name: "a restore that accepts the missing marker",
       law: "marker misuse",
       history: { constructed: "container-then-text" },
-      corrupt: (trace: ReadonlyArray<Observation>) => mapObservation(trace, "misuse", () => ({ threw: false })),
+      corrupt: (trace: ReadonlyArray<Observation>) =>
+        mapObservation(trace, "misuse", () => ({ threw: false })),
     },
   ],
 });
@@ -659,7 +735,9 @@ oracleProperty({
   model: (plan: Plan) => ({ raws: plan.parts.filter((p) => p.block).map((p) => p.source) }),
   driver: (plan: Plan, observe) => {
     try {
-      observe("blocks", { raws: protectMarkdown(bodyOf(plan), plan.token).blocks.map((b) => b.raw) });
+      observe("blocks", {
+        raws: protectMarkdown(bodyOf(plan), plan.token).blocks.map((b) => b.raw),
+      });
     } catch (error) {
       observe("blocks", { error: describe(error) });
     }
