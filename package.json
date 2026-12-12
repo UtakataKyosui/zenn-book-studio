@@ -22,6 +22,7 @@
     "@changesets/cli": "catalog:",
     "@tanstack/oracles": "catalog:",
     "@types/node": "catalog:",
+    "fast-check": "catalog:",
     "blume": "catalog:",
     "markdown-it-footnote": "^4.0.0",
     "markdownlint-cli2": "^0.24.2",
@@ -35,6 +36,7 @@
     "textlint-rule-prh": "^6.1.0",
     "typescript": "catalog:",
     "vite-plus": "catalog:",
+    "vitest": "catalog:",
     "void": "catalog:"
   },
   "devEngines": {
