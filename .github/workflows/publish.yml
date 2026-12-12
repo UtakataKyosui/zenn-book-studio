@@ -31,7 +31,7 @@ jobs:
         run: |
           node --input-type=module -e "
           import fs from 'node:fs';
-          const versions = ['packages/manuscript', 'packages/core', 'packages/mcp', 'apps/studio']
+          const versions = ['packages/github-content-store', 'packages/manuscript', 'packages/core', 'packages/mcp', 'apps/studio']
             .map(dir => JSON.parse(fs.readFileSync(dir + '/package.json')).version);
           if (!versions.every(v => process.env.GITHUB_REF_NAME === 'v' + v && /^\d+\.\d+\.\d+$/.test(v))) process.exit(1);
           "
@@ -67,6 +67,6 @@ jobs:
           chmod 600 "$NPM_CONFIG_USERCONFIG"
           destination="$RUNNER_TEMP/packages"
           cd "$RUNNER_TEMP"
-          for name in manuscript core mcp studio; do
+          for name in github-content-store manuscript core mcp studio; do
             npm publish "$destination/$name"/*.tgz --access public --provenance --tag latest --registry=https://registry.npmjs.org/ --ignore-scripts
           done

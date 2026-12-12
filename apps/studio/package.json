@@ -32,6 +32,7 @@
     "@modelcontextprotocol/server": "catalog:",
     "@myriaddreamin/typst-ts-web-compiler": "catalog:",
     "@myriaddreamin/typst.ts": "catalog:",
+    "@utakatakyosui/github-content-store": "workspace:*",
     "@utakatakyosui/zenn-book-core": "workspace:*",
     "effect": "catalog:",
     "vditor": "4.0.1",

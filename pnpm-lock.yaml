@@ -369,6 +369,9 @@ importers:
       '@myriaddreamin/typst.ts':
         specifier: 'catalog:'
         version: 0.7.0(@myriaddreamin/typst-ts-web-compiler@0.7.0)
+      '@utakatakyosui/github-content-store':
+        specifier: workspace:*
+        version: link:../../packages/github-content-store
       '@utakatakyosui/zenn-book-core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -527,6 +530,18 @@ importers:
       '@types/mdast':
         specifier: 'catalog:'
         version: 4.0.4
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.8.0(@astrojs/compiler-rs@0.5.3)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(playwright@1.65.1)(terser@5.51.4)(tsx@4.23.15)(typescript@7.0.2)(yaml@2.9.1)
+
+  packages/github-content-store:
+    devDependencies:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
