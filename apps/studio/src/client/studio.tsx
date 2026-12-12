@@ -54,7 +54,8 @@ import {
 import { describeAutoFix, type AutoFixed } from "@/lib/auto-fix";
 import { detectImage } from "../shared/image-upload";
 import { wrapMarkFor, wrapTextareaSelection } from "@/lib/selection-wrap";
-import { VditorEditor } from "@/components/vditor-editor";
+import { LazyVditorEditor } from "@/components/lazy-vditor-editor";
+import { preloadEditorModule, whenIdle } from "@/lib/editor-module";
 import { WritingAssist } from "@/components/writing-assist";
 import { SaveCheck } from "@/components/save-check";
 import { preservedLabel } from "@/lib/preserved-label";
@@ -67,7 +68,7 @@ import { api, bookOf, defaultPrintSettings, templateFor, type BookPreview } from
 import { savedLibraryChange } from "@/lib/library-refresh";
 import { cachedLibrary, storeLibrary } from "@/lib/offline-cache";
 import { withViewTransition } from "@/lib/view-transition";
-import { followLink, navigate, useRoute } from "@/lib/route";
+import { currentRoute, followLink, navigate, useRoute } from "@/lib/route";
 import { ManuscriptSession, type EditMode, type MarkdownEditor } from "@/lib/session";
 import {
   LiveZennPreview,
@@ -155,6 +156,11 @@ export function Studio({
   const sourceArea = useRef<HTMLTextAreaElement>(null);
   const busyRef = useRef(false);
   const [editorState, setEditorState] = useState<"loading" | "ready" | "failed">("loading");
+  // The WYSIWYG editor is a lazy chunk. It mounts once a manuscript is likely to open (a hovered
+  // card, an idle dashboard, or a manuscript address), not with the dashboard.
+  const [editorWanted, setEditorWanted] = useState(() => currentRoute().page === "manuscript");
+  const editorSettled = useRef(false);
+  const editorWaiters = useRef<(() => void)[]>([]);
   const [operating, setBusy] = useState(false);
   const [loadingRoute, setLoadingRoute] = useState(false);
   const busy = operating || loadingRoute;
@@ -284,6 +290,22 @@ export function Studio({
     else setSource(s.current());
   }
 
+  /** Starts loading and mounting the WYSIWYG editor; harmless to call again. */
+  function requestEditor() {
+    preloadEditorModule();
+    setEditorWanted(true);
+  }
+
+  /**
+   * Resolves once the WYSIWYG editor has started or failed (and the page fell back to the
+   * Markdown mode), so that showing a manuscript can hand it to the editor.
+   */
+  function editorSettledPromise() {
+    requestEditor();
+    if (editorSettled.current) return Promise.resolve();
+    return new Promise<void>((resolve) => editorWaiters.current.push(resolve));
+  }
+
   function open(next: ManuscriptSession | null, settings: PrintSettings) {
     // What the rest of the app reads changes now; the screen follows inside a view transition.
     session.current = next;
@@ -323,6 +345,7 @@ export function Studio({
       slug && files.includes(settingsId)
         ? (readAhead(settingsId) ?? api.read(settingsId, navigation?.signal))
         : null,
+      editorSettledPromise(),
     ]);
     if (navigation && !navigation.current()) return;
     const value = original ?? defaultPrintSettings;
@@ -344,6 +367,7 @@ export function Studio({
 
   /** Starts reading a manuscript the writer is about to open, with its book's print settings. */
   function prefetch(id: string) {
+    requestEditor();
     const files = library.data?.files ?? [];
     const slug = bookOf(id);
     const ids = [id, ...(slug ? ["books/" + slug + "/print.yaml"] : [])];
@@ -589,6 +613,8 @@ export function Studio({
     };
     if (error) setStatus(error);
     setEditorState((previous) => (vditor ? "ready" : previous === "ready" ? "loading" : "failed"));
+    editorSettled.current = true;
+    for (const resolve of editorWaiters.current.splice(0)) resolve();
   }, []);
 
   useEffect(() => {
@@ -604,6 +630,12 @@ export function Studio({
     return () => window.removeEventListener("beforeunload", guard);
   }, [dirty]);
 
+  // Once the dashboard has drawn, the editor loads in idle time so that opening a manuscript
+  // does not wait for it.
+  useEffect(() => {
+    if (dashboard && !editorWanted) return whenIdle(requestEditor);
+  }, [dashboard, editorWanted]);
+
   const route = useRoute();
   // The settings page opens over whichever screen is behind it, so it does not change the manuscript.
   const routeId =
@@ -611,7 +643,8 @@ export function Studio({
   const pathname = location.pathname;
   // The cached index only fills the dashboard: which manuscripts exist, and whether a book has a
   // print.yaml, are decided from the server's current index.
-  const routable = fetchedLibrary !== undefined && editorState !== "loading";
+  // Opening a manuscript waits for the editor itself (select), so routing need not.
+  const routable = fetchedLibrary !== undefined;
   useEffect(() => {
     setLoadingRoute(false);
     if (routeId === undefined || !routable || routeId === (session.current?.id ?? "")) return;
@@ -772,6 +805,7 @@ export function Studio({
       if (library.data?.files.includes(id)) throw Error("同じ名前の原稿があります");
       if (!/^[a-z0-9][a-z0-9._-]*$/.test(values.id))
         throw Error("記事のIDは小文字英数字で始め、小文字英数字・.・_・-を使えます");
+      await editorSettledPromise();
       open(new ManuscriptSession(id, null, templateFor(id)), freshPrint());
       setStatus(id + "（未保存）");
     });
@@ -1194,15 +1228,11 @@ export function Studio({
           )}
           {dashboard && (
             <>
-              <Button id="add-book" onClick={addBook} disabled={busy || editorState === "loading"}>
+              <Button id="add-book" onClick={addBook} disabled={busy}>
                 <BookPlus />
                 本を作成
               </Button>
-              <Button
-                variant="outline"
-                onClick={addArticle}
-                disabled={busy || editorState === "loading"}
-              >
+              <Button variant="outline" onClick={addArticle} disabled={busy}>
                 <FilePlus />
                 記事を作成
               </Button>
@@ -1319,7 +1349,7 @@ export function Studio({
       {dashboard && (
         <Dashboard
           library={library.data}
-          disabled={busy || editorState === "loading"}
+          disabled={busy}
           onSelect={onSelect}
           onPrefetch={prefetch}
         />
@@ -1597,13 +1627,15 @@ export function Studio({
                 </Collapsible>
               )}
               <div className="vditor-surface min-h-0 flex-1 overflow-hidden rounded-lg border bg-background">
-                <VditorEditor
-                  disabled={busy || !markdown || !active}
-                  onReady={onEditorReady}
-                  onInput={edited}
-                  describePreserved={describePreserved}
-                  onEditPreserved={editPreserved}
-                />
+                {editorWanted && (
+                  <LazyVditorEditor
+                    disabled={busy || !markdown || !active}
+                    onReady={onEditorReady}
+                    onInput={edited}
+                    describePreserved={describePreserved}
+                    onEditPreserved={editPreserved}
+                  />
+                )}
               </div>
             </div>
 
