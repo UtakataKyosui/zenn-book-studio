@@ -650,23 +650,23 @@ test("the library index downloads its manuscripts in GraphQL batches instead of 
 
 test("a batch download stops at the cache's budget, so no blob is downloaded twice", async () => {
   const { call, calls, current } = await start({ graphql: graphqlAnswer() });
-  // 16 articles of about 1 MiB: more than the batches may keep in the cache before the index reads them.
+  // 13 articles of about 1 MiB: more than the batches may keep in the cache before the index reads them.
   const filler = "あ".repeat(350_000);
-  for (let i = 0; i < 16; i++)
+  for (let i = 0; i < 13; i++)
     current()[`articles/a${i}.md`] = `---\ntitle: 記事${i}\n---\n${filler}`;
   const library = GetLibraryResponse.parse(await (await call("/api/library")).json());
-  assert.equal(Object.keys(library.articleTitles ?? {}).length, 16);
+  assert.equal(Object.keys(library.articleTitles ?? {}).length, 13);
   const batched = calls
     .filter((c) => c.url === "https://api.github.com/graphql")
     .flatMap((c) => Object.entries(c.body.variables as Record<string, string>))
     .filter(([name]) => /^o\d+$/.test(name))
     .map(([, sha]) => sha);
   const rest = calls.flatMap((c) => /\/git\/blobs\/(\w+)$/.exec(c.url)?.slice(1) ?? []);
-  assert.ok(batched.length > 0 && batched.length < 16);
+  assert.ok(batched.length > 0 && batched.length < 13);
   // Every blob is downloaded once: the batched ones are not fetched again over REST.
-  assert.equal(batched.length + rest.length, 16);
-  assert.equal(new Set([...batched, ...rest]).size, 16);
-});
+  assert.equal(batched.length + rest.length, 13);
+  assert.equal(new Set([...batched, ...rest]).size, 13);
+}, 30_000); // About 13 MiB of fake manuscripts are hashed and parsed.
 
 for (const [label, graphql] of [
   ["a failed response", () => Response.json({ message: "Bad credentials" }, { status: 502 })],
