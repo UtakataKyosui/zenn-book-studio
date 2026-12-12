@@ -25,6 +25,12 @@ function hasSizedImage(line: string) {
   return false;
 }
 
+const mathFence = /^ {0,3}\$\$\s*$/;
+// CommonMark HTML blocks that end at a blank line (a block-level tag, or a complete tag alone on its line),
+// and the kinds that start with a fixed marker. A line that only begins with an inline tag or an autolink is text.
+const htmlBlockStart =
+  /^ {0,3}(?:<(?:!|\?|script|pre|style|textarea)|<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|section|source|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)|(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w:.-]*(?:\s*=\s*(?:[^"'=<>`\s]+|'[^']*'|"[^"]*"))?)*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)\s*$)/i;
+
 // Keep non-standard Zenn blocks out of the WYSIWYG conversion pipeline.
 export function protectMarkdown(
   body: string,
@@ -50,7 +56,7 @@ export function protectMarkdown(
       }
       i = Math.min(i, lines.length - 1);
       special = /:/.test(opening[2]); // Zenn's code filename notation.
-    } else if (/^\s*:::/.test(lines[i])) {
+    } else if (/^ {0,3}:::/.test(lines[i])) {
       const containers = [/^\s*(:{3,})/.exec(lines[i])![1].length];
       let code: RegExpExecArray | null | undefined;
       for (i++; i < lines.length; i++) {
@@ -70,8 +76,21 @@ export function protectMarkdown(
       }
       i = Math.min(i, lines.length - 1);
       special = true;
-    } else if (/^\s*(?:@\[|\$\$|<[/!A-Za-z])/.test(lines[i]) || hasSizedImage(lines[i])) {
-      // Raw HTML and math blocks may span several lines; preserve through the next blank line.
+    } else if (/^ {0,3}@\[/.test(lines[i]) || hasSizedImage(lines[i])) {
+      // An embed or a sized image is one line; the lines after it are ordinary paragraph text.
+      special = true;
+    } else if (mathFence.test(lines[i])) {
+      // A math block runs to the closing `$$`. Without one Zenn shows a paragraph, so nothing is protected.
+      let end = i + 1;
+      while (end < lines.length && !mathFence.test(lines[end])) end++;
+      if (end < lines.length) {
+        i = end;
+        special = true;
+      }
+    } else if (/^ {0,3}\$\$/.test(lines[i])) {
+      special = true;
+    } else if (htmlBlockStart.test(lines[i])) {
+      // An HTML block runs through the next blank line.
       while (i + 1 < lines.length && lines[i + 1].trim()) i++;
       special = true;
     }
@@ -79,7 +98,7 @@ export function protectMarkdown(
     if (special) {
       const id: string = "zenn-studio-" + token + "-" + blocks.length;
       blocks.push({ id, raw });
-      markdown += "\n```zenn-preserved\n" + id + "\n```\n\n";
+      markdown += "```zenn-preserved\n" + id + "\n```\n";
     } else markdown += raw;
   }
   return { markdown, blocks };
@@ -88,14 +107,19 @@ export function protectMarkdown(
 export function restoreMarkdown(markdown: string, blocks: ProtectedBlock[]): string {
   for (const { id, raw } of blocks) {
     const pattern = new RegExp(
-      "(?:`{3,}|~{3,})zenn-preserved[^\\n]*\\n" + id + "\\s*\\n(?:`{3,}|~{3,})(?:\\n|$)",
+      "(?:`{3,}|~{3,})zenn-preserved[^\\n]*\\n" +
+        id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") +
+        "\\s*\\n(?:`{3,}|~{3,})(?:\\n|$)",
       "g",
     );
     if ([...markdown.matchAll(pattern)].length !== 1)
       throw Error(
         "保護されたZenn記法が変更されています。元に戻す操作で復元してください。Zenn記法はMarkdownモードで編集できます。",
       );
-    markdown = markdown.replace(pattern, () => (raw.endsWith("\n") ? raw : raw + "\n"));
+    // A block that ended the body has no final newline; give it one only if text follows it.
+    markdown = markdown.replace(pattern, (marker, at: number, whole: string) =>
+      raw.endsWith("\n") || at + marker.length >= whole.length ? raw : raw + "\n",
+    );
   }
   return markdown;
 }

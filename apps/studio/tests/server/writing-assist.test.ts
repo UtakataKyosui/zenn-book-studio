@@ -257,7 +257,7 @@ test.each([
         expect(raw).toBe(":::message\n注意点\n:::\n");
         marker = "```zenn-preserved\n" + id + "\n```";
         expect(sentInput).toEqual({
-          manuscript: "導入です。\n\n\n" + marker + "\n\n",
+          manuscript: "導入です。\n\n" + marker + "\n",
           instruction: "表現を簡潔にする",
           preservedBlocks: [{ id, raw }],
         });
@@ -402,8 +402,8 @@ test("concurrent rewrites restore their own Zenn blocks", async () => {
   });
   const bodies = ["一つ目です。\n\n:::message\n一\n:::\n", "二つ目です。\n\n:::details 二\n:::\n"];
   await expect(Promise.all(bodies.map(rewrite))).resolves.toEqual([
-    "一つ目でした。\n\n\n:::message\n一\n:::",
-    "二つ目でした。\n\n\n:::details 二\n:::",
+    "一つ目でした。\n\n:::message\n一\n:::",
+    "二つ目でした。\n\n:::details 二\n:::",
   ]);
 });
 
@@ -452,7 +452,7 @@ test("a comparison researches links once and shares them and the markers with th
     linkedPages: [{ url: "https://spec.example.com/", title: "Spec", excerpt: "仕様" }],
   });
   expect(result).toMatchObject({
-    draft: { text: "[仕様](https://spec.example.com/) でした。\n\n\n:::message\n注意\n:::" },
+    draft: { text: "[仕様](https://spec.example.com/) でした。\n\n:::message\n注意\n:::" },
   });
 });
 
