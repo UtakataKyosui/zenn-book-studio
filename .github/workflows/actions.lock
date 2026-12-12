@@ -19,6 +19,9 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'voidzero-dev/setup-vp@v1.22.0'
     '.github/workflows/security-audit.yml': []
+    '.github/workflows/version-pr.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'voidzero-dev/setup-vp@v1.22.0'
     '.github/workflows/void-deploy.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
