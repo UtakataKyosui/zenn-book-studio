@@ -1,11 +1,12 @@
 import { formatNotationRules, parseNotationRules, type NotationRule } from "@/lib/unify-notation";
-import { ArrowLeft, Plus, X } from "lucide-react";
+import { ArrowLeft, Download, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PreviewLayout } from "@/components/live-zenn-preview";
 import { RepositorySettings } from "@/components/repository-settings";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { clearOfflineCache } from "@/lib/offline-cache";
+import { promptInstall, useInstallState } from "@/lib/pwa-install";
 import { followLink } from "@/lib/route";
 import { pushSettings } from "@/lib/settings-sync";
 import {
@@ -399,6 +400,29 @@ function WritingSettings({ sync }: { sync: SettingsSync }) {
   );
 }
 
+/** Offers installing the studio as an app. Shown only where the browser can install it. */
+function InstallSection() {
+  const state = useInstallState();
+  if (state === "unavailable") return null;
+  return (
+    <Section id="settings-install" title="アプリとして使う">
+      <p className="text-sm text-muted-foreground">
+        ホーム画面やアプリ一覧から、ブラウザのタブなしで開けます。一度開いたあとは、オフラインでも画面を開けます。
+      </p>
+      {state === "promptable" ? (
+        <Button type="button" className="justify-self-start" onClick={() => void promptInstall()}>
+          <Download />
+          インストール
+        </Button>
+      ) : (
+        <p className="text-sm">
+          Safari の共有ボタンから「ホーム画面に追加」を選ぶとインストールできます。
+        </p>
+      )}
+    </Section>
+  );
+}
+
 export function SettingsPage({
   user,
   previewLayout,
@@ -447,6 +471,7 @@ export function SettingsPage({
         sync={settingsSync}
       />
       <WritingSettings key={settingsSync.revision} sync={settingsSync} />
+      <InstallSection />
       {user?.repo && (
         <Section id="settings-repository" title="リポジトリ設定">
           <div className="grid gap-2 text-sm">

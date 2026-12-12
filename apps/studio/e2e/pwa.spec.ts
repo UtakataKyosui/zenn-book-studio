@@ -22,7 +22,10 @@ test("Service Workerがアプリの画面だけを保存し、オフラインで
   expect(manifest).toBe("/manifest.webmanifest");
   const response = await page.request.get(manifest!);
   expect(response.headers()["content-type"]).toBe("application/manifest+json");
-  expect((await response.json()).start_url).toBe("/");
+  const body = await response.json();
+  expect(body.start_url).toBe("/");
+  for (const { src } of [...body.icons, ...body.screenshots])
+    expect((await page.request.get(src)).ok(), src).toBe(true);
 
   const scope = await page.evaluate(
     async () => (await (globalThis as unknown as Browser).navigator.serviceWorker.ready).scope,
