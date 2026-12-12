@@ -9,6 +9,7 @@ import {
 } from "@utakatakyosui/zenn-manuscript";
 import { linkedPagesNotice } from "@utakatakyosui/zenn-manuscript/links";
 import { z } from "zod";
+import packageJson from "../package.json" with { type: "json" };
 import {
   guideUri,
   json,
@@ -98,7 +99,7 @@ export function createStudioMcpServer({
   instructions,
 }: StudioMcpOptions) {
   const server = new McpServer(
-    { name: mcpServerName, version: "0.2.0" },
+    { name: mcpServerName, version: packageJson.version },
     {
       instructions: instructions ?? serverInstructions({ linkedPages: !!fetchLinks, pullRequests }),
     },

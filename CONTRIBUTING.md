@@ -44,12 +44,20 @@ vp run dev
    ```
 
 4. commit メッセージは `type(scope): 内容` の形で、日本語で書きます。type は `feat`、`fix`、`docs`、`test`、`refactor`、`chore`、`ci` です。scope は `studio` のようにパッケージ名などを使います
-5. `main` へ Pull Request を作り、テンプレートの項目を埋めます。関連する Issue があれば `Closes #123` と書きます
+5. 利用者に見える変更なら、`pnpm changeset` で changeset を追加します（後述の「変更履歴とリリース」）
+6. `main` へ Pull Request を作り、テンプレートの項目を埋めます。関連する Issue があれば `Closes #123` と書きます
 
 ### 変更の種類ごとの注意
 
 - API（`/api/*`）を変えるときは `apps/studio/openapi.yaml` を編集し、`vp run @utakatakyosui/zenn-book-studio#generate:api` で再生成します。生成ファイルは手で編集しません
 - 画面を変えるときは、`vp run @utakatakyosui/zenn-book-studio#test:e2e` で画面を確認します
 - 原稿のサンプルを変えるときは、`pnpm lint:md` と `pnpm lint:text` を通します
+
+## 変更履歴とリリース
+
+バージョンと各パッケージの `CHANGELOG.md` は [Changesets](https://changesets.dev) で管理します。利用者に見える変更（機能の追加、不具合の修正、API の変更など）を含む Pull Request では、`pnpm changeset` で changeset を 1 つ追加します。
+`.changeset/` に作られたファイルも commit します。テストや CI だけの変更では要りません。
+
+changeset の書き方とリリースの手順は [npm への公開と依存関係の更新](https://utakatakyosui.github.io/zenn-book-studio/release) を参照してください。
 
 CI の内容は [README.md](https://utakatakyosui.github.io/zenn-book-studio/ci) を参照してください。

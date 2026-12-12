@@ -7,6 +7,7 @@ catalogMode: prefer
 catalog:
   "@ai-sdk/provider": ^4.0.40
   "@base-ui/react": ^1.9.0
+  "@changesets/cli": ^3.1.0
   "@cloudflare/workers-oauth-provider": ^1.4.0
   "@huggingface/transformers": 3.8.1
   "@mastra/core": ^1.86.0

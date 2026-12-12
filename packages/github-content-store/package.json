@@ -1,6 +1,6 @@
 {
   "name": "@utakatakyosui/github-content-store",
-  "version": "0.2.0",
+  "version": "0.6.0",
   "description": "Use a GitHub repository as a content store from fetch-only runtimes such as Cloudflare Workers: cached tree and blob reads, optimistic-concurrency commits, and pull requests",
   "keywords": [
     "cloudflare-workers",
