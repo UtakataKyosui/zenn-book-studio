@@ -1,6 +1,6 @@
 {
   "name": "@utakatakyosui/zenn-book-core",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Read, write, and typeset Zenn articles and books from a local manuscript directory",
   "license": "MIT",
   "repository": {
