@@ -45,7 +45,7 @@ pnpm changeset
 テストやCIだけの変更など、リリースが要らない場合は追加せず、Pull Requestに `no-changeset` ラベルを付けます。
 
 changesetの有無は、次の3か所で同じスクリプト（`scripts/check-changeset.mjs`）が確かめます。
-`packages/*/src` と `apps/studio` の `src`・`routes`・`pages` などを変えているのにchangesetがないと、足りないと知らせます。テストだけの変更は対象外です。
+`packages/*` と `apps/studio` の下にあるファイルを変えているのにchangesetがないと、足りないと知らせます。テスト、E2E、フィクスチャ、開発用スクリプト、Markdownだけの変更は対象外です。
 
 - CIの `changeset` ジョブ: Pull Requestで動き、足りないとCIが失敗するため自動マージされません。ラベルを付けたあとは、失敗したジョブを再実行してください。Dependabotと、Version PR（`changeset-release/main`）は対象外です
 - Claude CodeのStop hook（`.claude/settings.json`）: 作業を終える前に、足りなければ一度だけ追加を促します

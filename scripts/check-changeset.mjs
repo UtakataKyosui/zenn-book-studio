@@ -12,12 +12,16 @@ const args = process.argv.slice(2);
 const stopHook = args.includes("--claude-stop");
 const baseArg = args.indexOf("--base") >= 0 ? args[args.indexOf("--base") + 1] : undefined;
 
-// npm に公開される成果物の元になるソース。テストは対象外です。
-const isTest = (path) => /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$/.test(path);
-const isReleaseSource = (path) =>
-  !isTest(path) &&
-  (/^packages\/[^/]+\/src\//.test(path) ||
-    /^apps\/studio\/(src|routes|pages|middleware|durable-objects|public)\//.test(path));
+// npm に公開される成果物の元になるファイル。packages/* と apps/studio の下は、次を除いて全て対象です（許可リストだと漏れるため、除外方式にしています）。
+//   - テスト、E2E、フィクスチャ、開発用スクリプト
+//   - Markdown、ライセンス、tsconfig、Playwright の設定
+const PACKAGE_DIR = /^(packages\/[^/]+|apps\/studio)\//;
+const isNotReleased = (path) =>
+  /(^|\/)(tests?|__tests__|e2e|fixtures|scripts|node_modules|dist|\.void)\//.test(path) ||
+  /\.(test|spec)\.[cm]?[jt]sx?$/.test(path) ||
+  /\.md$/i.test(path) ||
+  /(^|\/)(LICENSE|tsconfig[^/]*\.json|playwright\.config\.[cm]?[jt]s)$/.test(path);
+const isReleaseSource = (path) => PACKAGE_DIR.test(path) && !isNotReleased(path);
 const isChangeset = (path) => /^\.changeset\/(?!README\.md$)[^/]+\.md$/.test(path);
 
 function git(...gitArgs) {
