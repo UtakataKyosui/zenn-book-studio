@@ -1,4 +1,4 @@
-import { cachedBlob, hasCachedBlob, storeBlob } from "./blob-cache.ts";
+import { cachedBlob, hasCachedBlob, prefetchBudget, storeBlob } from "./blob-cache.ts";
 import { cachedTree } from "./tree-cache.ts";
 import { githubJson, githubErrorResponse, githubGraphql, githubRaw } from "./github-request.ts";
 import { coverPath, coverBase64 } from "../shared/book-cover.ts";
@@ -135,7 +135,7 @@ export class GithubLibrary {
    * `read()` and `blob()` calls that follow need no request each. A blob is queried by its SHA,
    * so the content is the snapshot's. Anything not cached here (a failed query, a missing,
    * binary or large blob, or text that does not hash to the SHA) is left to `blob()`, which
-   * downloads it alone. This never throws.
+   * downloads it alone, and so is everything past {@link prefetchBudget} bytes. This never throws.
    */
   async prefetch(snapshot: Snapshot, ids: string[]) {
     const wanted = new Set(ids);
@@ -143,6 +143,9 @@ export class GithubLibrary {
     const batches: Readonly<TreeEntry>[][] = [];
     let batch: Readonly<TreeEntry>[] = [];
     let bytes = 0;
+    // The blobs are only read after every batch has arrived, so more than the cache keeps would
+    // evict the first ones and download them twice; past the budget, `blob()` reads them alone.
+    let total = 0;
     for (const entry of snapshot.entries) {
       if (
         !wanted.has(entry.path) ||
@@ -152,10 +155,12 @@ export class GithubLibrary {
         entry.size > maxManuscriptBytes ||
         !gitObjectId.test(entry.sha) ||
         queued.has(entry.sha) ||
-        hasCachedBlob(entry.sha)
+        hasCachedBlob(entry.sha) ||
+        total + entry.size > prefetchBudget
       )
         continue;
       queued.add(entry.sha);
+      total += entry.size;
       if (batch.length && (batch.length >= maxBatchObjects || bytes + entry.size > maxBatchBytes)) {
         batches.push(batch);
         batch = [];

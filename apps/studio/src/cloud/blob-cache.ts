@@ -58,6 +58,12 @@ export async function cachedBlob(sha: string, download: () => Promise<Bytes>): P
   return (await loading).slice();
 }
 
+/**
+ * How many bytes one batch download may put in the cache before its blobs are read. It stays well
+ * under the capacity, so the blobs stored first are not dropped by the ones stored after them.
+ */
+export const prefetchBudget = maxCachedBytes / 2;
+
 /** Whether the blob is cached or already being downloaded, so a batch need not request it. */
 export function hasCachedBlob(sha: string) {
   return stored.has(sha) || pending.has(sha);
