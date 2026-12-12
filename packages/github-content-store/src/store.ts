@@ -1,7 +1,7 @@
-import { cachedBlob } from "./blob-cache.ts";
+import { cachedBlob, hasCachedBlob, prefetchBudget, storeBlob } from "./blob-cache.ts";
 import { HttpError } from "./errors.ts";
 import { defaultMessages, type Messages } from "./messages.ts";
-import { githubErrorResponse, githubJson, githubRaw } from "./request.ts";
+import { githubErrorResponse, githubGraphql, githubJson, githubRaw } from "./request.ts";
 import { cachedTree } from "./tree-cache.ts";
 import type { FileChange, Snapshot, TreeEntry } from "./types.ts";
 
@@ -25,6 +25,12 @@ export interface StoreOptions {
 }
 
 export const defaultMaxFileBytes = 4 * 1024 * 1024;
+
+/** Limits of one GraphQL query that downloads blobs in a batch. */
+const maxBatchObjects = 50;
+const maxBatchBytes = 2 * 1024 * 1024;
+/** A Git object ID: SHA-1, or SHA-256 in a repository that uses it. */
+const gitObjectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /** The ref path of a branch, with each segment encoded. */
 const encodeBranch = (branch: string) => branch.split("/").map(encodeURIComponent).join("/");
@@ -142,6 +148,84 @@ export class GithubStore {
     return cachedBlob(entry.sha, () => this.rawBlob(entry.sha));
   }
 
+  /**
+   * Downloads the blobs of several files in a few GraphQL queries and caches them, so the
+   * `read()` and `blob()` calls that follow need no request each. A blob is queried by its SHA,
+   * so the content is the snapshot's. Anything not cached here (a failed query, a missing,
+   * binary or large blob, or text that does not hash to the SHA) is left to `blob()`, which
+   * downloads it alone, and so is everything past the prefetch budget. This never throws.
+   */
+  async prefetch(snapshot: Snapshot, paths: string[]) {
+    const wanted = new Set(paths);
+    const queued = new Set<string>();
+    const batches: Readonly<TreeEntry>[][] = [];
+    let batch: Readonly<TreeEntry>[] = [];
+    let bytes = 0;
+    // The blobs are only read after every batch has arrived, so more than the cache keeps would
+    // evict the first ones and download them twice; past the budget, `blob()` reads them alone.
+    let total = 0;
+    for (const entry of snapshot.entries) {
+      if (
+        !wanted.has(entry.path) ||
+        entry.type !== "blob" ||
+        entry.mode !== "100644" ||
+        entry.size === undefined ||
+        entry.size > this.maxFileBytes ||
+        !gitObjectId.test(entry.sha) ||
+        queued.has(entry.sha) ||
+        hasCachedBlob(entry.sha) ||
+        total + entry.size > prefetchBudget
+      )
+        continue;
+      queued.add(entry.sha);
+      total += entry.size;
+      if (batch.length && (batch.length >= maxBatchObjects || bytes + entry.size > maxBatchBytes)) {
+        batches.push(batch);
+        batch = [];
+        bytes = 0;
+      }
+      batch.push(entry);
+      bytes += entry.size;
+    }
+    if (batch.length) batches.push(batch);
+    await Promise.all(batches.map((entries) => this.prefetchBatch(entries)));
+  }
+
+  private async prefetchBatch(entries: Readonly<TreeEntry>[]) {
+    const [owner, name] = this.options.repo.split("/");
+    const variables: Record<string, string> = { owner: owner!, name: name! };
+    const fields = entries.map((entry, index) => {
+      variables["o" + index] = entry.sha;
+      return `f${index}: object(oid: $o${index}) { ... on Blob { text isBinary byteSize } }`;
+    });
+    const parameters = ["$owner: String!", "$name: String!"].concat(
+      entries.map((_, index) => `$o${index}: GitObjectID!`),
+    );
+    const query = `query(${parameters.join(", ")}) { repository(owner: $owner, name: $name) { ${fields.join(" ")} } }`;
+    const result = await githubGraphql(
+      this.request("POST", "application/vnd.github+json", { query, variables }),
+    );
+    if (result._tag === "Failure") return;
+    const repository = result.success?.repository;
+    if (typeof repository !== "object" || repository === null) return;
+    await Promise.all(
+      entries.map(async (entry, index) => {
+        const blob = (repository as Record<string, unknown>)["f" + index] as {
+          text?: unknown;
+          isBinary?: unknown;
+          byteSize?: unknown;
+        } | null;
+        // GitHub sends null text for a large blob, and its text need not be the exact bytes
+        // (invalid UTF-8, for one), so only text that hashes to the blob's SHA is kept.
+        if (!blob || blob.isBinary !== false || typeof blob.text !== "string") return;
+        if (blob.byteSize !== entry.size) return;
+        const bytes = new TextEncoder().encode(blob.text);
+        if (bytes.byteLength !== entry.size || !(await isBlob(entry.sha, bytes))) return;
+        storeBlob(entry.sha, bytes);
+      }),
+    );
+  }
+
   /** The blob SHA of a file in the snapshot: a version tag that changes whenever its content does. */
   revision(snapshot: Snapshot, path: string) {
     return snapshot.entries.find((e) => e.path === path && e.type === "blob" && e.mode === "100644")
@@ -227,5 +311,21 @@ export class GithubStore {
     // No force: a concurrent commit must never be overwritten.
     await this.api(refPath(this.options.branch), "PATCH", { sha, force: false });
     return sha;
+  }
+}
+
+/** Whether the bytes are the Git blob with this SHA: the hash of a `blob <size>\0` header and the bytes. */
+async function isBlob(sha: string, bytes: Uint8Array<ArrayBuffer>) {
+  const header = new TextEncoder().encode(`blob ${bytes.byteLength}\0`);
+  const object = new Uint8Array(header.byteLength + bytes.byteLength);
+  object.set(header);
+  object.set(bytes, header.byteLength);
+  try {
+    const digest = await crypto.subtle.digest(sha.length === 64 ? "SHA-256" : "SHA-1", object);
+    return (
+      Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("") === sha
+    );
+  } catch {
+    return false;
   }
 }

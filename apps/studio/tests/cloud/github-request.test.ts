@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vite-plus/test";
-import { githubJson, githubErrorResponse, githubRaw } from "../../src/cloud/github-request.ts";
+import {
+  githubGraphql,
+  githubJson,
+  githubErrorResponse,
+  githubRaw,
+} from "../../src/cloud/github-request.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -59,4 +64,37 @@ test("生のメディアタイプで受け取った blob は、base64 を経ず�
   assert.equal(missing._tag, "Failure");
   if (missing._tag === "Failure") assert.equal(githubErrorResponse(missing.failure).status, 404);
   assert.ok(!JSON.stringify(missing).includes("secret"));
+});
+
+test("GraphQL は部分的な data もそのまま返し、data でない応答と HTTP エラーは失敗にする", async () => {
+  const requests: { url: string; init: RequestInit }[] = [];
+  const answer = (response: () => Response) =>
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      requests.push({ url, init });
+      return response();
+    });
+  answer(() =>
+    Response.json({ data: { repository: { f0: null } }, errors: [{ type: "NOT_FOUND" }] }),
+  );
+  const partial = await githubGraphql({ method: "POST", body: "{}" });
+  assert.equal(partial._tag, "Success");
+  if (partial._tag === "Success") assert.deepEqual(partial.success, { repository: { f0: null } });
+  assert.equal(requests[0]!.url, "https://api.github.com/graphql");
+  assert.ok(requests[0]!.init.signal instanceof AbortSignal);
+
+  answer(() => Response.json({ errors: [{ message: "secret" }] }));
+  const empty = await githubGraphql({});
+  assert.equal(empty._tag === "Success" && empty.success, null);
+
+  for (const body of ["[1]", '{"data": "x"}', "null"]) {
+    answer(() => new Response(body));
+    const result = await githubGraphql({});
+    if (result._tag === "Failure") assert.equal(result.failure._tag, "GithubPayloadError", body);
+    else assert.fail(body);
+  }
+  answer(() => new Response("secret upstream body", { status: 401 }));
+  const unauthorized = await githubGraphql({});
+  if (unauthorized._tag === "Failure")
+    assert.equal(githubErrorResponse(unauthorized.failure).status, 401);
+  else assert.fail("401 must fail");
 });

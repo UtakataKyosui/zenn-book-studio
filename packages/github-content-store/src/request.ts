@@ -57,6 +57,30 @@ export function githubJson(url: string, init: RequestInit) {
   return respond(url, init, (response): Promise<unknown> => response.json());
 }
 
+/**
+ * A GitHub GraphQL query's `data`, or null when it has none. GraphQL reports errors such as a
+ * missing object next to partial data with status 200, so the data is returned as it is and the
+ * caller checks every field it uses.
+ */
+export async function githubGraphql(
+  init: RequestInit,
+): Promise<GithubResult<Record<string, unknown> | null>> {
+  const isRecord = (value: unknown) =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+  const result = await respond(
+    "https://api.github.com/graphql",
+    init,
+    (response): Promise<unknown> => response.json(),
+  );
+  if (result._tag === "Failure") return result;
+  const body = result.success;
+  if (!isRecord(body)) return { _tag: "Failure", failure: new GithubPayloadError() };
+  const data = (body as { data?: unknown }).data ?? null;
+  if (data !== null && !isRecord(data))
+    return { _tag: "Failure", failure: new GithubPayloadError() };
+  return { _tag: "Success", success: data as Record<string, unknown> | null };
+}
+
 /** A response body as bytes, such as a blob requested with the raw media type. */
 export function githubRaw(url: string, init: RequestInit) {
   return respond(

@@ -4,6 +4,7 @@ export { cachedBlob, clearBlobCache } from "./blob-cache.ts";
 export { cachedTree, clearTreeCache, type CachedTree } from "./tree-cache.ts";
 export {
   githubErrorResponse,
+  githubGraphql,
   githubJson,
   githubRaw,
   GithubNetworkError,
