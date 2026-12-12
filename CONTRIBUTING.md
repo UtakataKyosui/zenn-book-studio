@@ -56,7 +56,7 @@ vp run dev
 ## 変更履歴とリリース
 
 バージョンと各パッケージの `CHANGELOG.md` は [Changesets](https://changesets.dev) で管理します。利用者に見える変更（機能の追加、不具合の修正、API の変更など）を含む Pull Request では、`pnpm changeset` で changeset を 1 つ追加します。
-`.changeset/` に作られたファイルも commit します。テストや CI だけの変更では要りません。
+`.changeset/` に作られたファイルも commit します。テストや CI だけの変更では追加せず、Pull Request に `no-changeset` ラベルを付けます。足りないときは CI の `changeset` ジョブが失敗します。
 
 changeset の書き方とリリースの手順は [npm への公開と依存関係の更新](https://utakatakyosui.github.io/zenn-book-studio/release) を参照してください。
 

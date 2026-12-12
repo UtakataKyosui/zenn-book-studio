@@ -2,6 +2,11 @@ name: Package Publish
 on:
   push:
     tags: ["v*"]
+    # Merging a version bump to main publishes it and tags the commit.
+    branches: [main]
+    paths:
+      - "packages/*/package.json"
+      - "apps/studio/package.json"
 permissions:
   contents: read
 concurrency:
@@ -10,7 +15,42 @@ concurrency:
   # Preserve queued releases too: the default single pending slot replaces older tags.
   queue: max
 jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      publish: ${{ steps.release.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Decide whether to publish
+        id: release
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./packages/mcp/package.json").version')
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version=${GITHUB_REF_NAME#v}
+            publish=true
+          elif gh api "repos/$GH_REPO/git/ref/tags/v$version" --silent 2>/dev/null; then
+            # Already released, or tagged by hand: nothing new to publish.
+            echo "::notice::v$version is already tagged."
+            publish=false
+          else
+            publish=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
   publish:
+    needs: release
+    if: needs.release.outputs.publish == 'true'
     runs-on: ubuntu-latest
     environment: npm
     timeout-minutes: 20
@@ -26,14 +66,16 @@ jobs:
           node-version: "24"
           # Release builds must not restore dependency caches populated by CI/PRs.
           cache: false
-      - name: Validate release tag
-        # All packages are released together with the tag's version.
+      - name: Validate release version
+        # All packages are released together with the same version.
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
         run: |
           node --input-type=module -e "
           import fs from 'node:fs';
           const versions = ['packages/github-content-store', 'packages/manuscript', 'packages/core', 'packages/mcp', 'apps/studio']
             .map(dir => JSON.parse(fs.readFileSync(dir + '/package.json')).version);
-          if (!versions.every(v => process.env.GITHUB_REF_NAME === 'v' + v && /^\d+\.\d+\.\d+$/.test(v))) process.exit(1);
+          if (!versions.every(v => process.env.VERSION === v && /^\d+\.\d+\.\d+$/.test(v))) process.exit(1);
           "
       # Book PDFs are typeset with Typst, which needs a Japanese font that runners lack.
       - run: vp exec node apps/studio/scripts/install-ci-fonts.ts
@@ -70,3 +112,19 @@ jobs:
           for name in github-content-store manuscript core mcp studio; do
             npm publish "$destination/$name"/*.tgz --access public --provenance --tag latest --registry=https://registry.npmjs.org/ --ignore-scripts
           done
+
+  tag:
+    # A tag pushed with GITHUB_TOKEN does not start this workflow again.
+    needs: [release, publish]
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the released commit
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA" --jq .ref
