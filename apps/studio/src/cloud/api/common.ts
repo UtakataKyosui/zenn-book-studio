@@ -1,7 +1,9 @@
 import { validateSource as validateManuscriptSource } from "@utakatakyosui/zenn-book-core/config";
 import { HttpError, slugPattern } from "../github.ts";
 
-export const maxBody = 8 * 1024 * 1024;
+import { maxBody } from "../../shared/body-limits.ts";
+
+export { maxBody };
 
 export function text(body: string, status = 200) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -39,7 +41,7 @@ export function slug(value: unknown) {
   if (!slugPattern.test(s)) throw new HttpError(400, "IDが正しくありません");
   return s;
 }
-export async function body(request: Request) {
+export async function body(request: Request, limit = maxBody) {
   const reader = request.body?.getReader();
   if (!reader) throw new HttpError(400, "JSONが必要です");
   const chunks: Uint8Array[] = [];
@@ -48,7 +50,7 @@ export async function body(request: Request) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > maxBody) {
+    if (size > limit) {
       await reader.cancel();
       throw new HttpError(413, "原稿が大きすぎます");
     }
