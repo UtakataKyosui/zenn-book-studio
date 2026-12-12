@@ -21,6 +21,26 @@ export function githubBytes(url: string, init: RequestInit) {
   );
 }
 
+const githubGraphqlUrl = "https://api.github.com/graphql";
+
+/**
+ * A GitHub GraphQL query's `data`, or null when it has none. GraphQL reports errors such as a
+ * missing object next to partial data with status 200, so the data is returned as it is and the
+ * caller checks every field it uses.
+ */
+export function githubGraphqlRequest(init: RequestInit) {
+  return githubRequest(githubGraphqlUrl, init).pipe(
+    Effect.flatMap((body) => {
+      const isRecord = (value: unknown) =>
+        typeof value === "object" && value !== null && !Array.isArray(value);
+      if (!isRecord(body)) return Effect.fail(new GithubPayloadError());
+      const data = (body as { data?: unknown }).data ?? null;
+      if (data !== null && !isRecord(data)) return Effect.fail(new GithubPayloadError());
+      return Effect.succeed(data as Record<string, unknown> | null);
+    }),
+  );
+}
+
 function githubResponse<A>(
   url: string,
   init: RequestInit,
@@ -97,4 +117,8 @@ export function githubJson(url: string, init: RequestInit) {
 
 export function githubRaw(url: string, init: RequestInit) {
   return Effect.runPromise(githubBytes(url, init).pipe(Effect.result));
+}
+
+export function githubGraphql(init: RequestInit) {
+  return Effect.runPromise(githubGraphqlRequest(init).pipe(Effect.result));
 }

@@ -201,11 +201,16 @@ async function libraryIndex(library: GithubLibrary, snapshot: Snapshot) {
   const manifest = snapshot.entries.find(
     (entry) => entry.path === "package.json" && entry.type === "blob" && entry.mode === "100644",
   );
-  const lint =
-    manifest && (manifest.size ?? 0) <= maxLintManifestBytes
-      ? repositoryLint(new TextDecoder().decode(await library.blob(snapshot, "package.json")))
-      : repositoryLint(null);
+  const readsManifest = !!manifest && (manifest.size ?? 0) <= maxLintManifestBytes;
   const files = library.files(snapshot);
+  // One GraphQL query per batch instead of one REST call per file; misses fall back to REST below.
+  await library.prefetch(snapshot, [
+    ...(readsManifest ? ["package.json"] : []),
+    ...files.filter((id) => /^(?:articles\/[^/]+\.md|books\/[^/]+\/config\.yaml)$/.test(id)),
+  ]);
+  const lint = readsManifest
+    ? repositoryLint(new TextDecoder().decode(await library.blob(snapshot, "package.json")))
+    : repositoryLint(null);
   const read = memoRead((id) => library.read(snapshot, id));
   const bookCovers = (extension: "png" | "jpeg") =>
     Object.fromEntries(

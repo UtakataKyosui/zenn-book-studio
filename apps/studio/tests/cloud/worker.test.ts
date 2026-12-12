@@ -367,7 +367,17 @@ test("保存した API キーは同じ GitHub アカウントだけが再ログ�
   assert.match(removed.headers.get("Set-Cookie")!, /Max-Age=0/);
 });
 
-async function start() {
+type GraphqlBlob = { text: string | null; isBinary: boolean; byteSize: number } | null;
+
+/**
+ * `graphql` answers `POST /graphql` given each alias's blob SHA and GitHub's answer for a SHA.
+ * Without it the fake GitHub has no GraphQL endpoint, so batches fail and REST is used.
+ */
+async function start(
+  options: {
+    graphql?: (fields: Record<string, string>, object: (oid: string) => GraphqlBlob) => Response;
+  } = {},
+) {
   let head = "initial";
   let current: Record<string, string> = {};
   let pending: Record<string, string> = {};
@@ -375,7 +385,10 @@ async function start() {
   // As in Git, a blob's SHA is the hash of its content.
   const blobs = new Map<string, string>();
   const blobSha = (content: string) => {
-    const sha = createHash("sha1").update(content).digest("hex");
+    const sha = createHash("sha1")
+      .update(`blob ${Buffer.byteLength(content)}\0`)
+      .update(content)
+      .digest("hex");
     blobs.set(sha, content);
     return sha;
   };
@@ -401,6 +414,22 @@ async function start() {
     const auth = new Headers(init.headers).get("Authorization");
     calls.push({ url: url.href, method, body, auth });
     assert.equal(auth, "Bearer user-token");
+    if (url.href === "https://api.github.com/graphql" && options.graphql) {
+      assert.equal(method, "POST");
+      assert.equal(new Headers(init.headers).get("User-Agent"), "zenn-book-studio");
+      assert.match(body.query, /repository\(owner: \$owner, name: \$name\)/);
+      const { owner, name, ...oids } = body.variables as Record<string, string>;
+      assert.deepEqual([owner, name], ["author", "manuscripts"]);
+      return options.graphql(
+        Object.fromEntries(Object.entries(oids).map(([key, oid]) => ["f" + key.slice(1), oid])),
+        (oid) => {
+          const content = blobs.get(oid);
+          return content === undefined
+            ? null
+            : { text: content, isBinary: false, byteSize: Buffer.byteLength(content) };
+        },
+      );
+    }
     assert.ok(url.pathname.startsWith("/repos/author/manuscripts"));
     const path = url.pathname.slice("/repos/author/manuscripts".length);
     if (!path) return Response.json({ permissions: { push: true }, default_branch: "main" });
@@ -563,6 +592,132 @@ test("an unchanged library or manuscript is answered with 304, and unchanged blo
   const missing = await call("/api/source?id=articles%2Fnone.md");
   assert.equal(missing.status, 404);
   assert.equal(missing.headers.get("ETag"), null);
+});
+
+/** GitHub's answer to a batch, with `override` changing the object of chosen blob SHAs. */
+const graphqlAnswer =
+  (override: (oid: string, object: GraphqlBlob) => GraphqlBlob = (_, object) => object) =>
+  (fields: Record<string, string>, object: (oid: string) => GraphqlBlob) =>
+    Response.json({
+      data: {
+        repository: Object.fromEntries(
+          Object.entries(fields).map(([alias, oid]) => [alias, override(oid, object(oid))]),
+        ),
+      },
+    });
+
+const sha1Blob = (content: string) =>
+  createHash("sha1")
+    .update(`blob ${Buffer.byteLength(content)}\0`)
+    .update(content)
+    .digest("hex");
+
+test("the library index downloads its manuscripts in GraphQL batches instead of one blob call each", async () => {
+  const { call, calls, current } = await start({ graphql: graphqlAnswer() });
+  for (let i = 0; i < 120; i++) current()[`articles/a${i}.md`] = `---\ntitle: 記事${i}\n---\n本文`;
+  current()["books/b/config.yaml"] = "title: 本\r\nchapters: []\r\n";
+  current()["books/b/one.md"] = "# 章";
+  current()["package.json"] = JSON.stringify({ devDependencies: { textlint: "*" } });
+  const library = GetLibraryResponse.parse(await (await call("/api/library")).json());
+  assert.equal(library.articleTitles?.["articles/a119.md"], "記事119");
+  assert.equal(library.bookTitles?.b, "本");
+  assert.equal(library.lint?.textlint, true);
+  const batches = calls.filter((c) => c.url === "https://api.github.com/graphql");
+  // 122 blobs: 50 + 50 + 22. The chapter is not read by the index, so it is not requested.
+  assert.deepEqual(
+    batches.map((c) => Object.keys(c.body.variables as object).length - 2),
+    [50, 50, 22],
+  );
+  assert.ok(
+    !batches.some((c) => Object.values(c.body.variables as object).includes(sha1Blob("# 章"))),
+  );
+  assert.equal(calls.filter((c) => /\/git\/blobs\/./.test(c.url)).length, 0);
+});
+
+for (const [label, graphql] of [
+  ["a failed response", () => Response.json({ message: "Bad credentials" }, { status: 502 })],
+  [
+    "a GraphQL error",
+    () => Response.json({ data: null, errors: [{ type: "RATE_LIMITED", message: "limited" }] }),
+  ],
+  ["a body that is not JSON", () => new Response("<html>")],
+] as const) {
+  test(`the library index reads every blob over REST after ${label} from GraphQL`, async () => {
+    const { call, calls, current } = await start({ graphql });
+    current()["articles/a.md"] = "---\ntitle: A\n---\n本文";
+    current()["books/b/config.yaml"] = "title: 本\n";
+    const response = await call("/api/library");
+    assert.equal(response.status, 200);
+    const library = GetLibraryResponse.parse(await response.json());
+    assert.deepEqual(library.articleTitles, { "articles/a.md": "A" });
+    assert.equal(library.bookTitles?.b, "本");
+    assert.equal(calls.filter((c) => c.url === "https://api.github.com/graphql").length, 1);
+    assert.equal(calls.filter((c) => /\/git\/blobs\/./.test(c.url)).length, 2);
+  });
+}
+
+test("blobs that GraphQL does not return exactly are read over REST, the others are not", async () => {
+  const files = {
+    "articles/ok.md": "---\ntitle: OK\n---\n本文",
+    "articles/missing.md": "---\ntitle: Missing\n---\n",
+    "articles/large.md": "---\ntitle: Large\n---\n",
+    "articles/binary.md": "---\ntitle: Binary\n---\n",
+    "articles/bom.md": "\uFEFF---\ntitle: BOM\n---\n",
+    "articles/crlf.md": "---\r\ntitle: CRLF\r\n---\r\n",
+  };
+  const sha = (id: keyof typeof files) => sha1Blob(files[id]);
+  const { call, calls, current } = await start({
+    graphql: graphqlAnswer((oid, object) => {
+      if (oid === sha("articles/missing.md")) return null;
+      if (oid === sha("articles/large.md")) return { ...object!, text: null };
+      if (oid === sha("articles/binary.md")) return { ...object!, isBinary: true };
+      // Text of the right length but not the exact bytes (the BOM dropped) fails the hash check.
+      if (oid === sha("articles/bom.md"))
+        return { ...object!, text: object!.text!.slice(1) + "\u3000" };
+      return object;
+    }),
+  });
+  Object.assign(current(), files);
+  const library = GetLibraryResponse.parse(await (await call("/api/library")).json());
+  assert.deepEqual(library.articleTitles, {
+    "articles/ok.md": "OK",
+    "articles/missing.md": "Missing",
+    "articles/large.md": "Large",
+    "articles/binary.md": "Binary",
+    "articles/bom.md": "BOM",
+    "articles/crlf.md": "CRLF",
+  });
+  const downloaded = calls
+    .filter((c) => /\/git\/blobs\/./.test(c.url))
+    .map((c) => c.url.split("/").at(-1));
+  assert.deepEqual(
+    downloaded.sort((a, b) => a!.localeCompare(b!)),
+    (["articles/missing.md", "articles/large.md", "articles/binary.md", "articles/bom.md"] as const)
+      .map(sha)
+      .sort((a, b) => a.localeCompare(b)),
+  );
+});
+
+test("blobs already in the cache are not requested from GraphQL again", async () => {
+  const { call, calls, current } = await start({ graphql: graphqlAnswer() });
+  current()["articles/a.md"] = "---\ntitle: A\n---\n本文";
+  current()["articles/b.md"] = "---\ntitle: B\n---\n本文";
+  await call("/api/library");
+  current()["articles/b.md"] = "---\ntitle: B2\n---\n本文";
+  const library = GetLibraryResponse.parse(await (await call("/api/library")).json());
+  assert.equal(library.articleTitles?.["articles/b.md"], "B2");
+  const batches = calls.filter((c) => c.url === "https://api.github.com/graphql");
+  assert.equal(batches.length, 2);
+  const {
+    owner: _owner,
+    name: _name,
+    ...oids
+  } = batches[1]!.body.variables as Record<string, string>;
+  assert.deepEqual(Object.values(oids), [sha1Blob("---\ntitle: B2\n---\n本文")]);
+  // Nothing changed: no query at all.
+  await call("/api/library");
+  assert.equal(calls.filter((c) => c.url === "https://api.github.com/graphql").length, 2);
+  assert.equal(calls.filter((c) => /\/git\/blobs\/./.test(c.url)).length, 0);
 });
 
 test("暗号化セッションは改ざん・用途変更・期限切れを拒否する", async () => {

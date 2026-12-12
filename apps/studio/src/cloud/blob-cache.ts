@@ -58,6 +58,16 @@ export async function cachedBlob(sha: string, download: () => Promise<Bytes>): P
   return (await loading).slice();
 }
 
+/** Whether the blob is cached or already being downloaded, so a batch need not request it. */
+export function hasCachedBlob(sha: string) {
+  return stored.has(sha) || pending.has(sha);
+}
+
+/** Stores bytes fetched some other way, such as in a batch. The caller must have checked that they match the SHA. */
+export function storeBlob(sha: string, bytes: Bytes) {
+  if (!stored.has(sha)) remember(sha, bytes);
+}
+
 /** Empties the cache. Tests whose fake GitHub reuses SHAs for other content call it between cases. */
 export function clearBlobCache() {
   stored.clear();
