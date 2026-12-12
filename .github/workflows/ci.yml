@@ -240,10 +240,24 @@ jobs:
             exit 0
           fi
           node scripts/check-changeset.mjs --base "origin/$BASE_REF"
+  actions-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # Fails when a workflow uses an action that actions.lock does not pin; workflow_dispatch rejects such a workflow.
+      - name: Verify actions.lock covers every workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh extension install github/gh-actions-lock
+          gh actions-lock --verify
   ci:
     name: CI
     if: always()
-    needs: [changes, test, worker, e2e, package, changeset]
+    needs: [changes, test, worker, e2e, package, changeset, actions-lock]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
