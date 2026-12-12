@@ -1,6 +1,6 @@
 ---
 title: npm への公開と依存関係の更新
-description: タグのpushによる公開手順、外部設定、Actionsとの依存関係の更新。
+description: Changesetsでのバージョン管理、タグのpushによる公開手順、外部設定、Actionsとの依存関係の更新。
 sidebar:
   order: 15
 ---
@@ -21,19 +21,37 @@ sidebar:
 
    `zenn-book-core`、`zenn-book-mcp`、`zenn-book-studio` も同じように登録します。登録内容は `npm trust list <パッケージ名>` で確認できます。
 
-3. リリース時は5つの `package.json` の `version` を同じ値に更新してコミットし、`v<version>` タグを付けてpushします。
-
 Trusted Publisherはnpmに存在するパッケージにしか登録できません。新しいパッケージの最初の版は `NPM_TOKEN` で公開されます。
 
 CI/CDの定義を置くだけでは公開されません。タグのpushで公開が始まるため、公開対象の内容を確認してから操作してください。
 
-バージョン更新のコミットをmainにマージしたら、mainの最新コミットにタグを付けてpushします（例は `0.2.0` の場合）。
+## Changesetsでのバージョン管理
+
+バージョンと各パッケージの `CHANGELOG.md` は[Changesets](https://changesets.dev)で管理します。設定は `.changeset/config.json` です。`fixed` で `@utakatakyosui/*` の5パッケージを1つのグループにしているため、変更がないパッケージも含めて同じバージョンに上がります。
+
+### changesetを追加する
+
+利用者に見える変更（機能の追加、不具合の修正、APIの変更など）を含むPull Requestでは、changesetを1つ追加します。
+
+```sh
+pnpm changeset
+```
+
+変更したパッケージと、上げる幅（patch・minor・major）を選び、変更の内容を1〜2行で書きます。`.changeset/` に作られたMarkdownファイルも一緒にコミットします。ここに書いた文がそのまま `CHANGELOG.md` に載るため、利用者に伝わる言葉で書きます。テストやCIだけの変更など、リリースが要らない場合は追加しません。
+
+### リリースする
+
+1. mainから作業用のブランチを切り、`pnpm version-packages` を実行します。たまったchangesetをもとに5つの `package.json` の `version` と `CHANGELOG.md` が更新され、changesetのファイルは消えます。
+2. 変更をコミットし、Pull Requestを作ってmainにマージします。
+3. mainの最新コミットに `v<version>` タグを付けてpushします（例は `0.7.0` の場合）。
 
 ```sh
 git checkout main && git pull
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.7.0
+git push origin v0.7.0
 ```
+
+MCPサーバーが名乗るバージョンは `packages/mcp/package.json` から読むため、手で書き換える必要はありません。0.6.0までの変更は、リポジトリ直下の `CHANGELOG.md` にまとめています。
 
 ## Actionsと依存関係の更新
 

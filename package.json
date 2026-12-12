@@ -14,9 +14,12 @@
     "lint:md": "markdownlint-cli2",
     "lint:md:fix": "markdownlint-cli2 --fix",
     "lint:text": "textlint",
-    "lint:text:fix": "textlint --fix"
+    "lint:text:fix": "textlint --fix",
+    "changeset": "changeset",
+    "version-packages": "changeset version"
   },
   "devDependencies": {
+    "@changesets/cli": "catalog:",
     "@types/node": "catalog:",
     "blume": "catalog:",
     "markdown-it-footnote": "^4.0.0",

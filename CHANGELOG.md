@@ -6,7 +6,7 @@
 
 npmに公開したのは0.1.0と0.2.0です。0.3.0〜0.6.0は、あとから履歴に付けたGitのタグだけで、npmには公開していません。
 
-## [Unreleased]
+0.7.0からは [Changesets](https://changesets.dev) で、パッケージごとの `CHANGELOG.md`（`apps/studio/CHANGELOG.md`、`packages/*/CHANGELOG.md`）に書きます。
 
 ## [0.6.0] - 2026-12-12
 
@@ -209,7 +209,6 @@ npmに公開したのは0.1.0と0.2.0です。0.3.0〜0.6.0は、あとから履
 - npm environmentの `NPM_TOKEN` でパッケージを公開するようにした ([#58])
 - 依存パッケージを更新した ([#4], [#5], [#9])
 
-[Unreleased]: https://github.com/UtakataKyosui/zenn-book-studio/compare/v0.6.0...HEAD
 [0.6.0]: https://github.com/UtakataKyosui/zenn-book-studio/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/UtakataKyosui/zenn-book-studio/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/UtakataKyosui/zenn-book-studio/compare/v0.4.0...v0.4.1
