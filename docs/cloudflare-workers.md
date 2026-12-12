@@ -19,6 +19,7 @@ PDF用の原稿と画像は同じGitコミットのスナップショットか�
 GitHub APIへの往復を減らし、待ち時間を短く見せるために、次のようにしています。
 
 - Worker: blobは生のメディアタイプ（`application/vnd.github.raw+json`）で取得し、base64を経ずにバイト列のまま受け取ります。取得したblobは、Workerのインスタンスのメモリへblob SHAごとに保存します（最大24MiB、古いものから破棄）。SHAは内容のハッシュなので、変わっていない原稿は再取得せず、変わった原稿だけを取得します。KVやディスクには書きません。
+- Worker: リクエストのたびにブランチのrefを読みますが、コミットからツリーの一覧を引く結果は、同じくインスタンスのメモリへコミットSHAごとに保存します（最大32件、ツリーの項目数で合計約6万5千件まで、古いものから破棄）。コミットもツリーも内容のハッシュで決まるため、ブランチが動いていなければ、GitHub APIの呼び出しはrefの1回だけです。大きすぎて一覧が途中で切れたツリーは保存せず、毎回 `413` を返します。
 - `GET /api/library` は、読む予定の原稿（`articles/*.md`、`books/*/config.yaml`、条件を満たす `package.json`）のうちキャッシュにないblobを、GitHub GraphQL API（`POST /graphql`）でblob SHAを指定してまとめて取得します。1回の問い合わせは50件、合計2MiBまでです。WorkerはGitHubへの同時接続が6本までなので、原稿ごとにREST APIを呼ぶより往復が少なくなります。GraphQLの失敗、見つからないblob、バイナリ、`text` が `null` の大きなblob、内容がblob SHAと一致しないテキスト（BOMや不正なUTF-8が変わった場合など）は、従来どおりREST APIで1件ずつ取得します。
 - `GET /api/library` と `GET /api/preview` はツリーのSHA、`GET /api/source` はblob SHAを `ETag` にし、`Cache-Control: private, no-cache` で返します。
   ブラウザは毎回再検証し、変わっていなければ本文のない `304` を受け取って手元の応答を使います。

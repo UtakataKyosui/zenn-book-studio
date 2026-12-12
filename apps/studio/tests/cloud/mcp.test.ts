@@ -3,6 +3,7 @@ import { mcpPrompts, mcpTools } from "@utakatakyosui/zenn-book-mcp/catalog";
 import { revisionOf } from "@utakatakyosui/zenn-book-mcp/remote";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { clearBlobCache } from "../../src/cloud/blob-cache.ts";
+import { clearTreeCache } from "../../src/cloud/tree-cache.ts";
 import { mcpApiHandler } from "../../src/cloud/mcp.ts";
 import type { McpApiContext, McpEnv, McpProps } from "../../src/cloud/mcp-oauth.ts";
 
@@ -211,8 +212,10 @@ beforeEach(() => {
 afterEach(async () => {
   await client?.close();
   vi.unstubAllGlobals();
-  // Each test's fake repository numbers its blobs from "blob0" again.
+  // Each test's fake repository numbers its blobs from "blob0" again, and reuses commit SHAs such
+  // as "main-sha" for other files.
   clearBlobCache();
+  clearTreeCache();
 });
 
 test("ローカル版のツールと PR を作る 2 つのツールを公開し、リンク先の取得は外す", async () => {

@@ -1,4 +1,5 @@
 import { cachedBlob, hasCachedBlob, storeBlob } from "./blob-cache.ts";
+import { cachedTree } from "./tree-cache.ts";
 import { githubJson, githubErrorResponse, githubGraphql, githubRaw } from "./github-request.ts";
 import { coverPath, coverBase64 } from "../shared/book-cover.ts";
 import { newImagePath, type ImageExtension } from "../shared/image-upload.ts";
@@ -35,7 +36,7 @@ export class HttpError extends Error {
   }
 }
 
-interface TreeEntry {
+export interface TreeEntry {
   path: string;
   type: string;
   mode: string;
@@ -45,7 +46,8 @@ interface TreeEntry {
 export interface Snapshot {
   head: string;
   tree: string;
-  entries: TreeEntry[];
+  /** Shared with other requests through the tree cache, so it is frozen. */
+  entries: readonly Readonly<TreeEntry>[];
 }
 
 export class GithubLibrary {
@@ -99,12 +101,17 @@ export class GithubLibrary {
     const ref = await this.api<{ object: { sha: string } }>(
       "/git/ref/heads/" + this.branch.split("/").map(encodeURIComponent).join("/"),
     );
-    const commit = await this.api<{ tree: { sha: string } }>("/git/commits/" + ref.object.sha);
-    const tree = await this.api<{ tree: TreeEntry[]; truncated: boolean }>(
-      "/git/trees/" + commit.tree.sha + "?recursive=1",
-    );
-    if (tree.truncated) throw new HttpError(413, "原稿リポジトリが大きすぎます");
-    return { head: ref.object.sha, tree: commit.tree.sha, entries: tree.tree };
+    // Commits and trees are content-addressed, so only the ref is read when the branch is unchanged.
+    const { tree, entries } = await cachedTree(ref.object.sha, async () => {
+      const commit = await this.api<{ tree: { sha: string } }>("/git/commits/" + ref.object.sha);
+      const listing = await this.api<{ tree: TreeEntry[]; truncated: boolean }>(
+        "/git/trees/" + commit.tree.sha + "?recursive=1",
+      );
+      // Thrown inside the load, so a truncated listing is never cached.
+      if (listing.truncated) throw new HttpError(413, "原稿リポジトリが大きすぎます");
+      return { tree: commit.tree.sha, entries: listing.tree };
+    });
+    return { head: ref.object.sha, tree, entries };
   }
 
   files(snapshot: Snapshot) {
@@ -133,8 +140,8 @@ export class GithubLibrary {
   async prefetch(snapshot: Snapshot, ids: string[]) {
     const wanted = new Set(ids);
     const queued = new Set<string>();
-    const batches: TreeEntry[][] = [];
-    let batch: TreeEntry[] = [];
+    const batches: Readonly<TreeEntry>[][] = [];
+    let batch: Readonly<TreeEntry>[] = [];
     let bytes = 0;
     for (const entry of snapshot.entries) {
       if (
@@ -161,7 +168,7 @@ export class GithubLibrary {
     await Promise.all(batches.map((entries) => this.prefetchBatch(entries)));
   }
 
-  private async prefetchBatch(entries: TreeEntry[]) {
+  private async prefetchBatch(entries: Readonly<TreeEntry>[]) {
     const [owner, name] = this.repo.split("/");
     const variables: Record<string, string> = { owner: owner!, name: name! };
     const fields = entries.map((entry, index) => {

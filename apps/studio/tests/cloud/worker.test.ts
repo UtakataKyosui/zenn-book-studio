@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test, vi, afterEach } from "vite-plus/test";
 import { clearBlobCache } from "../../src/cloud/blob-cache.ts";
+import { clearTreeCache } from "../../src/cloud/tree-cache.ts";
 import worker from "../../src/cloud/worker.ts";
 import { writingProgressType } from "../../src/shared/writing-progress.ts";
 import {
@@ -17,8 +18,10 @@ import {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  // The fake repositories of different tests reuse blob SHAs such as "style" for other content.
+  // The fake repositories of different tests reuse blob SHAs such as "style" for other content,
+  // and commit SHAs such as "head" for other trees.
   clearBlobCache();
+  clearTreeCache();
 });
 
 const origin = "https://studio.example";
@@ -399,6 +402,9 @@ async function start(
         JSON.stringify(Object.entries(current).map(([path, content]) => [path, blobSha(content)])),
       )
       .digest("hex");
+  // Tests edit `current()` in place, as if someone pushed. The ref names the tree too, so such an
+  // edit is a new commit SHA, as in Git, and the isolate's tree cache never serves a stale tree.
+  const headSha = () => head + "@" + treeSha();
   const commits: { message: string; tree: Record<string, string> }[] = [];
   const calls: {
     url: string;
@@ -433,9 +439,11 @@ async function start(
     assert.ok(url.pathname.startsWith("/repos/author/manuscripts"));
     const path = url.pathname.slice("/repos/author/manuscripts".length);
     if (!path) return Response.json({ permissions: { push: true }, default_branch: "main" });
-    if (path === "/git/ref/heads/main") return Response.json({ object: { sha: head } });
-    if (path.startsWith("/git/commits/") && method === "GET")
+    if (path === "/git/ref/heads/main") return Response.json({ object: { sha: headSha() } });
+    if (path.startsWith("/git/commits/") && method === "GET") {
+      assert.equal(path, "/git/commits/" + headSha());
       return Response.json({ tree: { sha: treeSha() } });
+    }
     if (path === "/git/trees/" + treeSha())
       return Response.json({
         truncated: false,
@@ -471,7 +479,7 @@ async function start(
       return Response.json({ sha: "new-tree" });
     }
     if (path === "/git/commits" && method === "POST") {
-      assert.deepEqual(body.parents, [head]);
+      assert.deepEqual(body.parents, [headSha()]);
       commits.push({ message: body.message, tree: pending });
       return Response.json({ sha: "commit-" + commits.length });
     }
@@ -545,6 +553,8 @@ test("an unchanged library or manuscript is answered with 304, and unchanged blo
   current()["articles/b.md"] = "---\ntitle: B\n---\n本文";
   const blobDownloads = () =>
     calls.filter((c) => c.method === "GET" && /\/git\/blobs\/./.test(c.url)).length;
+  const treeReads = () =>
+    calls.filter((c) => c.method === "GET" && /\/git\/(commits|trees)\/./.test(c.url)).length;
 
   const first = await call("/api/library");
   assert.equal(first.status, 200);
@@ -562,6 +572,8 @@ test("an unchanged library or manuscript is answered with 304, and unchanged blo
   assert.equal(same.headers.get("ETag"), etag);
   assert.equal(await same.text(), "");
   assert.equal(blobDownloads(), 2);
+  // The branch did not move, so only its ref was read: the commit and its tree come from the cache.
+  assert.equal(treeReads(), 2);
 
   // Only the changed manuscript is downloaded; the other comes from the cache.
   current()["articles/b.md"] = "---\ntitle: B2\n---\n本文";
@@ -573,6 +585,8 @@ test("an unchanged library or manuscript is answered with 304, and unchanged blo
     "B2",
   );
   assert.equal(blobDownloads(), 3);
+  // A new commit SHA lists its tree again.
+  assert.equal(treeReads(), 4);
 
   const source = await call("/api/source?id=articles%2Fa.md");
   assert.equal(await source.text(), "---\ntitle: A\n---\n本文");
@@ -1832,8 +1846,10 @@ test("オンライン版は選んだブランチの .zenn-studio/style.md を利
     assert.equal(new Headers(init.headers).get("Authorization"), "Bearer user-token");
     const path = url.pathname.slice("/repos/author/manuscripts".length);
     github.push(path);
-    if (path === "/git/ref/heads/main") return Response.json({ object: { sha: "head" } });
-    if (path === "/git/commits/head") return Response.json({ tree: { sha: "tree" } });
+    // The test swaps `entries` as if someone pushed, so the commit SHA follows them, as in Git.
+    const head = "head-" + createHash("sha1").update(JSON.stringify(entries)).digest("hex");
+    if (path === "/git/ref/heads/main") return Response.json({ object: { sha: head } });
+    if (path === "/git/commits/" + head) return Response.json({ tree: { sha: "tree" } });
     if (path === "/git/trees/tree")
       return Response.json({
         truncated: false,
