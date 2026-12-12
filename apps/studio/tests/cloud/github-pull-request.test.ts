@@ -5,8 +5,13 @@ import {
   createManuscriptPullRequest,
 } from "../../src/cloud/github-pull-request.ts";
 import { HttpError } from "../../src/cloud/github.ts";
+import { clearTreeCache } from "../../src/cloud/tree-cache.ts";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  // Each test's fake repository reuses commit SHAs such as "main-sha" for other files.
+  clearTreeCache();
+});
 
 const repo = "author/manuscripts";
 const root = "/repos/" + repo;
