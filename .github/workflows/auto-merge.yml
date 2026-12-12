@@ -48,6 +48,8 @@ jobs:
           [ "$(jq -r .draft <<<"$pr")" = false ] || skip "the pull request is a draft"
           [ "$(jq -r .base.ref <<<"$pr")" = main ] || skip "the base branch is not main"
           [ "$(jq -r .head.repo.full_name <<<"$pr")" = "$GH_REPO" ] || skip "the head branch is in a fork"
+          # The version PR publishes to npm once merged, so a person merges it.
+          [ "$(jq -r .head.ref <<<"$pr")" != changeset-release/main ] || skip "the version PR is merged by hand"
           sha=$(jq -r .head.sha <<<"$pr")
 
           ci=$(gh api "repos/$GH_REPO/commits/$sha/check-runs?filter=latest&per_page=100" \
