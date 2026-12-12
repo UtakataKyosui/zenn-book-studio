@@ -577,6 +577,25 @@ test("the online library detects lint dependencies from the connected repository
   });
 });
 
+test("BOMを除去した旧キャッシュを更新し、読み込みからコミットまでBOMを保持する", async () => {
+  const { call, current } = await start();
+  const id = "articles/bom.md";
+  const original = "\uFEFF---\ntitle: 記事\n---\n本文";
+  current()[id] = original;
+  const sha = createHash("sha1")
+    .update(`blob ${Buffer.byteLength(original)}\0`)
+    .update(original)
+    .digest("hex");
+  const path = "/api/source?id=" + id;
+  const response = await call(path, "GET", undefined, { "If-None-Match": `W/"source:${sha}"` });
+  assert.equal(response.status, 200);
+  assert.equal(Buffer.from(await response.arrayBuffer()).toString("utf8"), original);
+  const source = original + "追記";
+  assert.equal((await call(path, "PUT", { original, source })).status, 200);
+  assert.equal(current()[id], source);
+  assert.equal((await call(path, "PUT", { original: source.slice(1), source })).status, 409);
+});
+
 test("an unchanged library or manuscript is answered with 304, and unchanged blobs are not downloaded again", async () => {
   const { call, calls, current } = await start();
   current()["articles/a.md"] = "---\ntitle: A\n---\n本文";

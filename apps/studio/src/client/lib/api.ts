@@ -94,7 +94,12 @@ function json<T extends z.ZodType>(schema: T, url: string, init?: RequestInit) {
 function text(url: string, init?: RequestInit) {
   return request(url, init).pipe(
     Effect.flatMap((response) =>
-      Effect.tryPromise({ try: () => response.text(), catch: payloadError }),
+      // Response.text() strips a leading BOM, which is part of the original used for conflict checks.
+      Effect.tryPromise({
+        try: async () =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(await response.arrayBuffer()),
+        catch: payloadError,
+      }),
     ),
   );
 }

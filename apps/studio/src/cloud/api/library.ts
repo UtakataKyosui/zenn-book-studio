@@ -34,7 +34,9 @@ import { openLibrary, type PrivateHandler } from "./handler.ts";
  * the same tree produces, so browsers do not keep an answer of the previous shape.
  */
 const libraryVersion = "library-1";
-const previewVersion = "preview-1";
+// Older responses stripped a leading UTF-8 BOM from manuscript text.
+const previewVersion = "preview-2";
+const sourceVersion = "source-2";
 
 export const getBookSnapshot: PrivateHandler = async (request, _env, session) => {
   const { library, snapshot } = await openLibrary(session);
@@ -244,7 +246,7 @@ export const getSource: PrivateHandler = async (request, _env, session) => {
   const read = async () => text(await library.read(snapshot, id));
   const revision = library.revision(snapshot, id);
   // The blob SHA changes with the file's content, so an unchanged manuscript is not sent again.
-  return revision ? conditional(request, "source:" + revision, read) : read();
+  return revision ? conditional(request, sourceVersion + ":" + revision, read) : read();
 };
 
 export const getStyleGuide: PrivateHandler = async (_request, _env, session) => {
