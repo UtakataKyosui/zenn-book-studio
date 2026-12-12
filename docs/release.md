@@ -41,7 +41,17 @@ CI/CDの定義を置くだけでは公開されません。バージョンを上
 pnpm changeset
 ```
 
-変更したパッケージと、上げる幅（patch・minor・major）を選び、変更の内容を1〜2行で書きます。`.changeset/` に作られたMarkdownファイルも一緒にコミットします。ここに書いた文がそのまま `CHANGELOG.md` に載るため、利用者に伝わる言葉で書きます。テストやCIだけの変更など、リリースが要らない場合は追加しません。
+変更したパッケージと、上げる幅（patch・minor・major）を選び、変更の内容を1〜2行で書きます。`.changeset/` に作られたMarkdownファイルも一緒にコミットします。ここに書いた文がそのまま `CHANGELOG.md` に載るため、利用者に伝わる言葉で書きます。
+テストやCIだけの変更など、リリースが要らない場合は追加せず、Pull Requestに `no-changeset` ラベルを付けます。
+
+changesetの有無は、次の3か所で同じスクリプト（`scripts/check-changeset.mjs`）が確かめます。
+`packages/*` と `apps/studio` の下にあるファイルを変えているのにchangesetがないと、足りないと知らせます。テスト、E2E、フィクスチャ、開発用スクリプト、Markdownだけの変更は対象外です。
+
+- CIの `changeset` ジョブ: Pull Requestで動き、足りないとCIが失敗するため自動マージされません。ラベルを付けたあとは、失敗したジョブを再実行してください。Dependabotと、Version PR（`changeset-release/main`）は対象外です
+- Claude CodeのStop hook（`.claude/settings.json`）: 作業を終える前に、足りなければ一度だけ追加を促します
+- 手元: `node scripts/check-changeset.mjs`。基準は `origin/main` で、`--base <ref>` で変えられます
+
+Claude Codeでは `/changeset` スキル（`.claude/skills/changeset/SKILL.md`）が、手順と書き方を案内します。`pnpm changeset` は対話式のため、エージェントは `.changeset/` にファイルを直接作ります。
 
 ### リリースする
 

@@ -12,6 +12,18 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/check-changeset.mjs\" --claude-stop",
+            "timeout": 30,
+            "statusMessage": "changeset を確認中"
+          }
+        ]
+      }
     ]
   }
 }
