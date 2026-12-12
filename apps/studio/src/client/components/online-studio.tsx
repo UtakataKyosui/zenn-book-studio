@@ -1,14 +1,17 @@
 import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { RepositorySettings } from "@/components/repository-settings";
 import { SettingsPage } from "@/components/settings-page";
 import { SupportContact } from "@/components/support-contact";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { StudioMark } from "@/components/studio-mark";
 import { Welcome } from "@/components/welcome";
 import type { PreviewLayout } from "@/components/live-zenn-preview";
 import { Studio } from "@/studio";
-import { api } from "@/lib/api";
+import { api, workspaceApi, type Session } from "@/lib/api";
+import { WorkspaceApi } from "@/lib/workspace-api";
+import { workspaceId } from "../../shared/workspace";
 import { navigate, useRoute } from "@/lib/route";
 import { cachedSession, libraryScope, storeSession } from "@/lib/offline-cache";
 import { pullSettings, startSettingsSync } from "@/lib/settings-sync";
@@ -52,8 +55,19 @@ export function OnlineStudio() {
   // The last session this browser saw draws the screen at once; the server's answer replaces it.
   const session = useQuery({
     queryKey: ["session"],
-    queryFn: async () => {
+    queryFn: async ({ client, queryKey }) => {
+      // A reconnect must not replace the mounted editor, even if another tab switched branches.
+      // Placeholder data from localStorage is not a confirmed session.
+      const previous = client.getQueryData<Session | null>(queryKey);
       const current = await api.session();
+      if (
+        previous !== undefined &&
+        (previous === null || previous.repo) &&
+        (previous?.online !== current?.online ||
+          (previous && current && workspaceId(previous) !== workspaceId(current)))
+      ) {
+        throw Error("ログイン状態または保存先が変わりました。元の状態に戻して再試行してください。");
+      }
       storeSession(current);
       return current;
     },
@@ -61,6 +75,8 @@ export function OnlineStudio() {
     placeholderData: cachedSession,
   });
   const queryClient = useQueryClient();
+  const selection = session.data ? workspaceId(session.data) : undefined;
+  const editorApi = useMemo(() => workspaceApi(selection), [selection]);
   // Only the online Worker keeps settings for a signed-in user; the local CLI keeps them in the browser.
   const syncedLogin =
     session.data?.online && !session.data.local && !session.isPlaceholderData
@@ -107,7 +123,8 @@ export function OnlineStudio() {
       queryClient.removeQueries({ queryKey: ["library"] });
       queryClient.removeQueries({ queryKey: ["origin-branch"] });
       queryClient.removeQueries({ queryKey: ["print-presets"] });
-      await session.refetch();
+      // Only an explicit switch may replace the confirmed workspace.
+      await queryClient.resetQueries({ queryKey: ["session"] });
     } finally {
       setResetting(false);
     }
@@ -119,13 +136,20 @@ export function OnlineStudio() {
       </p>
     );
   if (session.isPending) return <AppSkeleton />;
-  if (session.error)
-    return (
-      <Alert variant="destructive" className="m-6 w-auto">
-        {session.error.message}
-        <SupportContact className="block" />
-      </Alert>
-    );
+  const warning = session.error && (
+    <Alert variant="destructive" className="m-3 flex w-auto flex-wrap items-center gap-2">
+      <span>セッションを確認できません。{session.error.message}</span>
+      <Button
+        variant="outline"
+        disabled={session.isFetching}
+        onClick={() => void session.refetch()}
+      >
+        再試行
+      </Button>
+      <SupportContact />
+    </Alert>
+  );
+  if (session.isLoadingError) return warning;
   const user = session.data;
   const settings = (
     <SettingsPage
@@ -153,20 +177,24 @@ export function OnlineStudio() {
     />
   );
   // Studio stays mounted behind the settings page, so the open manuscript keeps its edits.
-  const studio = (key?: string) => (
+  const studio = () => (
     <>
+      {warning}
       <div className="contents" hidden={settingsOpen}>
-        <Studio
-          key={key}
-          libraryCacheKey={libraryScope(user)}
-          previewLayout={previewLayout}
-          onOpenSettings={() => setSettingsOpen(true)}
-        />
+        <WorkspaceApi.Provider value={editorApi}>
+          <Studio
+            key={selection}
+            libraryCacheKey={libraryScope(user)}
+            previewLayout={previewLayout}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        </WorkspaceApi.Provider>
       </div>
       {settingsOpen && settings}
     </>
   );
   if (!user) return studio();
+  if (session.error && !(user.login && user.repo)) return warning;
   if (settingsOpen && !(user.login && user.repo)) return settings;
   return (
     <>
@@ -195,7 +223,7 @@ export function OnlineStudio() {
           />
         </main>
       ) : (
-        studio(user.repo + ":" + user.branch)
+        studio()
       )}
     </>
   );

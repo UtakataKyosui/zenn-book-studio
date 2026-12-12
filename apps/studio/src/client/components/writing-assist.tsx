@@ -13,7 +13,8 @@ import {
 import { Label } from "@/components/ui/label";
 import { McpGuide } from "@/components/mcp-guide";
 import { Textarea } from "@/components/ui/textarea";
-import { api, type WritingComparison, type WritingFinding } from "@/lib/api";
+import type { WritingComparison, WritingFinding } from "@/lib/api";
+import { useWorkspaceApi } from "@/lib/workspace-api";
 import type { z } from "zod";
 import type { GenerateWritingSuggestionBody } from "../../shared/api.zod";
 import { writingProvider, type KeyedWritingProvider } from "../../shared/writing-assist";
@@ -163,13 +164,18 @@ export function WritingAssist({
   const autoChecked = useRef(false);
   const request = useRef<AbortController>(null);
   const queryClient = useQueryClient();
+  const api = useWorkspaceApi();
   const keys = useQuery({
     queryKey: ["writing-keys"],
     queryFn: api.writingKeys,
     enabled: online,
     retry: false,
   });
-  const styleGuide = useQuery({ queryKey: ["style-guide"], queryFn: api.styleGuide, retry: false });
+  const styleGuide = useQuery({
+    queryKey: ["style-guide", api.workspace],
+    queryFn: api.styleGuide,
+    retry: false,
+  });
   const applyingStyleGuide = styleGuide.data?.available === true && !skipStyleGuide;
   const provider = writingProvider(model);
   /** Workers AI takes the user's Cloudflare account ID and API token, which are never saved. */

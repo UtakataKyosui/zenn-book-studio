@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { api } from "@/lib/api";
+import { useWorkspaceApi } from "@/lib/workspace-api";
 import {
   applyDesignForm,
   deletePreset,
@@ -131,9 +131,10 @@ export function PrintDesign({
   );
   const [savingPreset, setSavingPreset] = useState(false);
   const queryClient = useQueryClient();
+  const api = useWorkspaceApi();
   // A missing file reads as no presets; saving it then creates the file.
   const presetsFile = useQuery({
-    queryKey: ["print-presets"],
+    queryKey: ["print-presets", api.workspace],
     queryFn: () =>
       api
         .read(printPresetsId)
@@ -199,7 +200,7 @@ export function PrintDesign({
       const next = update(file.source);
       await api.write(printPresetsId, next, file.original);
       // Like the editor's save, the written text is the next save's original; GitHub may still serve the old tree.
-      queryClient.setQueryData(["print-presets"], { source: next, original: next });
+      queryClient.setQueryData(["print-presets", api.workspace], { source: next, original: next });
       setPresetStatus({ error: false, message: done });
       return true;
     } catch (error) {

@@ -1,4 +1,5 @@
-import { Data, Effect } from "effect";
+import { Context, Data, Effect } from "effect";
+import { workspaceHeader } from "../../shared/workspace.ts";
 import type { z } from "zod";
 import {
   WritingProgressEvent,
@@ -52,10 +53,17 @@ const payloadError = () =>
     message: "サーバーからの応答の形式が正しくありません。再読み込みしてください",
   });
 
+const workspace = Context.Reference<string | undefined>("studio/workspace", {
+  defaultValue: () => undefined,
+});
+
 function request(url: string, init?: RequestInit) {
   return Effect.gen(function* () {
+    const expected = yield* workspace;
+    const headers = new Headers(init?.headers);
+    if (expected !== undefined) headers.set(workspaceHeader, expected);
     const response = yield* Effect.tryPromise({
-      try: () => fetch(url, init),
+      try: () => fetch(url, expected === undefined ? init : { ...init, headers }),
       catch: () =>
         new ApiNetworkError({
           message: "サーバーに接続できませんでした。通信状況を確認して再試行してください",
@@ -285,14 +293,24 @@ type Promised<T> = {
     : never;
 };
 
-/** Promise versions of {@link apiEffect} for React Query and event handlers. */
-export const api = Object.fromEntries(
-  Object.entries(apiEffect).map(([name, call]) => [
-    name,
-    (...args: unknown[]) =>
-      run((call as (...args: unknown[]) => Effect.Effect<unknown, ApiFailure>)(...args)),
-  ]),
-) as Promised<typeof apiEffect>;
+/** Bind the editor's requests to the workspace in which the tab opened, including delayed saves. */
+export function workspaceApi(expected?: string) {
+  const calls = Object.fromEntries(
+    Object.entries(apiEffect).map(([name, call]) => [
+      name,
+      (...args: unknown[]) => {
+        const effect = (call as (...args: unknown[]) => Effect.Effect<unknown, ApiFailure>)(
+          ...args,
+        );
+        return run(Effect.provideService(effect, workspace, expected));
+      },
+    ]),
+  ) as Promised<typeof apiEffect>;
+  return { ...calls, workspace: expected };
+}
+
+/** Account requests and the standalone CLI have no selected repository. */
+export const api = workspaceApi();
 
 export const bookOf = (id: string) => (id.startsWith("books/") ? id.split("/")[1] : "");
 

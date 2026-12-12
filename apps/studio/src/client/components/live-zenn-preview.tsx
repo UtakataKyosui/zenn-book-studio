@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, bookOf } from "@/lib/api";
+import { bookOf } from "@/lib/api";
+import { useWorkspaceApi } from "@/lib/workspace-api";
 import { bookTocDepth, type TocDepth } from "@/lib/toc-depth";
 import { loadPreviewModule } from "@/lib/preview-module";
 import { BookPreviewNavigation } from "@/components/book-preview-navigation";
@@ -24,11 +25,12 @@ export const LiveZennPreview = memo(function LiveZennPreview({
   zennUrl: string;
 }) {
   const slug = bookOf(id);
+  const api = useWorkspaceApi();
   const markdown = id.endsWith(".md");
   const configId = "books/" + slug + "/config.yaml";
   const inputId = markdown ? id : configId;
   const snapshot = useQuery({
-    queryKey: ["book-preview", inputId],
+    queryKey: ["book-preview", api.workspace, inputId],
     queryFn: () => api.preview(inputId),
     enabled: online && !!slug,
     gcTime: 0,

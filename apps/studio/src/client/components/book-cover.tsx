@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { useWorkspaceApi } from "@/lib/workspace-api";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -28,6 +28,7 @@ export function BookCover({
   disabled: boolean;
 }) {
   const queryClient = useQueryClient();
+  const api = useWorkspaceApi();
   const [candidate, setCandidate] = useState<{
     bytes: Uint8Array;
     url: string;
@@ -103,7 +104,7 @@ export function BookCover({
     setMessage("");
     try {
       await api.updateBookCover(book, coverBase64(candidate.bytes), candidate.revision);
-      await queryClient.invalidateQueries({ queryKey: ["library"] });
+      await queryClient.invalidateQueries({ queryKey: ["library", api.workspace] });
       setCandidate(null);
       setMessage(online ? "選択中のブランチに表紙を保存しました" : "表紙を保存しました");
     } catch (error) {

@@ -51,7 +51,7 @@ async function openDraft(
   );
   await page.route("**/api/source?**", async (route) => {
     if (new URL(route.request().url()).searchParams.get("id") !== "books/demo/intro.md")
-      return route.continue();
+      return route.fallback();
     if (route.request().method() === "PUT") {
       stored = route.request().postDataJSON().source;
       writes.push(stored);

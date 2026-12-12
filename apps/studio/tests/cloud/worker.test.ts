@@ -1,4 +1,5 @@
 import { GetLibraryResponse } from "../../src/shared/api.zod.ts";
+import { workspaceHeader, workspaceId } from "../../src/shared/workspace.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test, vi, afterEach } from "vite-plus/test";
@@ -528,6 +529,35 @@ async function start(
     },
   };
 }
+
+test("別タブの保存先変更後は同じ原稿でもGitHubへアクセスする前に拒否する", async () => {
+  const { call, current, calls, commits } = await start();
+  current()["articles/a.md"] = "同じ原稿";
+  const session = { login: "author", repo: "author/manuscripts", branch: "main" };
+  const stale = { [workspaceHeader]: workspaceId({ ...session, branch: "draft" }) };
+  const path = "/api/source?id=articles/a.md";
+  const update = { source: "変更", original: "同じ原稿" };
+  for (const response of [
+    await call(path, "GET", undefined, stale),
+    await call(path, "PUT", update, stale),
+    await call("/api/books", "POST", { slug: "demo", title: "本" }, stale),
+    await call("/api/chapters/delete", "POST", {}, stale),
+    await call("/api/books/rename", "POST", {}, stale),
+    await call(path, "PUT", update, {
+      [workspaceHeader]: workspaceId({ ...session, repo: "author/other" }),
+    }),
+  ]) {
+    assert.equal(response.status, 409);
+    assert.match(await response.text(), /保存先/);
+  }
+  assert.equal(calls.length, 0);
+  assert.equal(commits.length, 0);
+  assert.equal(
+    (await call(path, "PUT", update, { [workspaceHeader]: workspaceId(session) })).status,
+    200,
+  );
+  assert.equal(current()["articles/a.md"], "変更");
+});
 
 test("the online library detects lint dependencies from the connected repository", async () => {
   const { call, current } = await start();

@@ -64,7 +64,8 @@ import { PrintDesign } from "@/components/print-design";
 import { BookPreviewNavigation, tocDepthOptions } from "@/components/book-preview-navigation";
 import { loadPreviewModule } from "@/lib/preview-module";
 import { ManuscriptCheck } from "@/components/manuscript-check";
-import { api, bookOf, defaultPrintSettings, templateFor, type BookPreview } from "@/lib/api";
+import { bookOf, defaultPrintSettings, templateFor, type BookPreview } from "@/lib/api";
+import { useWorkspaceApi } from "@/lib/workspace-api";
 import { savedLibraryChange } from "@/lib/library-refresh";
 import { cachedLibrary, storeLibrary } from "@/lib/offline-cache";
 import { withViewTransition } from "@/lib/view-transition";
@@ -136,10 +137,11 @@ export function Studio({
   libraryCacheKey?: string | null;
 } = {}) {
   const dialogs = useDialogs();
+  const api = useWorkspaceApi();
   const queryClient = useQueryClient();
   // The last index this browser saw is drawn at once; the server's current one replaces it.
   const library = useQuery({
-    queryKey: ["library"],
+    queryKey: ["library", api.workspace],
     queryFn: api.library,
     placeholderData: () => cachedLibrary(libraryCacheKey),
   });
@@ -384,7 +386,11 @@ export function Studio({
 
   async function refresh() {
     return (
-      await queryClient.fetchQuery({ queryKey: ["library"], queryFn: api.library, staleTime: 0 })
+      await queryClient.fetchQuery({
+        queryKey: ["library", api.workspace],
+        queryFn: api.library,
+        staleTime: 0,
+      })
     ).files;
   }
 
