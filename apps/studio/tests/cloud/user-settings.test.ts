@@ -42,10 +42,13 @@ beforeEach(() => {
 });
 
 /** The part of Hono's context that the handlers and Void's validator use. */
-function context(session: object | null, data?: unknown) {
+function context(session: { userId?: number } | null, data?: unknown, expected = session?.userId) {
   const request = new Request(origin + "/api/settings", {
     method: data === undefined ? "GET" : "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(expected && { "X-Studio-User-Id": String(expected) }),
+    },
     body: data === undefined ? undefined : JSON.stringify(data),
   });
   const variables = new Map<string, unknown>([["githubSession", session]]);
@@ -84,6 +87,14 @@ test("設定は保存するまで null で、保存すると同じ GitHub アカ
 test("ログインしていないときは 401、userId のないセッションは 409", async () => {
   assert.equal((await call(GET, context(null))).status, 401);
   assert.equal((await call(GET, context(account(undefined)))).status, 409);
+});
+
+test("別タブでログインしたアカウントの設定を取得・更新しない", async () => {
+  for (const expected of [123, 0]) {
+    assert.equal((await call(GET, context(account(456), undefined, expected))).status, 409);
+    assert.equal((await call(PUT, context(account(456), { settings }, expected))).status, 409);
+  }
+  assert.equal(store.data.size, 0);
 });
 
 test("設定の形が正しくないときは Void の検証が 400 を返し、何も保存しない", async () => {

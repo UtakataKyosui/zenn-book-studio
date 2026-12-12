@@ -1,4 +1,5 @@
-import { beforeEach, expect, test } from "vite-plus/test";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { pullSettings, startSettingsSync } from "../../src/client/lib/settings-sync.ts";
 import {
   applyUserSettings,
   collectUserSettings,
@@ -6,6 +7,8 @@ import {
   onWritingSettingsChange,
   setAiCheckOnSave,
   setPreviewLayout,
+  setSettingsOwner,
+  setWrapTerms,
   setWritingModel,
   writingModel,
 } from "../../src/client/lib/writing-settings.ts";
@@ -18,6 +21,72 @@ beforeEach(() => {
     removeItem: (key: string) => void data.delete(key),
   } as Storage;
   onWritingSettingsChange(null);
+  setSettingsOwner("local");
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+test("初回同期ではローカルの旧設定も別アカウントの設定も送らない", async () => {
+  localStorage.setItem("zenn-studio:wrap-terms", '["local"]');
+  const requests: { user: string | null; body?: unknown }[] = [];
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    requests.push({
+      user: new Headers(init.headers).get("X-Studio-User-Id"),
+      ...(init.body && { body: JSON.parse(String(init.body)) }),
+    });
+    return Response.json({ settings: null });
+  });
+  setSettingsOwner(123);
+  await pullSettings(123);
+  expect(hasCustomSettings()).toBe(false);
+  const first = {
+    wrapTerms: ["first"],
+    notationRules: ["サーバ → サーバー"],
+    autofixOnSave: false,
+    saveCheckOnSave: false,
+    aiCheckOnSave: true,
+    previewLayout: "side" as const,
+    writingModel: "openai/gpt-6.2-sol",
+  };
+  applyUserSettings(first);
+  setSettingsOwner(456);
+  await pullSettings(456);
+  expect(hasCustomSettings()).toBe(false);
+  setWrapTerms(["second"]);
+  setSettingsOwner(123);
+  expect(collectUserSettings()).toEqual(first);
+  await pullSettings(123);
+  expect(requests).toEqual([
+    { user: "123" },
+    { user: "456" },
+    { user: "123" },
+    { user: "123", body: { settings: first } },
+  ]);
+  setSettingsOwner("local");
+  expect(collectUserSettings().wrapTerms).toEqual(["local"]);
+});
+
+test("同期中に利用者が替わったら取得済みの設定を適用せず、予約した送信も行わない", async () => {
+  vi.useFakeTimers();
+  setSettingsOwner(123);
+  const settings = { ...collectUserSettings(), wrapTerms: ["first"] };
+  const fetchMock = vi.fn(async () => Response.json({ settings }));
+  vi.stubGlobal("fetch", fetchMock);
+  const stop = startSettingsSync(123);
+  try {
+    setWrapTerms(["first"]);
+    const pending = pullSettings(123);
+    setSettingsOwner(456);
+    await expect(pending).rejects.toThrow("アカウント");
+    expect(hasCustomSettings()).toBe(false);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+  }
 });
 
 test("何も設定していないブラウザは初期値で、サーバーに送るものがない", () => {

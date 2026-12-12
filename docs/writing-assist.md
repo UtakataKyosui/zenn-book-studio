@@ -72,7 +72,7 @@ Worker では、`workers-ai/@cf/...` のモデルを `agents/models/ai-sdk` の 
 
 保存前チェックで「保存のたびに AI 校正を開く」を選んでいると、AI 校正のダイアログは、入力なしで送れるモデルが選ばれた時点で校正を自動で始めます。入力なしで送れるのは、そのモデルの提供元のキーが保存済みのとき、または Workers AI を Cloudflare のログインで使えるときです。どのモデルで始めるかは `apps/studio/src/client/lib/writing-model.ts` の `resolveWritingModel` が決め、入力なしで送れるかは `modelReady` が答えます。
 
-- 最後に選んだモデルは `localStorage` の `zenn-studio:writing-model` に覚えます。覚えたモデルが使える状態なら、そのモデルで始め、自動実行の対象にします。
+- 最後に選んだモデルは `localStorage` の `zenn-studio:writing-model` に覚えます。オンライン版では、ほかの執筆設定と同じく GitHub のユーザー ID を付けた `zenn-studio:writing-model:<ユーザーID>` に覚え、アカウントごとに分けます。覚えたモデルが使える状態なら、そのモデルで始め、自動実行の対象にします。
 - 覚えたモデルが Workers AI で、この環境では使えないときは、Claude Sonnet 5.5 で始めます。
 - 選んだことがなければ Claude Sonnet 5.5 で始めます。Claude のキーが未保存で Workers AI を使えるときだけ、gpt-oss-120b で始めます。
 - Workers AI を使えるかどうかは `workersAiUsable` だけが判断します。オンライン版は `/api/writing-keys` の `workersAi` を参照し、ローカル版は Cloudflare にログイン済みの場合に使えます。

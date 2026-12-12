@@ -59,6 +59,17 @@ export const UpdateWritingKeyResponse = zod.void();
 /**
  * @summary The writing settings the signed-in user saved on the server. Only the online Worker serves it; the local CLI keeps them in the browser.
  */
+export const getUserSettingsHeaderXStudioUserIdMin = 1;
+
+export const GetUserSettingsHeader = zod.object({
+  "X-Studio-User-Id": zod
+    .int()
+    .min(getUserSettingsHeaderXStudioUserIdMin)
+    .describe(
+      "GitHub user ID returned by /api/session. The server rejects a changed account with 409.",
+    ),
+});
+
 export const getUserSettingsResponseSettingsOneWrapTermsItemMin = 1;
 export const getUserSettingsResponseSettingsOneWrapTermsItemMax = 200;
 
@@ -120,6 +131,17 @@ export const GetUserSettingsResponse = zod.object({
 /**
  * @summary Replace the signed-in user's saved writing settings.
  */
+export const updateUserSettingsHeaderXStudioUserIdMin = 1;
+
+export const UpdateUserSettingsHeader = zod.object({
+  "X-Studio-User-Id": zod
+    .int()
+    .min(updateUserSettingsHeaderXStudioUserIdMin)
+    .describe(
+      "GitHub user ID returned by /api/session. The server rejects a changed account with 409.",
+    ),
+});
+
 export const updateUserSettingsBodySettingsWrapTermsItemMin = 1;
 export const updateUserSettingsBodySettingsWrapTermsItemMax = 200;
 
@@ -472,10 +494,19 @@ export const GetStyleGuideResponse = zod.object({
 /**
  * @summary Current login and repository. Only the online Worker and the local workspace mode serve it.
  */
+export const getSessionResponseUserIdMin = 1;
+
 export const GetSessionResponse = zod.object({
   online: zod.boolean(),
   local: zod.boolean().optional().describe("Present when the local CLI serves a workspace."),
   login: zod.string().nullable(),
+  userId: zod
+    .int()
+    .min(getSessionResponseUserIdMin)
+    .optional()
+    .describe(
+      "Stable GitHub ID for per-account writing settings. Only present for an authenticated online session.",
+    ),
   repo: zod.string().nullable(),
   branch: zod.string().nullable(),
   mcp: zod

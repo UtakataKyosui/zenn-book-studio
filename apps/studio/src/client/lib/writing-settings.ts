@@ -23,6 +23,22 @@ const aiOnSaveKey = "zenn-studio:ai-check-on-save";
 const previewLayoutKey = "zenn-studio.preview-layout";
 const writingModelKey = "zenn-studio:writing-model";
 
+// Only the local CLI keeps using the unowned, pre-account keys. They must never seed a GitHub account.
+export type SettingsOwner = "local" | "guest" | `legacy:${string}` | number;
+let owner: SettingsOwner = "local";
+
+export function setSettingsOwner(next: SettingsOwner) {
+  owner = next;
+}
+
+export function settingsOwner() {
+  return owner;
+}
+
+function storageKey(key: string) {
+  return owner === "local" ? key : `${key}:${owner}`;
+}
+
 /** A term is one line of text that can sit between backticks as it is. */
 export function parseTerms(text: string): string[] {
   const terms = text
@@ -35,7 +51,7 @@ export function parseTerms(text: string): string[] {
 /** Terms the writer asked to wrap in backticks every time they save. */
 export function wrapTerms(): string[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(wrapTermsKey) ?? "[]");
+    const value: unknown = JSON.parse(localStorage.getItem(storageKey(wrapTermsKey)) ?? "[]");
     return Array.isArray(value)
       ? parseTerms(value.filter((term) => typeof term === "string").join("\n"))
       : [];
@@ -46,8 +62,8 @@ export function wrapTerms(): string[] {
 
 export function setWrapTerms(terms: string[]) {
   try {
-    if (terms.length === 0) localStorage.removeItem(wrapTermsKey);
-    else localStorage.setItem(wrapTermsKey, JSON.stringify(terms));
+    if (terms.length === 0) localStorage.removeItem(storageKey(wrapTermsKey));
+    else localStorage.setItem(storageKey(wrapTermsKey), JSON.stringify(terms));
   } catch {
     /* Private windows may refuse storage; the setting then lasts until the page is closed. */
   }
@@ -57,7 +73,7 @@ export function setWrapTerms(terms: string[]) {
 /** Spelling rules the writer asked to apply every time they save. */
 export function notationRules(): NotationRule[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(notationKey) ?? "[]");
+    const value: unknown = JSON.parse(localStorage.getItem(storageKey(notationKey)) ?? "[]");
     return Array.isArray(value)
       ? parseNotationRules(value.filter((line) => typeof line === "string").join("\n"))
       : [];
@@ -68,8 +84,12 @@ export function notationRules(): NotationRule[] {
 
 export function setNotationRules(rules: NotationRule[]) {
   try {
-    if (rules.length === 0) localStorage.removeItem(notationKey);
-    else localStorage.setItem(notationKey, JSON.stringify(formatNotationRules(rules).split("\n")));
+    if (rules.length === 0) localStorage.removeItem(storageKey(notationKey));
+    else
+      localStorage.setItem(
+        storageKey(notationKey),
+        JSON.stringify(formatNotationRules(rules).split("\n")),
+      );
   } catch {
     /* See setWrapTerms. */
   }
@@ -79,7 +99,7 @@ export function setNotationRules(rules: NotationRule[]) {
 /** Whether saving also applies the fixes Lint can make. On unless the writer turned it off. */
 export function autofixOnSave() {
   try {
-    return localStorage.getItem(autofixKey) !== "0";
+    return localStorage.getItem(storageKey(autofixKey)) !== "0";
   } catch {
     return true;
   }
@@ -87,8 +107,8 @@ export function autofixOnSave() {
 
 export function setAutofixOnSave(value: boolean) {
   try {
-    if (value) localStorage.removeItem(autofixKey);
-    else localStorage.setItem(autofixKey, "0");
+    if (value) localStorage.removeItem(storageKey(autofixKey));
+    else localStorage.setItem(storageKey(autofixKey), "0");
   } catch {
     /* See setWrapTerms. */
   }
@@ -98,7 +118,7 @@ export function setAutofixOnSave(value: boolean) {
 /** Whether the writer asked for the AI review every time they save. Off unless they chose it. */
 export function aiCheckOnSave() {
   try {
-    return localStorage.getItem(aiOnSaveKey) === "1";
+    return localStorage.getItem(storageKey(aiOnSaveKey)) === "1";
   } catch {
     return false;
   }
@@ -106,8 +126,8 @@ export function aiCheckOnSave() {
 
 export function setAiCheckOnSave(value: boolean) {
   try {
-    if (value) localStorage.setItem(aiOnSaveKey, "1");
-    else localStorage.removeItem(aiOnSaveKey);
+    if (value) localStorage.setItem(storageKey(aiOnSaveKey), "1");
+    else localStorage.removeItem(storageKey(aiOnSaveKey));
   } catch {
     /* See setWrapTerms. */
   }
@@ -117,7 +137,7 @@ export function setAiCheckOnSave(value: boolean) {
 /** Whether saving a changed manuscript opens the pre-save check. On unless the writer hid it. */
 export function saveCheckOnSave() {
   try {
-    return localStorage.getItem(saveCheckKey) !== "0";
+    return localStorage.getItem(storageKey(saveCheckKey)) !== "0";
   } catch {
     return true;
   }
@@ -125,8 +145,8 @@ export function saveCheckOnSave() {
 
 export function setSaveCheckOnSave(value: boolean) {
   try {
-    if (value) localStorage.removeItem(saveCheckKey);
-    else localStorage.setItem(saveCheckKey, "0");
+    if (value) localStorage.removeItem(storageKey(saveCheckKey));
+    else localStorage.setItem(storageKey(saveCheckKey), "0");
   } catch {
     /* See setWrapTerms. */
   }
@@ -138,7 +158,7 @@ export type PreviewLayout = NonNullable<UserSettings["previewLayout"]>;
 /** How the preview opens on a wide screen. A modal unless the writer chose the side. */
 export function previewLayout(): PreviewLayout {
   try {
-    return localStorage.getItem(previewLayoutKey) === "side" ? "side" : "modal";
+    return localStorage.getItem(storageKey(previewLayoutKey)) === "side" ? "side" : "modal";
   } catch {
     return "modal";
   }
@@ -146,8 +166,8 @@ export function previewLayout(): PreviewLayout {
 
 export function setPreviewLayout(value: PreviewLayout) {
   try {
-    if (value === "side") localStorage.setItem(previewLayoutKey, "side");
-    else localStorage.removeItem(previewLayoutKey);
+    if (value === "side") localStorage.setItem(storageKey(previewLayoutKey), "side");
+    else localStorage.removeItem(storageKey(previewLayoutKey));
   } catch {
     /* See setWrapTerms. */
   }
@@ -157,7 +177,7 @@ export function setPreviewLayout(value: PreviewLayout) {
 /** The AI model the writer chose last time. The caller checks that it is still offered. */
 export function writingModel(): string | null {
   try {
-    return localStorage.getItem(writingModelKey);
+    return localStorage.getItem(storageKey(writingModelKey));
   } catch {
     return null;
   }
@@ -165,7 +185,7 @@ export function writingModel(): string | null {
 
 export function setWritingModel(value: string) {
   try {
-    localStorage.setItem(writingModelKey, value);
+    localStorage.setItem(storageKey(writingModelKey), value);
   } catch {
     /* See setWrapTerms. */
   }

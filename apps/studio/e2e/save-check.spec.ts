@@ -10,7 +10,7 @@ async function openDraft(
 ) {
   // These tests are about what the dialog reports, so saving does not fix the findings unless asked.
   await page.addInitScript(
-    ([autofix, terms]) => {
+    ([autofix, terms, suffix]) => {
       const storage = (
         globalThis as unknown as {
           localStorage: Record<string, unknown> & {
@@ -18,10 +18,14 @@ async function openDraft(
           };
         }
       ).localStorage;
-      if (autofix !== "1") storage.setItem("zenn-studio:autofix-on-save", "0");
-      if (terms) storage.setItem("zenn-studio:wrap-terms", terms);
+      if (autofix !== "1") storage.setItem("zenn-studio:autofix-on-save" + suffix, "0");
+      if (terms) storage.setItem("zenn-studio:wrap-terms" + suffix, terms);
     },
-    [settings.autofix ? "1" : "0", settings.terms ? JSON.stringify(settings.terms) : ""],
+    [
+      settings.autofix ? "1" : "0",
+      settings.terms ? JSON.stringify(settings.terms) : "",
+      online ? ":123" : "",
+    ],
   );
   let stored = "---\ntitle: 検査\n---\n# 検証\n\n元の本文です。\n";
   const writes: string[] = [];
@@ -29,7 +33,13 @@ async function openDraft(
   if (online) {
     await page.route("**/api/session", (route) =>
       route.fulfill({
-        json: { online: true, login: "author", repo: "author/manuscripts", branch: "main" },
+        json: {
+          online: true,
+          login: "author",
+          userId: 123,
+          repo: "author/manuscripts",
+          branch: "main",
+        },
       }),
     );
   }
@@ -167,8 +177,8 @@ test("覚えた Workers AI のモデルで、キーなしのまま保存前の A
   page,
 }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("zenn-studio:writing-model", "workers-ai/@cf/openai/gpt-oss-120b");
-    localStorage.setItem("zenn-studio:ai-check-on-save", "1");
+    localStorage.setItem("zenn-studio:writing-model:123", "workers-ai/@cf/openai/gpt-oss-120b");
+    localStorage.setItem("zenn-studio:ai-check-on-save:123", "1");
   });
   const { writes, reviews } = await openDraft(page, true, false, true);
   await page.locator("#save").click();
@@ -186,8 +196,8 @@ test("覚えた Workers AI のモデルは、使えない環境では Claude に
   page,
 }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("zenn-studio:writing-model", "workers-ai/@cf/openai/gpt-oss-120b");
-    localStorage.setItem("zenn-studio:ai-check-on-save", "1");
+    localStorage.setItem("zenn-studio:writing-model:123", "workers-ai/@cf/openai/gpt-oss-120b");
+    localStorage.setItem("zenn-studio:ai-check-on-save:123", "1");
   });
   const { reviews } = await openDraft(page, true, false, false);
   await page.locator("#save").click();
