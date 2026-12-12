@@ -380,6 +380,22 @@ textarea {
   background: #fff;
   min-height: 75vh;
 }
+/*
+ * On wide screens the sidebar stays in view and is capped to the window height, so a long chapter
+ * list scrolls inside it instead of stretching the page and pushing the editor out of sight.
+ */
+@media (min-width: 1024px) {
+  aside.manuscript-sidebar {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100svh - 2rem);
+    overflow-y: auto;
+  }
+  aside.manuscript-sidebar .file-tree {
+    flex: none;
+    max-height: 50svh;
+  }
+}
 .manuscript-sidebar nav button {
   position: relative;
   transition: background-color 120ms ease;

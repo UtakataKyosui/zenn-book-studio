@@ -1,0 +1,96 @@
+name: Version PR
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: version-pr
+  # Only the latest main matters: the PR is rebuilt from it every time.
+  cancel-in-progress: true
+jobs:
+  version-pr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Used only when AUTO_MERGE_TOKEN is not set.
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # The default changelog links each entry to the commit that added its changeset.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          node-version-file: .node-version
+          cache: false
+      - name: Open or update the version PR
+        env:
+          GH_REPO: ${{ github.repository }}
+          # PRs and pushes made with GITHUB_TOKEN do not start CI, so prefer the auto-merge token.
+          BOT_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch=changeset-release/main
+
+          shopt -s nullglob
+          changesets=()
+          for file in .changeset/*.md; do
+            [ "$(basename "$file")" = README.md ] || changesets+=("$file")
+          done
+          if [ ${#changesets[@]} -eq 0 ]; then
+            echo "No changesets are pending."
+            exit 0
+          fi
+
+          if [ -n "$BOT_TOKEN" ]; then
+            export GH_TOKEN=$BOT_TOKEN
+          else
+            echo "::warning::AUTO_MERGE_TOKEN is not set. The version PR is made with GITHUB_TOKEN, so CI will not run on it."
+            export GH_TOKEN=$FALLBACK_TOKEN
+          fi
+
+          # Collect the changeset texts before `changeset version` deletes them.
+          notes=$(for file in "${changesets[@]}"; do
+            awk 'NR == 1 && $0 == "---" { front = 1; next } front && $0 == "---" { front = 0; next } !front' "$file" \
+              | sed '/./,$!d' | sed 's/^/  /; 1s/^  /- /'
+          done)
+
+          vp exec changeset version
+          vp fmt apps/studio/CHANGELOG.md packages/*/CHANGELOG.md
+          version=$(node -p 'require("./packages/mcp/package.json").version')
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$branch"
+          git add -A
+          git commit -m "chore: v$version をリリースする"
+          gh auth setup-git
+          git push --force "https://github.com/$GH_REPO.git" "HEAD:refs/heads/$branch"
+
+          title="chore: v$version をリリースする"
+          body=$(cat <<EOF
+          changeset をもとに、全パッケージのバージョンを **$version** に上げ、各パッケージの \`CHANGELOG.md\` を更新します。
+
+          このPRは自動ではマージしません。マージすると \`publish.yml\` が npm に公開し、マージしたコミットに \`v$version\` タグを付けます（[手順](https://utakatakyosui.github.io/zenn-book-studio/release)）。
+
+          main に changeset が増えるたびに、このPRは作り直されます。
+
+          ## 含まれる変更
+
+          $notes
+          EOF
+          )
+          body=$(sed 's/^          //' <<<"$body")
+
+          owner=${GH_REPO%%/*}
+          pr=$(gh api "repos/$GH_REPO/pulls?state=open&base=main&head=$owner:$branch" --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh api -X PATCH "repos/$GH_REPO/pulls/$pr" -f title="$title" -f body="$body" --jq .html_url
+          else
+            gh api "repos/$GH_REPO/pulls" -f title="$title" -f body="$body" -f head="$branch" -f base=main --jq .html_url
+          fi
