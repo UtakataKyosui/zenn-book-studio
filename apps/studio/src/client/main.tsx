@@ -4,7 +4,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { DialogProvider } from "@/components/dialogs";
 import { OnlineStudio } from "@/components/online-studio";
+import { watchInstallPrompt } from "@/lib/pwa-install";
 import "./index.css";
+
+watchInstallPrompt();
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false } },
