@@ -5,22 +5,23 @@ sidebar:
   order: 15
 ---
 
-公開ワークフローは `.github/workflows/publish.yml` です。4パッケージは同じバージョンで同時に公開します。
-`v<version>` タグをpushすると、タグと4つの `package.json` のバージョンが一致する場合だけ、テストとパッケージ検証の後に `manuscript`、`core`、`mcp`、`studio` の順で公開します。
+公開ワークフローは `.github/workflows/publish.yml` です。5パッケージは同じバージョンで同時に公開します。
+`v<version>` タグをpushすると、タグと5つの `package.json` のバージョンが一致する場合だけ、テストとパッケージ検証の後に `github-content-store`、`manuscript`、`core`、`mcp`、`studio` の順で公開します。
 `pnpm pack` で `workspace:*` を実際のバージョンに置き換えたtgzを公開します。npmはまず[Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)（GitHub ActionsのOIDCトークン）で認証し、使えない場合はGitHubの `npm` environmentの `NPM_TOKEN` で認証します。公開時にはprovenanceも付与します。
 
 次の外部設定が必要です。
 
-1. GitHubリポジトリに `npm` environmentを作り、environment secretとして `NPM_TOKEN`（4パッケージへの公開権限を持つnpmのトークン）を登録します。必要に応じて承認者と公開可能なタグを設定します。
-2. トークンを使わずに公開するには、npmの4パッケージそれぞれに、Trusted PublisherとしてこのリポジトリのGitHub Actionsを登録します。npmにログインした状態で、パッケージごとに次を実行します（初回は2FAの確認があります）。
+1. GitHubリポジトリに `npm` environmentを作り、environment secretとして `NPM_TOKEN`（5パッケージへの公開権限を持つnpmのトークン）を登録します。必要に応じて承認者と公開可能なタグを設定します。
+2. トークンを使わずに公開するには、npmの5パッケージそれぞれに、Trusted PublisherとしてこのリポジトリのGitHub Actionsを登録します。npmにログインした状態で、パッケージごとに次を実行します（初回は2FAの確認があります）。
 
    ```sh
+   npm trust github @utakatakyosui/github-content-store --repo UtakataKyosui/zenn-book-studio --file publish.yml --env npm --allow-publish
    npm trust github @utakatakyosui/zenn-manuscript --repo UtakataKyosui/zenn-book-studio --file publish.yml --env npm --allow-publish
    ```
 
    `zenn-book-core`、`zenn-book-mcp`、`zenn-book-studio` も同じように登録します。登録内容は `npm trust list <パッケージ名>` で確認できます。
 
-3. リリース時は4つの `package.json` の `version` を同じ値に更新してコミットし、`v<version>` タグを付けてpushします。
+3. リリース時は5つの `package.json` の `version` を同じ値に更新してコミットし、`v<version>` タグを付けてpushします。
 
 Trusted Publisherはnpmに存在するパッケージにしか登録できません。新しいパッケージの最初の版は `NPM_TOKEN` で公開されます。
 

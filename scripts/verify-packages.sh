@@ -21,7 +21,7 @@ if [ -n "$(ls -A "$archives")" ]; then
   echo "Package output directory must be empty: $archives" >&2
   exit 1
 fi
-for dir in packages/manuscript packages/core packages/mcp apps/studio; do
+for dir in packages/github-content-store packages/manuscript packages/core packages/mcp apps/studio; do
   (cd "$root/$dir" && pnpm pack --pack-destination "$archives/$(basename "$dir")" >/dev/null)
 done
 for archive in "$archives"/*/*.tgz; do
@@ -46,7 +46,8 @@ node --input-type=module -e "
 import { openLibrary, renderZenn, renderBookPdf } from '@utakatakyosui/zenn-book-core';
 import { openGithubLibrary } from '@utakatakyosui/zenn-book-core/github';
 import { protectMarkdown, restoreMarkdown } from '@utakatakyosui/zenn-manuscript';
-if (![openLibrary, renderZenn, renderBookPdf, openGithubLibrary, protectMarkdown, restoreMarkdown].every(fn => typeof fn === 'function')) process.exit(1);
+import { GithubStore, createPullRequest } from '@utakatakyosui/github-content-store';
+if (![openLibrary, renderZenn, renderBookPdf, openGithubLibrary, protectMarkdown, restoreMarkdown, GithubStore, createPullRequest].every(fn => typeof fn === 'function')) process.exit(1);
 "
 
 port=45310
