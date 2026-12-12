@@ -67,6 +67,14 @@ paths:
         default:
           $ref: "#/components/responses/Error"
   /api/settings:
+    parameters:
+      - in: header
+        name: X-Studio-User-Id
+        required: true
+        description: GitHub user ID returned by /api/session. The server rejects a changed account with 409.
+        schema:
+          type: integer
+          minimum: 1
     get:
       operationId: getUserSettings
       summary: The writing settings the signed-in user saved on the server. Only the online Worker serves it; the local CLI keeps them in the browser.
@@ -936,6 +944,10 @@ components:
           type:
             - string
             - "null"
+        userId:
+          type: integer
+          minimum: 1
+          description: Stable GitHub ID for per-account writing settings. Only present for an authenticated online session.
         repo:
           type:
             - string

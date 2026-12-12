@@ -165,9 +165,15 @@ export const apiEffect = {
   updateWritingKey: (body: z.input<typeof UpdateWritingKeyBody>) =>
     request("/api/writing-keys", send("PUT", body)).pipe(Effect.asVoid),
   /** The signed-in user's saved settings; `settings` is null until they save them once. */
-  userSettings: () => json(GetUserSettingsResponse, "/api/settings"),
-  updateUserSettings: (settings: UserSettings) =>
-    request("/api/settings", send("PUT", { settings })).pipe(Effect.asVoid),
+  userSettings: (userId: number) =>
+    json(GetUserSettingsResponse, "/api/settings", {
+      headers: { "X-Studio-User-Id": String(userId) },
+    }),
+  updateUserSettings: (userId: number, settings: UserSettings) =>
+    request("/api/settings", {
+      ...send("PUT", { settings }),
+      headers: { "Content-Type": "application/json", "X-Studio-User-Id": String(userId) },
+    }).pipe(Effect.asVoid),
   cloudflareLogout: () => request("/auth/cloudflare/logout", send("POST", {})).pipe(Effect.asVoid),
   /** The local server's Cloudflare sign-in. The online Worker has no such API; it uses /auth/cloudflare/*. */
   localCloudflareStatus: () => json(GetCloudflareStatusResponse, "/api/cloudflare/status"),

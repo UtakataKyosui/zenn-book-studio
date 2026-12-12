@@ -68,6 +68,7 @@ export async function prepare(
       response: json({
         online: true,
         login: session?.login ?? null,
+        userId: session?.userId,
         repo: session?.repo ?? null,
         branch: session?.branch ?? null,
       }),

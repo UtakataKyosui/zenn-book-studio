@@ -4,6 +4,7 @@ import {
   collectUserSettings,
   hasCustomSettings,
   onWritingSettingsChange,
+  settingsOwner,
 } from "./writing-settings";
 
 /**
@@ -17,22 +18,30 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let sending: Promise<void> = Promise.resolve();
 
 /** Sends the browser's settings now. A failure rejects with a message for the writer. */
-export function pushSettings() {
+export async function pushSettings() {
+  const userId = settingsOwner();
+  if (typeof userId !== "number") throw Error("設定を同期するには再ログインしてください");
   clearTimeout(timer);
   timer = undefined;
   // One request at a time, so a late reply never overwrites a newer one.
-  sending = sending.catch(() => {}).then(() => api.updateUserSettings(collectUserSettings()));
+  const settings = collectUserSettings();
+  sending = sending
+    .catch(() => {})
+    .then(() => {
+      if (settingsOwner() === userId) return api.updateUserSettings(userId, settings);
+    });
   return sending;
 }
 
 /**
  * Starts sending every change to the server. Returns what stops it.
- * The first sign-in on a server that has nothing yet uploads what this browser already holds.
+ * Ignore delayed work if a different account is active by the time it starts.
  */
-export function startSettingsSync() {
+export function startSettingsSync(userId: number) {
   onWritingSettingsChange(() => {
     clearTimeout(timer);
     timer = setTimeout(() => {
+      if (settingsOwner() !== userId) return;
       pushSettings().catch((error: unknown) => {
         console.warn("設定をサーバーに保存できませんでした", error);
       });
@@ -45,9 +54,10 @@ export function startSettingsSync() {
   };
 }
 
-/** Brings the server's settings into the browser; uploads the browser's when the server has none. */
-export async function pullSettings() {
-  const { settings } = await api.userSettings();
+/** Only this account's browser copy may seed its empty server settings. */
+export async function pullSettings(userId: number) {
+  const { settings } = await api.userSettings(userId);
+  if (settingsOwner() !== userId) throw Error("設定の同期中にアカウントが変わりました");
   if (settings) applyUserSettings(settings);
   else if (hasCustomSettings()) await pushSettings();
 }

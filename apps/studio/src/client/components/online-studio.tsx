@@ -4,7 +4,7 @@ import { RepositorySettings } from "@/components/repository-settings";
 import { SettingsPage } from "@/components/settings-page";
 import { SupportContact } from "@/components/support-contact";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { StudioMark } from "@/components/studio-mark";
 import { Welcome } from "@/components/welcome";
 import type { PreviewLayout } from "@/components/live-zenn-preview";
@@ -18,6 +18,8 @@ import { pullSettings, startSettingsSync } from "@/lib/settings-sync";
 import {
   previewLayout as storedPreviewLayout,
   setPreviewLayout as storePreviewLayout,
+  setSettingsOwner,
+  type SettingsOwner,
 } from "@/lib/writing-settings";
 
 /** The screen's frame, drawn while the first answer from the server is on its way. */
@@ -64,6 +66,7 @@ export function OnlineStudio() {
         previous !== undefined &&
         (previous === null || previous.repo) &&
         (previous?.online !== current?.online ||
+          previous?.userId !== current?.userId ||
           (previous && current && workspaceId(previous) !== workspaceId(current)))
       ) {
         throw Error("ログイン状態または保存先が変わりました。元の状態に戻して再試行してください。");
@@ -77,23 +80,40 @@ export function OnlineStudio() {
   const queryClient = useQueryClient();
   const selection = session.data ? workspaceId(session.data) : undefined;
   const editorApi = useMemo(() => workspaceApi(selection), [selection]);
-  // Only the online Worker keeps settings for a signed-in user; the local CLI keeps them in the browser.
-  const syncedLogin =
-    session.data?.online && !session.data.local && !session.isPlaceholderData
-      ? (session.data.login ?? null)
-      : null;
-  const settingsSyncKey = ["settings-sync", syncedLogin];
+  // A cached session may draw the dashboard, but cannot select an account's writing settings.
+  const owner: SettingsOwner =
+    session.isPlaceholderData || session.data === undefined
+      ? "guest"
+      : !session.data?.online || session.data.local
+        ? "local"
+        : session.data.login
+          ? (session.data.userId ?? `legacy:${session.data.login}`)
+          : "guest";
+  const [activeOwner, setActiveOwner] = useState<SettingsOwner>();
+  const [previewLayout, setPreviewLayout] = useState<PreviewLayout>("modal");
+  useLayoutEffect(() => {
+    setSettingsOwner(owner);
+    setActiveOwner(owner);
+    setPreviewLayout(storedPreviewLayout());
+    return () => setSettingsOwner("guest");
+  }, [owner]);
+  const syncedUserId = typeof owner === "number" && owner === activeOwner ? owner : null;
+  const settingsSyncKey = ["settings-sync", syncedUserId];
   const settingsSync = useQuery({
     queryKey: settingsSyncKey,
-    enabled: syncedLogin !== null,
+    enabled: syncedUserId !== null,
     queryFn: async () => {
-      await pullSettings();
+      if (syncedUserId === null) return false;
+      await pullSettings(syncedUserId);
       return true;
     },
     staleTime: Infinity,
   });
   const syncing = settingsSync.isSuccess;
-  useEffect(() => (syncing ? startSettingsSync() : undefined), [syncing]);
+  useEffect(
+    () => (syncing && syncedUserId !== null ? startSettingsSync(syncedUserId) : undefined),
+    [syncing, syncedUserId],
+  );
   const settingsOpen = useRoute().page === "settings";
   const setSettingsOpen = (open: boolean) => {
     if (open) navigate({ page: "settings" }, { state: settingsState, transition: true });
@@ -101,7 +121,6 @@ export function OnlineStudio() {
     else navigate({ page: "dashboard" }, { replace: true });
   };
   const [resetting, setResetting] = useState(false);
-  const [previewLayout, setPreviewLayout] = useState<PreviewLayout>(storedPreviewLayout);
   // The server's settings are written to the browser when they arrive; show what they set.
   const [syncedAt, setSyncedAt] = useState(settingsSync.dataUpdatedAt);
   if (syncedAt !== settingsSync.dataUpdatedAt) {
@@ -151,31 +170,35 @@ export function OnlineStudio() {
   );
   if (session.isLoadingError) return warning;
   const user = session.data;
-  const settings = (
-    <SettingsPage
-      user={user}
-      previewLayout={previewLayout}
-      onPreviewLayoutChange={changePreviewLayout}
-      settingsSync={{
-        status:
-          syncedLogin === null
-            ? "local"
-            : settingsSync.isSuccess
-              ? "synced"
-              : settingsSync.isError
-                ? "failed"
-                : "loading",
-        revision: settingsSync.dataUpdatedAt,
-        reload: async () => {
-          await settingsSync.refetch();
-        },
-        // A save that reached the server shows the connection works, so later changes sync.
-        markSynced: () => queryClient.setQueryData(settingsSyncKey, true),
-      }}
-      onRepositorySelected={onRepositorySelected}
-      onBack={() => setSettingsOpen(false)}
-    />
-  );
+  const settings =
+    session.isPlaceholderData || owner !== activeOwner ? (
+      <AppSkeleton />
+    ) : (
+      <SettingsPage
+        key={owner}
+        user={user}
+        previewLayout={previewLayout}
+        onPreviewLayoutChange={changePreviewLayout}
+        settingsSync={{
+          status:
+            syncedUserId === null
+              ? "local"
+              : settingsSync.isSuccess
+                ? "synced"
+                : settingsSync.isError
+                  ? "failed"
+                  : "loading",
+          revision: settingsSync.dataUpdatedAt,
+          reload: async () => {
+            await settingsSync.refetch();
+          },
+          // A save that reached the server shows the connection works, so later changes sync.
+          markSynced: () => queryClient.setQueryData(settingsSyncKey, true),
+        }}
+        onRepositorySelected={onRepositorySelected}
+        onBack={() => setSettingsOpen(false)}
+      />
+    );
   // Studio stays mounted behind the settings page, so the open manuscript keeps its edits.
   const studio = () => (
     <>
