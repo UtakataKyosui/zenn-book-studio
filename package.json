@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@changesets/cli": "catalog:",
+    "@tanstack/oracles": "catalog:",
     "@types/node": "catalog:",
     "blume": "catalog:",
     "markdown-it-footnote": "^4.0.0",
