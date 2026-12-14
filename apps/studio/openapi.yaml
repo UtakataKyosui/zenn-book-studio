@@ -1050,6 +1050,9 @@ components:
                 type: array
                 items:
                   type: string
+              publishedAt:
+                type: string
+                description: Frontmatter published_at, when set.
         publicationStatus:
           type: object
           description: Published setting keyed by article path or book config path.

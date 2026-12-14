@@ -8,11 +8,21 @@ export async function publicationStatus(
   return (await libraryMetadata(files, read)).publicationStatus;
 }
 
+function publishedAtOf(value: unknown): string | undefined {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? undefined : value.toISOString();
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
 export async function libraryMetadata(
   files: string[],
   read: (id: string) => string | Promise<string>,
 ) {
-  type Metadata = { published?: boolean; type?: string; topics: string[] };
+  type Metadata = {
+    published?: boolean;
+    type?: string;
+    topics: string[];
+    publishedAt?: string;
+  };
   const entries = await Promise.all(
     files
       .filter((id) => /^(?:articles\/[^/]+\.md|books\/[^/]+\/config\.yaml)$/.test(id))
@@ -29,12 +39,14 @@ export async function libraryMetadata(
             published?: unknown;
             type?: unknown;
             topics?: unknown;
+            published_at?: unknown;
           } | null;
           return [
             id,
             {
               published: typeof value?.published === "boolean" ? value.published : undefined,
               type: typeof value?.type === "string" ? value.type : undefined,
+              publishedAt: publishedAtOf(value?.published_at),
               topics: Array.isArray(value?.topics)
                 ? [
                     ...new Set(

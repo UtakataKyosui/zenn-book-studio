@@ -12,6 +12,7 @@ import { useWorkspaceApi } from "@/lib/workspace-api";
 import type { SearchDocument } from "@/lib/semantic-search";
 import { FilterFields, MobileFilterDialog } from "@/components/dashboard-filters";
 import { countActiveFilters } from "@/lib/dashboard-filter";
+import { DEFAULT_SORT, sortEntries, type SortPreset } from "@/lib/dashboard-sort";
 import { collectTopics, matchesTopics, summarizeTopics } from "@/lib/topic-filter";
 import { coverUrl } from "../../shared/book-cover";
 
@@ -103,6 +104,7 @@ export function Dashboard({
   const [publication, setPublication] = useState("all");
   const [articleType, setArticleType] = useState("");
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
+  const [sort, setSort] = useState<SortPreset>(DEFAULT_SORT);
   const [search, setSearch] = useState("");
   const [result, setResult] = useState<string[] | null>(null);
   const [progress, setProgress] = useState("");
@@ -168,7 +170,11 @@ export function Dashboard({
   });
   const visible = result
     ? result.flatMap((id) => current.filter((entry) => entry.id === id))
-    : current.filter((entry) => matches(`${entry.title} ${entry.label}`));
+    : sortEntries(
+        current.filter((entry) => matches(`${entry.title} ${entry.label}`)),
+        sort,
+        (id) => library?.manuscriptMetadata?.[id]?.publishedAt,
+      );
 
   const activeFilters = countActiveFilters(kind, {
     publication,
@@ -199,6 +205,8 @@ export function Dashboard({
       cancel();
       setSelectedTopics(next);
     },
+    sort,
+    onSortChange: setSort,
   };
 
   async function findSimilar() {

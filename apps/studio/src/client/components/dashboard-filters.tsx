@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TopicFilter } from "@/components/topic-filter";
+import { SORT_PRESETS, type SortPreset } from "@/lib/dashboard-sort";
 
 const ALL = "__all__";
 const publicationOptions = {
@@ -38,6 +39,8 @@ type FilterFieldsProps = {
   topics: string[];
   selectedTopics: string[];
   onTopicsChange: (next: string[]) => void;
+  sort: SortPreset;
+  onSortChange: (next: SortPreset) => void;
   /** Keeps ids unique when the same fields are shown in the dialog as well as in the row. */
   idPrefix: string;
 };
@@ -52,10 +55,31 @@ export function FilterFields({
   topics,
   selectedTopics,
   onTopicsChange,
+  sort,
+  onSortChange,
   idPrefix,
 }: FilterFieldsProps) {
   return (
     <>
+      <div className="flex items-center gap-2 text-sm">
+        <Label htmlFor={`${idPrefix}-sort`}>並び順</Label>
+        <Select
+          value={sort}
+          items={SORT_PRESETS}
+          onValueChange={(value) => onSortChange(value === "published" ? "published" : "added")}
+        >
+          <SelectTrigger id={`${idPrefix}-sort`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(SORT_PRESETS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="flex items-center gap-2 text-sm">
         <Label htmlFor={`${idPrefix}-publication`}>公開状態</Label>
         <Select
@@ -127,11 +151,11 @@ export function MobileFilterDialog({
         render={<Button type="button" variant="outline" className="h-11 flex-1 sm:hidden" />}
       >
         <SlidersHorizontal aria-hidden="true" />
-        絞り込み{activeCount > 0 && ` (${activeCount})`}
+        絞り込み・並び替え{activeCount > 0 && ` (${activeCount})`}
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>絞り込み</DialogTitle>
+          <DialogTitle>絞り込み・並び替え</DialogTitle>
           <DialogDescription>設定した条件はすぐに一覧へ反映されます。</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-start gap-4">
