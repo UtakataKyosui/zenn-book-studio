@@ -33,7 +33,7 @@ import { openLibrary, type PrivateHandler } from "./handler.ts";
  * Versions of the responses' shapes, part of their ETags. Bump one when the code changes what
  * the same tree produces, so browsers do not keep an answer of the previous shape.
  */
-const libraryVersion = "library-1";
+const libraryVersion = "library-2";
 // Older responses stripped a leading UTF-8 BOM from manuscript text.
 const previewVersion = "preview-2";
 const sourceVersion = "source-2";
