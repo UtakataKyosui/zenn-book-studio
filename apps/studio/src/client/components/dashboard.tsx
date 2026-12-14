@@ -378,26 +378,27 @@ export function Dashboard({
                     <div className="mb-6 flex w-full items-center gap-2 text-sm text-muted-foreground max-sm:contents">
                       <Icon className="size-5 text-primary max-sm:hidden" />
                       <span className="max-sm:hidden">{entry.kind}</span>
-                      <Badge
-                        className="max-sm:col-start-2 max-sm:row-start-1"
-                        variant={
-                          library.publicationStatus?.[entry.id] === true ? "default" : "secondary"
-                        }
-                      >
-                        {library.publicationStatus?.[entry.id] === true
-                          ? "公開済み"
-                          : library.publicationStatus?.[entry.id] === false
-                            ? "未公開"
-                            : "公開状態不明"}
-                      </Badge>
-                      {library.manuscriptMetadata?.[entry.id]?.publicationName && (
+                      <div className="contents max-sm:col-start-2 max-sm:row-start-1 max-sm:flex max-sm:items-center max-sm:gap-1.5">
                         <Badge
-                          className="bg-blue-600 text-white max-sm:col-start-2 max-sm:row-start-1 dark:bg-blue-500"
-                          title={library.manuscriptMetadata[entry.id]!.publicationName}
+                          variant={
+                            library.publicationStatus?.[entry.id] === true ? "default" : "secondary"
+                          }
                         >
-                          work
+                          {library.publicationStatus?.[entry.id] === true
+                            ? "公開済み"
+                            : library.publicationStatus?.[entry.id] === false
+                              ? "未公開"
+                              : "公開状態不明"}
                         </Badge>
-                      )}
+                        {library.manuscriptMetadata?.[entry.id]?.publicationName && (
+                          <Badge
+                            className="bg-blue-600 text-white dark:bg-blue-500"
+                            title={library.manuscriptMetadata[entry.id]!.publicationName}
+                          >
+                            work
+                          </Badge>
+                        )}
+                      </div>
                       <ArrowUpRight className="ml-auto size-4 max-sm:hidden" />
                     </div>
                     {entry.kind === "本" && cover && (
