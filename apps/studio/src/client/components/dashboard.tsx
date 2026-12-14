@@ -324,13 +324,13 @@ export function Dashboard({
             <FilterFields idPrefix="filter" {...filterFields} />
           </div>
           <form
-            className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto"
+            className="flex w-full flex-wrap gap-2 sm:justify-end"
             onSubmit={(event) => {
               event.preventDefault();
               void findSimilar();
             }}
           >
-            <div className="relative max-sm:basis-full sm:flex-1 sm:w-80">
+            <div className="relative max-sm:basis-full sm:w-80">
               <Search
                 className="absolute left-3 top-3 size-4 text-muted-foreground"
                 aria-hidden="true"
