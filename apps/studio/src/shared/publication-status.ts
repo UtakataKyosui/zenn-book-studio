@@ -20,6 +20,7 @@ export async function libraryMetadata(
   type Metadata = {
     published?: boolean;
     type?: string;
+    publicationName?: string;
     topics: string[];
     publishedAt?: string;
   };
@@ -38,6 +39,7 @@ export async function libraryMetadata(
           const value = document.toJS() as {
             published?: unknown;
             type?: unknown;
+            publication_name?: unknown;
             topics?: unknown;
             published_at?: unknown;
           } | null;
@@ -47,6 +49,10 @@ export async function libraryMetadata(
               published: typeof value?.published === "boolean" ? value.published : undefined,
               type: typeof value?.type === "string" ? value.type : undefined,
               publishedAt: publishedAtOf(value?.published_at),
+              publicationName:
+                typeof value?.publication_name === "string" && value.publication_name.trim()
+                  ? value.publication_name.trim()
+                  : undefined,
               topics: Array.isArray(value?.topics)
                 ? [
                     ...new Set(

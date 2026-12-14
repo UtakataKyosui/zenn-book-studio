@@ -1065,6 +1065,9 @@ components:
                 type: boolean
               type:
                 type: string
+              publicationName:
+                type: string
+                description: The article's publication_name (Zenn Publication). Absent for personal articles.
               topics:
                 type: array
                 items:

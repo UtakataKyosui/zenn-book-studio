@@ -13,6 +13,7 @@ test("記事のtypeと記事・本のtopicsを読み取り、不正なtopicsを�
   assert.deepEqual(result.manuscriptMetadata["articles/tech.md"], {
     published: undefined,
     type: "tech",
+    publicationName: undefined,
     topics: ["React", "TypeScript"],
     publishedAt: "2026-01-02 09:00",
   });
@@ -47,4 +48,18 @@ test("記事と本の公開設定を読み、欠落・不正・読み込み失�
       "books/draft/config.yaml": false,
     },
   );
+});
+
+test("記事の publication_name を読み取り、空や不正な値は無いものとして扱う", async () => {
+  const sources: Record<string, string> = {
+    "articles/work.md": "---\npublication_name: acme\n---\n",
+    "articles/blank.md": "---\npublication_name: '  '\n---\n",
+    "articles/number.md": "---\npublication_name: 1\n---\n",
+    "articles/none.md": "---\ntitle: x\n---\n",
+  };
+  const result = await libraryMetadata(Object.keys(sources), (id) => sources[id]!);
+  assert.equal(result.manuscriptMetadata["articles/work.md"]?.publicationName, "acme");
+  assert.equal(result.manuscriptMetadata["articles/blank.md"]?.publicationName, undefined);
+  assert.equal(result.manuscriptMetadata["articles/number.md"]?.publicationName, undefined);
+  assert.equal(result.manuscriptMetadata["articles/none.md"]?.publicationName, undefined);
 });

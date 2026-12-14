@@ -28,6 +28,11 @@ const publicationOptions = {
   draft: "未公開",
   unknown: "公開状態不明",
 };
+const workScopeOptions = {
+  all: "すべて",
+  work: "work（Publication あり）",
+  personal: "個人（Publication なし）",
+};
 const articleTypeOptions = { [ALL]: "すべて", tech: "tech（技術記事）", idea: "idea（アイデア）" };
 
 type FilterFieldsProps = {
@@ -36,6 +41,8 @@ type FilterFieldsProps = {
   onPublicationChange: (next: string) => void;
   articleType: string;
   onArticleTypeChange: (next: string) => void;
+  workScope: string;
+  onWorkScopeChange: (next: string) => void;
   topics: string[];
   selectedTopics: string[];
   onTopicsChange: (next: string[]) => void;
@@ -52,6 +59,8 @@ export function FilterFields({
   onPublicationChange,
   articleType,
   onArticleTypeChange,
+  workScope,
+  onWorkScopeChange,
   topics,
   selectedTopics,
   onTopicsChange,
@@ -112,6 +121,27 @@ export function FilterFields({
             </SelectTrigger>
             <SelectContent>
               {Object.entries(articleTypeOptions).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      {kind === "記事" && (
+        <div className="flex items-center gap-2 text-sm">
+          <Label htmlFor={`${idPrefix}-work`}>仕事（publication_name）</Label>
+          <Select
+            value={workScope}
+            items={workScopeOptions}
+            onValueChange={(value) => onWorkScopeChange(value ?? "all")}
+          >
+            <SelectTrigger id={`${idPrefix}-work`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(workScopeOptions).map(([value, label]) => (
                 <SelectItem key={value} value={value}>
                   {label}
                 </SelectItem>
