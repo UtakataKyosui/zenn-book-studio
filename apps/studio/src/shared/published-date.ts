@@ -1,4 +1,5 @@
 import { originBranchId } from "./origin-branch.ts";
+import { publicationStatus } from "./publication-status.ts";
 
 const pageSize = 100;
 const maxPages = 10;
@@ -15,6 +16,19 @@ interface HistoryCommit {
 
 interface CommitDetails {
   files?: { filename: string; patch?: string }[];
+}
+
+/** The manuscript as of a commit, to read its frontmatter rather than any line of its diff. */
+async function sourceAt(get: GithubGet, sha: string, id: string) {
+  const file = (await get(
+    `/contents/${id.split("/").map(encodeURIComponent).join("/")}?ref=${sha}`,
+  )) as {
+    content?: unknown;
+    encoding?: unknown;
+  } | null;
+  if (typeof file?.content !== "string" || file.encoding !== "base64") return null;
+  const bytes = Uint8Array.from(atob(file.content.replace(/\s/g, "")), (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
 }
 
 const publishedOn = /^\+\s*published:\s*true\s*(?:#.*)?$/m;
@@ -43,8 +57,12 @@ export async function publishedDate(get: GithubGet, branch: string, id: string) 
       const change = files.find((file) => file.filename === id);
       if (change) {
         if (change.patch && publishedOn.test(change.patch)) {
-          const date = entry.commit?.committer?.date ?? entry.commit?.author?.date;
-          return typeof date === "string" ? date : null;
+          // The patch may only add a `published: true` example to the body; the setting decides.
+          const source = await sourceAt(get, entry.sha, id);
+          if (source !== null && (await publicationStatus([id], () => source))[id] === true) {
+            const date = entry.commit?.committer?.date ?? entry.commit?.author?.date;
+            return typeof date === "string" ? date : null;
+          }
         }
         break;
       }

@@ -38,6 +38,7 @@ function OriginBranch({ id, className }: { id: string; className?: string }) {
 }
 
 const CARD_TOPIC_LIMIT = 3;
+const HISTORY_CONCURRENCY = 4;
 
 /** Topics on a card: a single row of the first few, with the rest folded into "+N". */
 function TopicBadges({ topics, className }: { topics: string[] | undefined; className?: string }) {
@@ -180,13 +181,20 @@ export function Dashboard({
           )
           .map((entry) => entry.id)
       : [];
+  // Look up a few at a time so a long list stays within the background request quota.
+  const [lookahead, setLookahead] = useState(HISTORY_CONCURRENCY);
   const history = useQueries({
-    queries: historyIds.map((id) => ({
+    queries: historyIds.map((id, index) => ({
       queryKey: ["published-date", api.workspace, id],
       queryFn: () => api.publishedDate(id),
       staleTime: 5 * 60_000,
+      enabled: index < lookahead,
+      retry: 2,
+      retryDelay: (attempt: number) => 2000 * (attempt + 1),
     })),
   });
+  const settled = history.filter((query) => query.status !== "pending").length;
+  useEffect(() => setLookahead(settled + HISTORY_CONCURRENCY), [settled]);
   const historyDates = new Map(
     historyIds.map((id, index) => [id, history[index]?.data ?? undefined]),
   );

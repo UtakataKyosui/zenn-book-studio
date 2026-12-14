@@ -151,11 +151,11 @@ export function MobileFilterDialog({
         render={<Button type="button" variant="outline" className="h-11 flex-1 sm:hidden" />}
       >
         <SlidersHorizontal aria-hidden="true" />
-        絞り込み・並び替え{activeCount > 0 && ` (${activeCount})`}
+        絞り込み{activeCount > 0 && ` (${activeCount})`}
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>絞り込み・並び替え</DialogTitle>
+          <DialogTitle>絞り込み</DialogTitle>
           <DialogDescription>設定した条件はすぐに一覧へ反映されます。</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-start gap-4">
