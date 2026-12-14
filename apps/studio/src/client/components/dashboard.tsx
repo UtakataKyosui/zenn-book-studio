@@ -102,6 +102,7 @@ export function Dashboard({
   const api = useWorkspaceApi();
   const [publication, setPublication] = useState("all");
   const [articleType, setArticleType] = useState("");
+  const [workScope, setWorkScope] = useState("all");
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [result, setResult] = useState<string[] | null>(null);
@@ -157,6 +158,8 @@ export function Dashboard({
     if (entry.kind !== kind) return false;
     const metadata = library?.manuscriptMetadata?.[entry.id];
     if (kind === "記事" && articleType && metadata?.type !== articleType) return false;
+    if (kind === "記事" && workScope === "work" && !metadata?.publicationName) return false;
+    if (kind === "記事" && workScope === "personal" && metadata?.publicationName) return false;
     if (!matchesTopics(metadata?.topics, selectedTopics)) return false;
     const published = library?.publicationStatus?.[entry.id];
     return (
@@ -173,12 +176,14 @@ export function Dashboard({
   const activeFilters = countActiveFilters(kind, {
     publication,
     articleType,
+    workScope,
     topics: selectedTopics,
   });
   const resetFilters = () => {
     cancel();
     setPublication("all");
     setArticleType("");
+    setWorkScope("all");
     setSelectedTopics([]);
   };
   const filterFields = {
@@ -192,6 +197,11 @@ export function Dashboard({
     onArticleTypeChange: (next: string) => {
       cancel();
       setArticleType(next);
+    },
+    workScope,
+    onWorkScopeChange: (next: string) => {
+      cancel();
+      setWorkScope(next);
     },
     topics,
     selectedTopics,
@@ -343,7 +353,7 @@ export function Dashboard({
               {search.trim() ||
               publication !== "all" ||
               selectedTopics.length > 0 ||
-              (kind === "記事" && articleType)
+              (kind === "記事" && (articleType || workScope !== "all"))
                 ? "一致する記事・本がありません。"
                 : `${kind}がありません。「${kind}を作成」から執筆をはじめましょう。`}
             </p>
@@ -380,6 +390,14 @@ export function Dashboard({
                             ? "未公開"
                             : "公開状態不明"}
                       </Badge>
+                      {library.manuscriptMetadata?.[entry.id]?.publicationName && (
+                        <Badge
+                          className="bg-blue-600 text-white max-sm:col-start-2 max-sm:row-start-1 dark:bg-blue-500"
+                          title={library.manuscriptMetadata[entry.id]!.publicationName}
+                        >
+                          work
+                        </Badge>
+                      )}
                       <ArrowUpRight className="ml-auto size-4 max-sm:hidden" />
                     </div>
                     {entry.kind === "本" && cover && (

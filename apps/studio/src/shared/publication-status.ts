@@ -12,7 +12,12 @@ export async function libraryMetadata(
   files: string[],
   read: (id: string) => string | Promise<string>,
 ) {
-  type Metadata = { published?: boolean; type?: string; topics: string[] };
+  type Metadata = {
+    published?: boolean;
+    type?: string;
+    publicationName?: string;
+    topics: string[];
+  };
   const entries = await Promise.all(
     files
       .filter((id) => /^(?:articles\/[^/]+\.md|books\/[^/]+\/config\.yaml)$/.test(id))
@@ -28,6 +33,7 @@ export async function libraryMetadata(
           const value = document.toJS() as {
             published?: unknown;
             type?: unknown;
+            publication_name?: unknown;
             topics?: unknown;
           } | null;
           return [
@@ -35,6 +41,10 @@ export async function libraryMetadata(
             {
               published: typeof value?.published === "boolean" ? value.published : undefined,
               type: typeof value?.type === "string" ? value.type : undefined,
+              publicationName:
+                typeof value?.publication_name === "string" && value.publication_name.trim()
+                  ? value.publication_name.trim()
+                  : undefined,
               topics: Array.isArray(value?.topics)
                 ? [
                     ...new Set(

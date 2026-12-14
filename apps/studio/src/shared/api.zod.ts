@@ -634,6 +634,7 @@ export const GetLibraryResponse = zod.object({
       zod.object({
         published: zod.boolean().optional(),
         type: zod.string().optional(),
+        publicationName: zod.string().optional(),
         topics: zod.array(zod.string()),
       }),
     )
