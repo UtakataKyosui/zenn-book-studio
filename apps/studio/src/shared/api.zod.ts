@@ -634,7 +634,12 @@ export const GetLibraryResponse = zod.object({
       zod.object({
         published: zod.boolean().optional(),
         type: zod.string().optional(),
-        publicationName: zod.string().optional(),
+        publicationName: zod
+          .string()
+          .optional()
+          .describe(
+            "The article's publication_name (Zenn Publication). Absent for personal articles.",
+          ),
         topics: zod.array(zod.string()),
       }),
     )
