@@ -1,5 +1,5 @@
 import { BookOpen, FileText, ArrowUpRight, GitBranch, Search } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,7 @@ import { useWorkspaceApi } from "@/lib/workspace-api";
 import type { SearchDocument } from "@/lib/semantic-search";
 import { FilterFields, MobileFilterDialog } from "@/components/dashboard-filters";
 import { countActiveFilters } from "@/lib/dashboard-filter";
+import { DEFAULT_SORT, sortEntries, type SortPreset } from "@/lib/dashboard-sort";
 import { collectTopics, matchesTopics, summarizeTopics } from "@/lib/topic-filter";
 import { coverUrl } from "../../shared/book-cover";
 
@@ -37,6 +38,7 @@ function OriginBranch({ id, className }: { id: string; className?: string }) {
 }
 
 const CARD_TOPIC_LIMIT = 3;
+const HISTORY_CONCURRENCY = 4;
 
 /** Topics on a card: a single row of the first few, with the rest folded into "+N". */
 function TopicBadges({ topics, className }: { topics: string[] | undefined; className?: string }) {
@@ -104,6 +106,7 @@ export function Dashboard({
   const [articleType, setArticleType] = useState("");
   const [workScope, setWorkScope] = useState("all");
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
+  const [sort, setSort] = useState<SortPreset>(DEFAULT_SORT);
   const [search, setSearch] = useState("");
   const [result, setResult] = useState<string[] | null>(null);
   const [progress, setProgress] = useState("");
@@ -169,9 +172,42 @@ export function Dashboard({
       (publication === "unknown" && published === undefined)
     );
   });
+  const matching = current.filter((entry) => matches(`${entry.title} ${entry.label}`));
+  // Only published manuscripts without a published_at need their history read, and only to sort.
+  const historyIds =
+    sort === "published" && !result
+      ? matching
+          .filter(
+            (entry) =>
+              library?.publicationStatus?.[entry.id] === true &&
+              !library.manuscriptMetadata?.[entry.id]?.publishedAt,
+          )
+          .map((entry) => entry.id)
+      : [];
+  // Look up a few at a time so a long list stays within the background request quota.
+  const [lookahead, setLookahead] = useState(HISTORY_CONCURRENCY);
+  const history = useQueries({
+    queries: historyIds.map((id, index) => ({
+      queryKey: ["published-date", api.workspace, id],
+      queryFn: () => api.publishedDate(id),
+      staleTime: 5 * 60_000,
+      enabled: index < lookahead,
+      retry: 2,
+      retryDelay: (attempt: number) => 2000 * (attempt + 1),
+    })),
+  });
+  const settled = history.filter((query) => query.status !== "pending").length;
+  useEffect(() => setLookahead(settled + HISTORY_CONCURRENCY), [settled]);
+  const historyDates = new Map(
+    historyIds.map((id, index) => [id, history[index]?.data ?? undefined]),
+  );
   const visible = result
     ? result.flatMap((id) => current.filter((entry) => entry.id === id))
-    : current.filter((entry) => matches(`${entry.title} ${entry.label}`));
+    : sortEntries(
+        matching,
+        sort,
+        (id) => library?.manuscriptMetadata?.[id]?.publishedAt ?? historyDates.get(id),
+      );
 
   const activeFilters = countActiveFilters(kind, {
     publication,
@@ -209,6 +245,8 @@ export function Dashboard({
       cancel();
       setSelectedTopics(next);
     },
+    sort,
+    onSortChange: setSort,
   };
 
   async function findSimilar() {

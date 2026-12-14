@@ -641,6 +641,7 @@ export const GetLibraryResponse = zod.object({
             "The article's publication_name (Zenn Publication). Absent for personal articles.",
           ),
         topics: zod.array(zod.string()),
+        publishedAt: zod.string().optional().describe("Frontmatter published_at, when set."),
       }),
     )
     .optional()
@@ -663,6 +664,17 @@ export const GetOriginBranchQueryParams = zod.object({
 
 export const GetOriginBranchResponse = zod.object({
   branch: zod.string().nullable(),
+});
+
+/**
+ * @summary Commit date on which the manuscript first got `published: true`. Null when it is unknown or was never published.
+ */
+export const GetPublishedDateQueryParams = zod.object({
+  id: zod.string().describe("Manuscript path such as books/my-book/intro.md"),
+});
+
+export const GetPublishedDateResponse = zod.object({
+  date: zod.string().nullable(),
 });
 
 export const ReadSourceQueryParams = zod.object({

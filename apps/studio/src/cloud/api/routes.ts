@@ -1,5 +1,6 @@
 import {
   getOriginBranch,
+  getPublishedDate,
   listBranches,
   listRepositories,
   selectRepository,
@@ -37,6 +38,7 @@ export const privateRoutes: Record<string, PrivateHandler> = {
   "GET /api/writing-keys": writingKeys,
   "PUT /api/writing-keys": writingKeys,
   "GET /api/origin-branch": getOriginBranch,
+  "GET /api/published-date": getPublishedDate,
   "GET /api/library": getLibrary,
   "GET /api/source": getSource,
   "GET /api/style-guide": getStyleGuide,

@@ -479,6 +479,25 @@ paths:
                     type: [string, "null"]
         default:
           $ref: "#/components/responses/Error"
+  /api/published-date:
+    get:
+      operationId: getPublishedDate
+      summary: "Commit date on which the manuscript first got `published: true`. Null when it is unknown or was never published."
+      parameters:
+        - $ref: "#/components/parameters/FileId"
+      responses:
+        "200":
+          description: Published date
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [date]
+                properties:
+                  date:
+                    type: [string, "null"]
+        default:
+          $ref: "#/components/responses/Error"
   /api/source:
     get:
       operationId: readSource
@@ -1053,6 +1072,9 @@ components:
                 type: array
                 items:
                   type: string
+              publishedAt:
+                type: string
+                description: Frontmatter published_at, when set.
         publicationStatus:
           type: object
           description: Published setting keyed by article path or book config path.

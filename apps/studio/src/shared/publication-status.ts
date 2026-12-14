@@ -8,6 +8,11 @@ export async function publicationStatus(
   return (await libraryMetadata(files, read)).publicationStatus;
 }
 
+function publishedAtOf(value: unknown): string | undefined {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? undefined : value.toISOString();
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
 export async function libraryMetadata(
   files: string[],
   read: (id: string) => string | Promise<string>,
@@ -17,6 +22,7 @@ export async function libraryMetadata(
     type?: string;
     publicationName?: string;
     topics: string[];
+    publishedAt?: string;
   };
   const entries = await Promise.all(
     files
@@ -35,12 +41,14 @@ export async function libraryMetadata(
             type?: unknown;
             publication_name?: unknown;
             topics?: unknown;
+            published_at?: unknown;
           } | null;
           return [
             id,
             {
               published: typeof value?.published === "boolean" ? value.published : undefined,
               type: typeof value?.type === "string" ? value.type : undefined,
+              publishedAt: publishedAtOf(value?.published_at),
               publicationName:
                 typeof value?.publication_name === "string" && value.publication_name.trim()
                   ? value.publication_name.trim()

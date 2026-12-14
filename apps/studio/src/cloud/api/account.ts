@@ -1,11 +1,13 @@
 import {
   GetOriginBranchQueryParams,
+  GetPublishedDateQueryParams,
   ListBranchesQueryParams,
   ListRepositoriesQueryParams,
   SelectRepositoryBody,
   UpdateWritingKeyBody,
 } from "../../shared/api.zod.ts";
 import { originBranch, originBranchId } from "../../shared/origin-branch.ts";
+import { publishedDate } from "../../shared/published-date.ts";
 import { repositoryChoices } from "../../shared/repositories.ts";
 import {
   branchPage,
@@ -156,4 +158,16 @@ export const getOriginBranch: PrivateHandler = async (request, _env, session) =>
   if (!originBranchId.test(id)) throw new HttpError(400, "原稿のパスが正しくありません");
   const library = new GithubLibrary(session.token, repo, branch);
   return json({ branch: await originBranch((path) => library.api(path), branch, id) });
+};
+
+export const getPublishedDate: PrivateHandler = async (request, _env, session) => {
+  const { repo, branch } = openedRepository(session);
+  const { id } = decode(
+    GetPublishedDateQueryParams,
+    Object.fromEntries(new URL(request.url).searchParams),
+    () => new HttpError(400, "原稿のパスが正しくありません"),
+  );
+  if (!originBranchId.test(id)) throw new HttpError(400, "原稿のパスが正しくありません");
+  const library = new GithubLibrary(session.token, repo, branch);
+  return json({ date: await publishedDate((path) => library.api(path), branch, id) });
 };

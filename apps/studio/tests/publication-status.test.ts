@@ -5,7 +5,7 @@ import { libraryMetadata, publicationStatus } from "../src/shared/publication-st
 test("記事のtypeと記事・本のtopicsを読み取り、不正なtopicsを除外する", async () => {
   const sources: Record<string, string> = {
     "articles/tech.md":
-      "---\ntype: tech\ntopics: [React, TypeScript, React, 42, null, '']\n---\n本文",
+      "---\ntype: tech\ntopics: [React, TypeScript, React, 42, null, '']\npublished_at: '2026-01-02 09:00'\n---\n本文",
     "articles/idea.md": "---\ntype: idea\ntopics: invalid\n---\n",
     "books/demo/config.yaml": "topics: [React, Zenn]\npublished: false\n",
   };
@@ -15,6 +15,7 @@ test("記事のtypeと記事・本のtopicsを読み取り、不正なtopicsを�
     type: "tech",
     publicationName: undefined,
     topics: ["React", "TypeScript"],
+    publishedAt: "2026-01-02 09:00",
   });
   assert.equal(result.manuscriptMetadata["articles/idea.md"]?.type, "idea");
   assert.deepEqual(result.manuscriptMetadata["articles/idea.md"]?.topics, []);
