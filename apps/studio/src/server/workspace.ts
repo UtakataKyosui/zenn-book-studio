@@ -9,6 +9,7 @@ import { openLibrary, type Library } from "@utakatakyosui/zenn-book-core";
 import { githubRepository, openGithubLibrary } from "@utakatakyosui/zenn-book-core/github";
 import { repositoryChoices, type GithubRepositoryInfo } from "../shared/repositories.ts";
 import { originBranch } from "../shared/origin-branch.ts";
+import { publishedDate } from "../shared/published-date.ts";
 import {
   branchPage,
   newBranchRule,
@@ -119,6 +120,15 @@ export function localWorkspace(
     async originBranch(id: string) {
       if (!repo || !branch) return null;
       return originBranch(
+        async (path) => JSON.parse(await runGh(["api", `repos/${repo}${path}`])),
+        branch,
+        id,
+      );
+    },
+    /** Null while no GitHub repository is open: a plain directory has no commit history to ask. */
+    async publishedDate(id: string) {
+      if (!repo || !branch) return null;
+      return publishedDate(
         async (path) => JSON.parse(await runGh(["api", `repos/${repo}${path}`])),
         branch,
         id,

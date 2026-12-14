@@ -15,6 +15,7 @@ import {
   GetCloudflareStatusResponse,
   GetLibraryResponse,
   GetOriginBranchResponse,
+  GetPublishedDateResponse,
   GetPreviewResponse,
   GetSessionResponse,
   GetStyleGuideResponse,
@@ -249,6 +250,11 @@ export const apiEffect = {
   originBranch: (id: string) =>
     json(GetOriginBranchResponse, "/api/origin-branch" + query("id", id)).pipe(
       Effect.map(({ branch }) => branch),
+    ),
+  /** When the article or book first got `published: true`, from its commit history; null when unknown. */
+  publishedDate: (id: string) =>
+    json(GetPublishedDateResponse, "/api/published-date" + query("id", id)).pipe(
+      Effect.map(({ date }) => date),
     ),
   read: (id: string, signal?: AbortSignal) => text("/api/source" + query("id", id), { signal }),
   readForSearch: (id: string, signal: AbortSignal) =>

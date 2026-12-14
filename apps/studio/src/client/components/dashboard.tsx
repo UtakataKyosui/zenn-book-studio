@@ -1,5 +1,5 @@
 import { BookOpen, FileText, ArrowUpRight, GitBranch, Search } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -168,12 +168,34 @@ export function Dashboard({
       (publication === "unknown" && published === undefined)
     );
   });
+  const matching = current.filter((entry) => matches(`${entry.title} ${entry.label}`));
+  // Only published manuscripts without a published_at need their history read, and only to sort.
+  const historyIds =
+    sort === "published" && !result
+      ? matching
+          .filter(
+            (entry) =>
+              library?.publicationStatus?.[entry.id] === true &&
+              !library.manuscriptMetadata?.[entry.id]?.publishedAt,
+          )
+          .map((entry) => entry.id)
+      : [];
+  const history = useQueries({
+    queries: historyIds.map((id) => ({
+      queryKey: ["published-date", api.workspace, id],
+      queryFn: () => api.publishedDate(id),
+      staleTime: 5 * 60_000,
+    })),
+  });
+  const historyDates = new Map(
+    historyIds.map((id, index) => [id, history[index]?.data ?? undefined]),
+  );
   const visible = result
     ? result.flatMap((id) => current.filter((entry) => entry.id === id))
     : sortEntries(
-        current.filter((entry) => matches(`${entry.title} ${entry.label}`)),
+        matching,
         sort,
-        (id) => library?.manuscriptMetadata?.[id]?.publishedAt,
+        (id) => library?.manuscriptMetadata?.[id]?.publishedAt ?? historyDates.get(id),
       );
 
   const activeFilters = countActiveFilters(kind, {

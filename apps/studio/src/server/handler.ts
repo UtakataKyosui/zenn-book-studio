@@ -13,6 +13,7 @@ import {
   GenerateWritingSuggestionBody,
   ListRepositoriesQueryParams,
   GetOriginBranchQueryParams,
+  GetPublishedDateQueryParams,
   SelectCloudflareAccountBody,
   StartCloudflareLoginBody,
   ListBranchesQueryParams,
@@ -191,6 +192,19 @@ export function createStudioHandler({
             res,
             "application/json",
             JSON.stringify({ branch: await workspace.originBranch(entry) }),
+          );
+          return true;
+        }
+        if (workspace && url.pathname === "/api/published-date") {
+          const { id: entry } = decode(
+            GetPublishedDateQueryParams,
+            Object.fromEntries(url.searchParams),
+            () => Error("原稿のパスが正しくありません"),
+          );
+          send(
+            res,
+            "application/json",
+            JSON.stringify({ date: await workspace.publishedDate(entry) }),
           );
           return true;
         }

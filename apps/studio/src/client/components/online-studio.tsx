@@ -141,6 +141,7 @@ export function OnlineStudio() {
       await queryClient.cancelQueries({ queryKey: ["library"] });
       queryClient.removeQueries({ queryKey: ["library"] });
       queryClient.removeQueries({ queryKey: ["origin-branch"] });
+      queryClient.removeQueries({ queryKey: ["published-date"] });
       queryClient.removeQueries({ queryKey: ["print-presets"] });
       // Only an explicit switch may replace the confirmed workspace.
       await queryClient.resetQueries({ queryKey: ["session"] });

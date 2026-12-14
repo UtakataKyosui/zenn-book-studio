@@ -80,6 +80,7 @@ export async function rateLimitApi(
   const background =
     request.method === "GET" &&
     (pathname === "/api/origin-branch" ||
+      pathname === "/api/published-date" ||
       (pathname === "/api/source" && searchParams.get("purpose") === "search"));
   const ip = request.headers.get("CF-Connecting-IP");
   const user = caller.user == null ? null : String(caller.user);
