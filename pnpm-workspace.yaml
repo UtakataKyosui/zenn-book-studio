@@ -7,12 +7,12 @@ catalogMode: prefer
 catalog:
   "@ai-sdk/provider": ^4.0.40
   "@base-ui/react": ^1.9.0
-  "@changesets/cli": ^3.1.0
-  "@cloudflare/workers-oauth-provider": ^1.4.0
+  "@changesets/cli": ^3.2.0
+  "@cloudflare/workers-oauth-provider": ^1.4.2
   "@huggingface/transformers": 3.8.1
-  "@mastra/core": ^1.87.0
-  "@modelcontextprotocol/client": ^2.4.0
-  "@modelcontextprotocol/server": ^2.4.0
+  "@mastra/core": ^1.89.0
+  "@modelcontextprotocol/client": ^2.5.0
+  "@modelcontextprotocol/server": ^2.5.0
   "@myriaddreamin/typst-ts-node-compiler": 0.7.0
   "@myriaddreamin/typst-ts-web-compiler": 0.7.0
   "@myriaddreamin/typst.ts": 0.7.0
@@ -20,28 +20,28 @@ catalog:
   "@textlint/kernel": 16.1.4
   "@textlint/textlint-plugin-markdown": 16.1.4
   "@types/mdast": ^4.0.4
-  "@types/node": ^26.6.11
-  "@void/react": 1.13.1
-  agents: 0.35.0
-  blume: 2.2.7
+  "@types/node": ^26.6.12
+  "@void/react": 1.14.0
+  agents: 0.36.0
+  blume: 2.3.0
   cn: ^0.5.2
-  effect: ^4.2.0
+  effect: ^4.2.1
   fast-check: ^4.11.0
   kuromojin: 3.1.0
-  lucide-react: 1.87.0
+  lucide-react: 1.90.0
   markdownlint: 0.42.2
   mdast-util-from-markdown: ^2.1.0
   mdast-util-gfm: ^3.1.0
   micromark-extension-gfm: ^3.0.0
-  orval: ~8.51.0
+  orval: ~8.53.0
   shadcn: ^4.24.1
   typescript: ^7.0.2
   vite: npm:@voidzero-dev/vite-plus-core@8.4.0
   vite-plugin-node-polyfills: ^0.28.0
   vite-plugin-pwa: 2.0.0
-  vite-plus: 1.9.0
+  vite-plus: 1.10.0
   vitest: 5.1.2
-  void: 1.13.1
+  void: 1.14.0
   zod: ^4.6.7
 overrides:
   vite@*: "catalog:"

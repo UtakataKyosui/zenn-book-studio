@@ -36,7 +36,7 @@
     "@utakatakyosui/zenn-book-core": "workspace:*",
     "effect": "catalog:",
     "vditor": "4.0.1",
-    "zenn-cli": "0.5.18",
+    "zenn-cli": "0.5.20",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -44,9 +44,9 @@
     "@base-ui/react": "catalog:",
     "@huggingface/transformers": "catalog:",
     "@modelcontextprotocol/client": "catalog:",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.5",
-    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-query": "^5.108.7",
     "@textlint/kernel": "catalog:",
     "@textlint/textlint-plugin-markdown": "catalog:",
     "@types/node": "catalog:",
@@ -61,7 +61,7 @@
     "cn": "catalog:",
     "katex": "0.19.1",
     "kuromojin": "catalog:",
-    "lucide-react": "^1.87.0",
+    "lucide-react": "^1.90.0",
     "markdownlint": "catalog:",
     "orval": "catalog:",
     "react": "^19.3.1",
@@ -75,8 +75,8 @@
     "vite-plugin-pwa": "catalog:",
     "vite-plus": "catalog:",
     "yaml": "^2.9.1",
-    "zenn-content-css": "0.5.18",
-    "zenn-embed-elements": "0.5.18"
+    "zenn-content-css": "0.5.20",
+    "zenn-embed-elements": "0.5.20"
   },
   "engines": {
     "node": ">=22.18"
