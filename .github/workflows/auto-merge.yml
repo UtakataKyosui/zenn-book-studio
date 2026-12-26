@@ -75,4 +75,4 @@ jobs:
             echo "::error::CI and Codex are clean for #$PR_NUMBER, but the AUTO_MERGE_TOKEN secret is not set."
             exit 1
           fi
-          GH_TOKEN=$MERGE_TOKEN gh pr merge "$PR_NUMBER" --squash --match-head-commit "$sha"
+          GH_TOKEN=$MERGE_TOKEN gh pr merge "$PR_NUMBER" --merge --match-head-commit "$sha"

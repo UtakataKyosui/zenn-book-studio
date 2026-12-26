@@ -17,7 +17,7 @@ CIはmainへのpushとPull Requestで実行します。変更されたファイ�
 
 DependabotのPull Requestは対象外です。[別の基準](#dependabotの自動マージ)で判定します。
 
-`.github/workflows/auto-merge.yml` は、次の条件をすべて満たしたPull Requestをsquash mergeします。CIの完了とCodexのコメントのどちらが後でも、後から届いた側のイベントで判定します。
+`.github/workflows/auto-merge.yml` は、次の条件をすべて満たしたPull Requestをmerge commitでマージします。CIの完了とCodexのコメントのどちらが後でも、後から届いた側のイベントで判定します。
 
 - `main` 向けで、draftでなく、同じリポジトリのブランチである
 - 最新のコミットで、`CI` チェックが成功している

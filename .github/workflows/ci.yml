@@ -43,7 +43,7 @@ jobs:
                 // Pushes and merge queues validate the whole tree, including inherited commits.
                 full = true;
                 if (context.eventName === 'push') {
-                  // A squash-merged PR was already checked on its pull_request run, so only
+                  // A merged PR was already checked on its pull_request run, so only
                   // direct pushes (no associated merged PR) re-run the application checks.
                   const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
                     ...context.repo, commit_sha: context.sha,
