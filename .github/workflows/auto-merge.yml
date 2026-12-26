@@ -50,6 +50,8 @@ jobs:
           [ "$(jq -r .head.repo.full_name <<<"$pr")" = "$GH_REPO" ] || skip "the head branch is in a fork"
           # The version PR publishes to npm once merged, so a person merges it.
           [ "$(jq -r .head.ref <<<"$pr")" != changeset-release/main ] || skip "the version PR is merged by hand"
+          # dependabot-auto-merge.yml decides on these with its own criteria.
+          [ "$(jq -r .user.login <<<"$pr")" != "dependabot[bot]" ] || skip "Dependabot pull requests have their own workflow"
           sha=$(jq -r .head.sha <<<"$pr")
 
           ci=$(gh api "repos/$GH_REPO/commits/$sha/check-runs?filter=latest&per_page=100" \

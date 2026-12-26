@@ -7,7 +7,36 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # Major updates are separate PRs and can stay open, so leave room for the groups.
+    open-pull-requests-limit: 10
+    # One update that needs a person holds back its whole group (docs/ci.md), so updates that
+    # often need one are kept apart. A dependency joins the first group that matches.
     groups:
+      # Updated by hand together with the versions Vite+ bundles. Same list as MANUAL in
+      # scripts/dependabot-auto-merge.mjs.
+      toolchain:
+        patterns: [vite, vite-plus, vitest, void, "@void/*"]
+        update-types: [minor, patch]
+      zenn:
+        patterns: ["zenn-*"]
+        update-types: [minor, patch]
+      # A new version changes the generated apps/studio/src/shared/api.zod.ts, so CI asks for a rebuild.
+      orval:
+        patterns: [orval]
+        update-types: [minor, patch]
+      # Packages below 1.0, where a minor update can be breaking.
+      below-1-0:
+        patterns:
+          - "@myriaddreamin/*"
+          - "@tanstack/oracles"
+          - agents
+          - class-variance-authority
+          - cn
+          - katex
+          - markdownlint
+          - markdownlint-cli2
+          - vite-plugin-node-polyfills
+        update-types: [minor, patch]
       npm-minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: github-actions

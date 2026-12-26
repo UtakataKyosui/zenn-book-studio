@@ -1,6 +1,6 @@
 ---
 title: CI と自動マージ
-description: CIのジョブと、Pull Requestの自動マージの条件と外部設定。
+description: CIのジョブと、Pull RequestとDependabotの自動マージの条件、外部設定。
 sidebar:
   order: 14
 ---
@@ -11,7 +11,11 @@ CIはmainへのpushとPull Requestで実行します。変更されたファイ�
 - `e2e`: Node.js 24でWYSIWYG編集・保存・PDF出力のブラウザーテスト
 - `package`: `scripts/verify-packages.sh` でnpmに公開する内容を検証
 
+`worker` ジョブはWorkerをビルドし、配信する1ファイルがCloudflareの上限の25 MiBを超えると失敗します。
+
 ## 自動マージ
+
+DependabotのPull Requestは対象外です。[別の基準](#dependabotの自動マージ)で判定します。
 
 `.github/workflows/auto-merge.yml` は、次の条件をすべて満たしたPull Requestをsquash mergeします。CIの完了とCodexのコメントのどちらが後でも、後から届いた側のイベントで判定します。
 
@@ -25,3 +29,25 @@ Codexの利用上限などでレビューが失敗したときや、レビュー
 
 1. `AUTO_MERGE_TOKEN` をリポジトリのsecretに登録します。`Contents` と `Pull requests` の書き込み権限を持つfine-grained personal access token、またはGitHub Appのトークンを使います。`GITHUB_TOKEN` でマージすると `main` へのpushのワークフローが動かず、デプロイされません。
 2. `main` にrulesetなどの保護を設定している場合は、このトークンの持ち主がマージできるようにします。
+
+## Dependabotの自動マージ
+
+`.github/workflows/dependabot-auto-merge.yml` は、次の条件をすべて満たしたDependabotのPull Requestをmerge commitでマージします。Codexのレビューは条件に含めません。
+マージすると `main` のCIのあとにCloudflareへデプロイされます。npmには公開しません。
+
+- 含まれる更新がすべて、npmの `^` と同じ範囲に収まる。メジャー更新、0.xのマイナー更新、0.0.xの更新は対象外です
+- `vite`、`vite-plus`、`vitest`、`void`、`@void/*` を含まない。ビルドとデプロイの道具で、版をそろえる作業や本番での確認が要るためです
+- コミットがすべてDependabotのもので、GitHubの署名が付いている
+- 変更が `package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、ワークフロー、`actions.lock` だけである
+- 最新のコミットで `CI` が成功し、ほかのチェックにも失敗や実行中のものがない
+- 最新のコミットが今の `main` を含む。含まないときは `@dependabot rebase` とコメントし、CIが通り直すのを待ちます
+- `main` にあるバージョンのnpmへの公開が終わっている
+
+1つのPull Requestに条件を外れる更新が1つでもあると、全体を手動で確認します。そのため `.github/dependabot.yml` では、止まりやすい更新を別のグループに分けています。
+0.xのパッケージを足したときは `below-1-0` に、手動で上げるパッケージを増やしたときは `toolchain` とスクリプトの `MANUAL` に追加してください。
+
+判定はCIが終わるたびに、開いているすべてのPull Requestに対して行います。止めた理由は、実行のSummaryに出ます。
+Actionsの「Dependabot auto merge」を手動で実行すると、マージせずに判定だけを確かめられます。
+特定のPull Requestを自動マージの対象から外すときは、draftにします。
+
+[自動マージ](#自動マージ)と同じ `AUTO_MERGE_TOKEN` を使います。Actionsの更新はワークフローを書き換えるため、このトークンに `Workflows` の書き込み権限も必要です。

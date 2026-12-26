@@ -1,0 +1,178 @@
+#!/usr/bin/env node
+// 開いている Dependabot の PR を基準に照らして、満たすものだけをマージします。
+//
+//   GH_REPO=<owner>/<repo> DRY_RUN=true node scripts/dependabot-auto-merge.mjs   判定だけを表示する
+//
+// DRY_RUN がなければ、マージと rebase の依頼まで行います（Actions 用）。読み取りには GH_TOKEN、マージとコメントには MERGE_TOKEN を使います。PR のコードは取得も実行もしません。
+// 基準の説明は docs/ci.md にあります。
+import { execFileSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+// CI が通っても人が見る更新です。void と vite-plus はデプロイとビルドの道具で、本番へのデプロイは CI で試せません。
+// vite と vitest は vite-plus が同梱する版にそろえます。.github/dependabot.yml の toolchain グループと同じ並びです。
+const MANUAL = [/^vite$/, /^vite-plus$/, /^vitest$/, /^void$/, /^@void\//];
+
+// Dependabot の更新で変わってよいファイルです。それ以外が混ざった PR は人が見ます。
+const ALLOWED_FILES =
+  /^(pnpm-lock\.yaml|pnpm-workspace\.yaml|(.+\/)?package\.json|\.github\/workflows\/([^/]+\.ya?ml|actions\.lock))$/;
+
+function parseVersion(text) {
+  const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(text ?? "");
+  return match && [match[1], match[2] ?? 0, match[3] ?? 0].map(Number);
+}
+
+// npm の ^ と同じ範囲の更新だけを、互換のある更新とみなします（0.x の minor と 0.0.x は互換とみなしません）。
+export function isCompatible(from, to) {
+  const [a, b] = [parseVersion(from), parseVersion(to)];
+  if (!a || !b) return false;
+  const pinned = a.findIndex((part) => part > 0); // ^ が固定する、左端の 0 でない桁
+  if (pinned < 0 || a.slice(0, pinned + 1).some((part, index) => part !== b[index])) return false;
+  const changed = a.findIndex((part, index) => part !== b[index]);
+  return changed > pinned && b[changed] > a[changed];
+}
+
+// Dependabot のコミットメッセージから、更新するパッケージと前後の版を読みます。
+export function parseUpdates(message) {
+  const versions = [
+    ...message.matchAll(/^Updates `([^`]+)` from (\S+) to (\S+)$/gm),
+    ...message.matchAll(/^Bumps \[([^\]]+)\]\(\S+\) from (\S+) to (\S+?)\.?$/gm),
+  ].map(([, name, from, to]) => ({ name, from, to }));
+  const trailer = message.split(/^updated-dependencies:$/m)[1] ?? "";
+  const names = [...trailer.matchAll(/^- dependency-name: "?([^"\n]+)"?$/gm)].map(
+    ([, name]) => name,
+  );
+  return [...new Set(names)].flatMap((name) => {
+    const found = versions.filter((version) => version.name === name);
+    return found.length > 0 ? found : [{ name }];
+  });
+}
+
+// PR の中身（作者、変更したファイル、版の上がり方）で止める理由を返します。
+export function contentReasons({ commits, files }) {
+  const reasons = [];
+  // PR の作者だけでなくコミットも見ます。web-flow の署名は GitHub 自身が付けるため、名前だけを借りたコミットは通りません。
+  const foreign = commits.filter(
+    ({ author, committer, commit }) =>
+      author?.login !== "dependabot[bot]" ||
+      committer?.login !== "web-flow" ||
+      !commit.verification?.verified,
+  );
+  if (commits.length === 0 || foreign.length > 0) reasons.push("Dependabot 以外のコミットがある");
+
+  const paths = files.map((file) => file.filename);
+  const unexpected = paths.filter((path) => !ALLOWED_FILES.test(path));
+  if (paths.length === 0 || paths.length >= 100) reasons.push("変更されたファイルを確かめられない");
+  if (unexpected.length > 0) reasons.push(`依存関係以外の変更がある: ${unexpected.join(", ")}`);
+
+  const updates = commits.flatMap(({ commit }) => parseUpdates(commit.message));
+  if (updates.length === 0) reasons.push("更新する版を読み取れない");
+  for (const { name, from, to } of updates) {
+    if (MANUAL.some((pattern) => pattern.test(name)))
+      reasons.push(`手動で上げるパッケージ: ${name}`);
+    else if (!from) reasons.push(`更新する版を読み取れない: ${name}`);
+    else if (!isCompatible(from, to)) reasons.push(`互換とみなせない更新: ${name} ${from} → ${to}`);
+  }
+  return reasons;
+}
+
+export function checkReasons(runs) {
+  const reasons = [];
+  const ci = runs.filter((run) => run.name === "CI" && run.app.slug === "github-actions");
+  if (ci.length === 0) reasons.push("CI が始まっていない");
+  const pending = runs.filter((run) => run.status !== "completed");
+  if (pending.length > 0)
+    reasons.push(`終わっていないチェック: ${pending.map((run) => run.name).join(", ")}`);
+  const failed = runs.filter(
+    (run) =>
+      run.status === "completed" &&
+      !(run.name === "CI" ? ["success"] : ["success", "neutral", "skipped"]).includes(
+        run.conclusion,
+      ),
+  );
+  if (failed.length > 0)
+    reasons.push(`成功していないチェック: ${failed.map((run) => run.name).join(", ")}`);
+  return reasons;
+}
+
+const repo = process.env.GH_REPO;
+
+function api(path, { token, method, ...fields } = {}) {
+  const args = ["api", `repos/${repo}/${path}`];
+  if (method) args.push("--method", method);
+  for (const [key, value] of Object.entries(fields)) args.push("--raw-field", `${key}=${value}`);
+  const env = token ? { ...process.env, GH_TOKEN: token } : process.env;
+  return JSON.parse(execFileSync("gh", args, { encoding: "utf8", env, maxBuffer: 2 ** 27 }));
+}
+
+// マージした版がまだ公開されていない間は止めます。main への push で publish.yml が公開をやり直すためです。
+function unreleasedVersion() {
+  const file = api("contents/packages/mcp/package.json?ref=main");
+  const { version } = JSON.parse(Buffer.from(file.content, "base64").toString("utf8"));
+  const tags = api(`git/matching-refs/tags/v${version}`);
+  return tags.some((tag) => tag.ref === `refs/tags/v${version}`) ? undefined : version;
+}
+
+function main() {
+  const dryRun = process.env.DRY_RUN === "true";
+  const token = process.env.MERGE_TOKEN;
+  const lines = [];
+  const report = (number, text) => {
+    lines.push(`- #${number}: ${text}`);
+    console.log(`#${number}: ${text}`);
+  };
+  const write = (path, options) => {
+    if (!token) throw Error("AUTO_MERGE_TOKEN の secret が登録されていません。");
+    return api(path, { ...options, token });
+  };
+
+  const pulls = api("pulls?state=open&base=main&sort=created&direction=asc&per_page=100").filter(
+    (pull) =>
+      pull.user.login === "dependabot[bot]" && pull.head.repo?.full_name === repo && !pull.draft,
+  );
+  const unreleased = pulls.length > 0 ? unreleasedVersion() : undefined;
+
+  const judge = ({ number, head }) => {
+    const commits = api(`pulls/${number}/commits?per_page=100`);
+    const reasons = [
+      ...contentReasons({ commits, files: api(`pulls/${number}/files?per_page=100`) }),
+      ...checkReasons(api(`commits/${head.sha}/check-runs?filter=latest&per_page=100`).check_runs),
+    ];
+    // 判定したコミットと、マージするコミットをそろえます。
+    if (commits.at(-1)?.sha !== head.sha) reasons.push("判定の途中でコミットが変わった");
+    if (unreleased) reasons.push(`v${unreleased} の公開が終わっていない`);
+    if (reasons.length > 0) return `手動で確認してください（${reasons.join("、")}）`;
+
+    // main への push の CI はマージした PR のテストを省くため、今の main を含むコミットで CI が通ったものだけをマージします。
+    if (api(`compare/main...${head.sha}`).behind_by > 0) {
+      const since = Date.parse(commits.at(-1).commit.committer.date);
+      const asked = api(`issues/${number}/comments?per_page=100`).some(
+        (comment) =>
+          comment.body.trim() === "@dependabot rebase" && Date.parse(comment.created_at) > since,
+      );
+      if (!asked && !dryRun)
+        write(`issues/${number}/comments`, { method: "POST", body: "@dependabot rebase" });
+      return "基準を満たしています。main が進んだため、rebase と CI のあとにマージします";
+    }
+
+    if (dryRun) return "基準を満たしています";
+    write(`pulls/${number}/merge`, { method: "PUT", merge_method: "merge", sha: head.sha });
+    return "マージしました";
+  };
+
+  for (const pull of pulls) {
+    try {
+      report(pull.number, judge(pull));
+    } catch (error) {
+      // 1 件の失敗で残りを止めません。最後に workflow を失敗させて知らせます。
+      report(pull.number, `処理に失敗しました（${error.stderr?.trim() || error.message}）`);
+      process.exitCode = 1;
+    }
+  }
+
+  if (pulls.length === 0) lines.push("開いている Dependabot の PR はありません。");
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Dependabot の PR\n\n${lines.join("\n")}\n`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();
