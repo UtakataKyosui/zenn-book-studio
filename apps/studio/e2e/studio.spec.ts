@@ -151,6 +151,41 @@ test("WYSIWYG保存・Zenn記法保持・PDF出力", async ({ page, request }) =
   expect(errors).toEqual([]);
 });
 
+test("入力してすぐに保存しても、保存しましたの表示が残る", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("zenn-studio:save-check", "0"));
+  const writes: string[] = [];
+  await page.route("**/api/source?**", (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    writes.push(route.request().postDataJSON().source);
+    return route.fulfill({ body: "保存しました" });
+  });
+  await page.goto("/books/demo/intro");
+  const document = page.locator('.vditor-wysiwyg [contenteditable="true"]');
+  await document.locator("p").last().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("すぐに保存。");
+  await page.keyboard.press("Control+s");
+  const status = page.locator("#status");
+  await expect(status).toHaveText("保存しました");
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toContain("すぐに保存。");
+  // Vditor reports the typed text 800 ms after the last key, which is after this save.
+  await page.waitForTimeout(1200);
+  await expect(status).toHaveText("保存しました");
+  // A new edit still replaces the message.
+  await page.keyboard.type("続き");
+  await expect(status).toHaveText("");
+});
+
+test("エディターのアイコンを、画面を止める同期通信で取りにいかない", async ({ page }) => {
+  const icons = page.waitForRequest("**/vendor/vditor/dist/js/icons/ant.js");
+  await page.goto("/books/demo/intro");
+  // Vditor's own loader makes a synchronous XHR. A reload during it never finishes under page.route.
+  expect((await icons).resourceType()).toBe("script");
+  await expect(page.locator('.vditor-wysiwyg [contenteditable="true"]')).toBeVisible();
+  await expect(page.locator("#vditorIconScript")).toHaveCount(1);
+});
+
 test("PDFデザインを設定して、保存せずに冒頭だけプレビューし、保存するとdesignだけを書き換える", async ({
   page,
   request,
@@ -530,6 +565,23 @@ async function openWorkersAi(page: Page) {
   await dialog.getByLabel("依頼内容").selectOption("continue");
   return dialog;
 }
+
+test("ログイン状態の応答が遅れても、先に選んだモデルを初期値に戻さない", async ({ page }) => {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("/api/cloudflare/status", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const dialog = await openWorkersAi(page);
+  const answered = page.waitForResponse("**/api/cloudflare/status");
+  answer();
+  await answered;
+  await expect(dialog.getByText("クライアント未設定")).toBeVisible();
+  await expect(dialog.getByLabel("モデル", { exact: true })).toHaveValue(
+    "workers-ai/@cf/openai/gpt-oss-20b",
+  );
+});
 
 test("ローカル版は Cloudflare のクライアントが未設定なら、ログインを無効にして理由を示し、手入力を残す", async ({
   page,
