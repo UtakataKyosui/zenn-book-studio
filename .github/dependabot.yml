@@ -20,6 +20,10 @@ updates:
       zenn:
         patterns: ["zenn-*"]
         update-types: [minor, patch]
+      # Its minor releases often list breaking changes.
+      mastra:
+        patterns: ["@mastra/*"]
+        update-types: [minor, patch]
       # A new version changes the generated apps/studio/src/shared/api.zod.ts, so CI asks for a rebuild.
       orval:
         patterns: [orval]

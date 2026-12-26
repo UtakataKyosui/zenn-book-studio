@@ -32,12 +32,58 @@ export function isCompatible(from, to) {
   return changed > pinned && b[changed] > a[changed];
 }
 
+// 破壊的変更の知らせとみなす書き方です。「non-breaking」などの打ち消しは除きます。
+const BREAKING =
+  /(?<!non-|no |without )\bbreaking[ -]?changes?\b|^[^a-z\n]*breaking\b|\b\w+(\([^)\n]*\))?!:|\bdrop(s|ped)? support\b|\bno longer supports?\b|破壊的変更/im;
+
+export const mentionsBreaking = (text) => BREAKING.test(text.replace(/<[^>]*>/g, ""));
+
+// Dependabot の PR の本文とコミットメッセージで、1 つのパッケージについて書いた節です。
+const sectionOf = (text, name) =>
+  text
+    .split(/^(?=Updates `|Bumps \[)/m)
+    .find((part) => part.startsWith(`Updates \`${name}\``) || part.startsWith(`Bumps [${name}]`));
+
+// PR の本文から 1 つのパッケージの節を読みます。complete は、変更履歴が省略なしで載っていることを表します。
+export function notesInBody(body, name) {
+  const section = sectionOf(body, name);
+  if (!section) return { text: "", complete: false };
+  const complete =
+    /<summary>(Release notes|Changelog)<\/summary>/.test(section) &&
+    !/\(truncated\)|_Description has been truncated_/.test(section);
+  return { text: section, complete };
+}
+
+// リリースの一覧から、from より後で to までの本文をつなぎます。抜けがあり得るときは undefined を返します。
+export function notesInReleases(releases, { name, from, to }, exhausted) {
+  const compare = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  const [low, high] = [parseVersion(from), parseVersion(to)];
+  const prefixes = [`${name}@`, `${name.split("/").pop()}@`];
+  const own = releases.flatMap(({ tag_name: tag, body }) => {
+    const prefix = prefixes.find((candidate) => tag.startsWith(candidate)) ?? "";
+    const version = parseVersion(tag.slice(prefix.length));
+    return version ? [{ version, body: body ?? "" }] : [];
+  });
+  const target = own.find(({ version }) => compare(version, high) === 0);
+  const reachedStart = exhausted || own.some(({ version }) => compare(version, low) <= 0);
+  if (!target?.body.trim() || !reachedStart) return undefined;
+  return own
+    .filter(({ version }) => compare(version, low) > 0 && compare(version, high) <= 0)
+    .map(({ body }) => body)
+    .join("\n");
+}
+
 // Dependabot のコミットメッセージから、更新するパッケージと前後の版を読みます。
 export function parseUpdates(message) {
+  // リリースノートの場所は、書き換えられる PR の本文ではなく、署名付きのコミットから読みます。
+  const source = (name) =>
+    /\[Release notes\]\(https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/releases\)/.exec(
+      sectionOf(message, name) ?? "",
+    )?.[1];
   const versions = [
     ...message.matchAll(/^Updates `([^`]+)` from (\S+) to (\S+)$/gm),
     ...message.matchAll(/^Bumps \[([^\]]+)\]\(\S+\) from (\S+) to (\S+?)\.?$/gm),
-  ].map(([, name, from, to]) => ({ name, from, to }));
+  ].map(([, name, from, to]) => ({ name, from, to, source: source(name) }));
   const trailer = message.split(/^updated-dependencies:$/m)[1] ?? "";
   const names = [...trailer.matchAll(/^- dependency-name: "?([^"\n]+)"?$/gm)].map(
     ([, name]) => name,
@@ -97,12 +143,41 @@ export function checkReasons(runs) {
 
 const repo = process.env.GH_REPO;
 
-function api(path, { token, method, ...fields } = {}) {
-  const args = ["api", `repos/${repo}/${path}`];
+function api(path, { token, method, from = repo, ...fields } = {}) {
+  const args = ["api", `repos/${from}/${path}`];
   if (method) args.push("--method", method);
   for (const [key, value] of Object.entries(fields)) args.push("--raw-field", `${key}=${value}`);
   const env = token ? { ...process.env, GH_TOKEN: token } : process.env;
   return JSON.parse(execFileSync("gh", args, { encoding: "utf8", env, maxBuffer: 2 ** 27 }));
+}
+
+// 版の上がり方が小さくても、破壊的変更の記載があるか、変更内容を確かめられない更新は止めます。
+export function breakingReasons({ body, commits }) {
+  const reasons = [];
+  for (const update of commits.flatMap(({ commit }) => parseUpdates(commit.message))) {
+    const { name, source } = update;
+    // 型定義だけのパッケージにはリリースノートがありません。壊れれば CI の型検査で分かります。
+    if (name.startsWith("@types/")) continue;
+    let { text, complete } = notesInBody(body ?? "", name);
+    // 更新が多い PR の本文は途中で切れるため、足りないときは GitHub Releases を読みます。
+    if (!complete && !mentionsBreaking(text) && source) {
+      try {
+        const releases = [];
+        for (let page = 1, more = true; page <= 5 && more && !complete; page++) {
+          const found = api(`releases?per_page=100&page=${page}`, { from: source });
+          releases.push(...found);
+          more = found.length === 100;
+          const notes = notesInReleases(releases, update, !more);
+          if (notes !== undefined) [text, complete] = [`${text}\n${notes}`, true];
+        }
+      } catch {
+        // 読めないときは、確かめられない更新として止めます。
+      }
+    }
+    if (mentionsBreaking(text)) reasons.push(`破壊的変更の記載がある: ${name}`);
+    else if (!complete) reasons.push(`リリースノートを確かめられない: ${name}`);
+  }
+  return reasons;
 }
 
 // マージした版がまだ公開されていない間は止めます。main への push で publish.yml が公開をやり直すためです。
@@ -132,7 +207,7 @@ function main() {
   );
   const unreleased = pulls.length > 0 ? unreleasedVersion() : undefined;
 
-  const judge = ({ number, head }) => {
+  const judge = ({ number, head, body }) => {
     const commits = api(`pulls/${number}/commits?per_page=100`);
     const reasons = [
       ...contentReasons({ commits, files: api(`pulls/${number}/files?per_page=100`) }),
@@ -141,6 +216,8 @@ function main() {
     // 判定したコミットと、マージするコミットをそろえます。
     if (commits.at(-1)?.sha !== head.sha) reasons.push("判定の途中でコミットが変わった");
     if (unreleased) reasons.push(`v${unreleased} の公開が終わっていない`);
+    // ほかの理由で止まる PR のために、外のリポジトリまで読みに行きません。
+    if (reasons.length === 0) reasons.push(...breakingReasons({ body, commits }));
     if (reasons.length > 0) return `手動で確認してください（${reasons.join("、")}）`;
 
     // main への push の CI はマージした PR のテストを省くため、今の main を含むコミットで CI が通ったものだけをマージします。

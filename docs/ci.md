@@ -36,11 +36,12 @@ Codexの利用上限などでレビューが失敗したときや、レビュー
 マージすると `main` のCIのあとにCloudflareへデプロイされます。npmには公開しません。
 
 - 含まれる更新がすべて、npmの `^` と同じ範囲に収まる。メジャー更新、0.xのマイナー更新、0.0.xの更新は対象外です
+- リリースノートか変更履歴に、破壊的変更の記載がない。`BREAKING CHANGE`、`feat!:`、`drop support` などの書き方を探します。Pull Requestの本文が途中で切れているときはGitHub Releasesを読み、それでも確かめられなければ対象外です。型定義の `@types/*` は、CIの型検査で確かめるため除きます
 - `vite`、`vite-plus`、`vitest`、`void`、`@void/*` を含まない。ビルドとデプロイの道具で、版をそろえる作業や本番での確認が要るためです
 - コミットがすべてDependabotのもので、GitHubの署名が付いている
 - 変更が `package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、ワークフロー、`actions.lock` だけである
 - 最新のコミットで `CI` が成功し、ほかのチェックにも失敗や実行中のものがない
-- 最新のコミットが今の `main` を含む。含まないときは `@dependabot rebase` とコメントし、CIが通り直すのを待ちます
+- 最新のコミットが今の `main` を含む。CIで通ったものと同じ内容を、マージ後にビルドしてデプロイするためです。含まないときは `@dependabot rebase` とコメントし、CIが通り直すのを待ちます
 - `main` にあるバージョンのnpmへの公開が終わっている
 
 1つのPull Requestに条件を外れる更新が1つでもあると、全体を手動で確認します。そのため `.github/dependabot.yml` では、止まりやすい更新を別のグループに分けています。

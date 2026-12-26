@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  breakingReasons,
   checkReasons,
   contentReasons,
   isCompatible,
+  mentionsBreaking,
+  notesInReleases,
   parseUpdates,
 } from "./dependabot-auto-merge.mjs";
 
@@ -57,7 +60,7 @@ test("1 件だけの PR のメッセージも読む", () => {
   const text =
     'Bumps [@huggingface/transformers](https://github.com/huggingface/transformers.js) from 3.8.1 to 4.3.2.\n\n---\nupdated-dependencies:\n- dependency-name: "@huggingface/transformers"\n  dependency-version: 4.3.2\n...';
   assert.deepEqual(parseUpdates(text), [
-    { name: "@huggingface/transformers", from: "3.8.1", to: "4.3.2" },
+    { name: "@huggingface/transformers", from: "3.8.1", to: "4.3.2", source: undefined },
   ]);
 });
 
@@ -101,4 +104,57 @@ test("CI の成功を必須にし、ほかのチェックの失敗と未完了�
   assert.equal(checkReasons([run("CI", "skipped")]).length, 1);
   assert.equal(checkReasons([run("CI", "success"), run("CodeQL", "failure")]).length, 1);
   assert.equal(checkReasons([run("CI", "success"), run("CodeQL", null, "in_progress")]).length, 1);
+});
+
+test("破壊的変更の知らせを見分ける", () => {
+  for (const text of [
+    "<h3>⚠ BREAKING CHANGES</h3>",
+    "### Breaking",
+    "- feat(core)!: rename the option",
+    "Dropped support for Node.js 20",
+    "This version no longer supports Node.js 20",
+  ])
+    assert.equal(mentionsBreaking(text), true, text);
+  for (const text of [
+    "Bump the non-breaking-changes group",
+    "There are no breaking changes in this release",
+    "Fix line breaking in Safari",
+  ])
+    assert.equal(mentionsBreaking(text), false, text);
+});
+
+test("本文に全部載っている更新は、記載の有無で決める", () => {
+  const commits = [commit([["effect", "4.2.0", "4.2.1"]])];
+  const body = (notes) =>
+    `Updates \`effect\` from 4.2.0 to 4.2.1\n<details>\n<summary>Release notes</summary>\n${notes}\n</details>`;
+  assert.deepEqual(breakingReasons({ body: body("Fix a bug"), commits }), []);
+  assert.deepEqual(breakingReasons({ body: body("<h3>Breaking Changes</h3>"), commits }), [
+    "破壊的変更の記載がある: effect",
+  ]);
+  assert.deepEqual(breakingReasons({ body: "", commits }), [
+    "リリースノートを確かめられない: effect",
+  ]);
+  assert.deepEqual(
+    breakingReasons({ body: "", commits: [commit([["@types/node", "26.6.11", "26.6.12"]])] }),
+    [],
+  );
+});
+
+test("Releases からは、更新する範囲の本文だけを、抜けなく読めたときに使う", () => {
+  const update = { name: "@mastra/core", from: "1.87.0", to: "1.89.0" };
+  const release = (tag_name, body = tag_name) => ({ tag_name, body });
+  const releases = [
+    release("@mastra/core@1.90.0"),
+    release("@mastra/memory@1.89.0", "other"),
+    release("@mastra/core@1.89.0"),
+    release("@mastra/core@1.88.0"),
+  ];
+  const notes = "@mastra/core@1.89.0\n@mastra/core@1.88.0";
+  assert.equal(notesInReleases(releases, update, false), undefined);
+  assert.equal(notesInReleases(releases, update, true), notes);
+  assert.equal(
+    notesInReleases([...releases, release("@mastra/core@1.87.0")], update, false),
+    notes,
+  );
+  assert.equal(notesInReleases(releases, { ...update, to: "1.91.0" }, true), undefined);
 });
