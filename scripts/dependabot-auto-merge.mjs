@@ -34,9 +34,10 @@ export function isCompatible(from, to) {
 
 // 破壊的変更の知らせとみなす書き方です。「non-breaking」などの打ち消しは除きます。
 const BREAKING =
-  /(?<!non-|no |without )\bbreaking[ -]?changes?\b|^[^a-z\n]*breaking\b|\b\w+(\([^)\n]*\))?!:|\bdrop(s|ped)? support\b|\bno longer supports?\b|破壊的変更/im;
+  /(?<!non-|no |without )\bbreaking[\s-]*changes?\b|^[^a-z\n]*breaking\b|\b\w+(\([^)\n]*\))?!:|\bdrop(s|ped)? support\b|\bno longer supports?\b|破壊的変更/im;
 
-export const mentionsBreaking = (text) => BREAKING.test(text.replace(/<[^>]*>/g, ""));
+// 見出しのタグの中や、タグをまたいだ語も見つけるため、タグの位置で行に分けて探します。
+export const mentionsBreaking = (text) => BREAKING.test(text.split(/<[^>]*>/).join("\n"));
 
 // Dependabot の PR の本文とコミットメッセージで、1 つのパッケージについて書いた節です。
 const sectionOf = (text, name) =>

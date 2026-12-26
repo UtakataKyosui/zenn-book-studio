@@ -110,6 +110,8 @@ test("破壊的変更の知らせを見分ける", () => {
   for (const text of [
     "<h3>⚠ BREAKING CHANGES</h3>",
     "### Breaking",
+    "<li>This is a <strong>breaking</strong> change</li>",
+    '<a href="https://example.com">feat!: rename the option</a>',
     "- feat(core)!: rename the option",
     "Dropped support for Node.js 20",
     "This version no longer supports Node.js 20",
