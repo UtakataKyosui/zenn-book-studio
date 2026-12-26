@@ -119,6 +119,8 @@ jobs:
         if: matrix.node == '24' && steps.result.outputs.cache-hit != 'true'
       - run: vp run -r test
         if: steps.result.outputs.cache-hit != 'true'
+      - run: node --test scripts/dependabot-auto-merge.test.mjs
+        if: matrix.node == '24' && steps.result.outputs.cache-hit != 'true'
   worker:
     needs: changes
     if: needs.changes.outputs.unit == 'true'
@@ -139,6 +141,17 @@ jobs:
           path: apps/studio/node_modules/.cache/studio-fonts
           key: studio-fonts-${{ runner.os }}-${{ hashFiles('apps/studio/scripts/typst-assets.ts') }}
       - run: vp run @utakatakyosui/zenn-book-studio#build:worker
+      # The build succeeds with larger files, but Cloudflare then rejects the deployment.
+      - name: Check the 25 MiB limit for each static asset
+        working-directory: apps/studio/.cloudflare/output/v1/workers/default/assets
+        run: |
+          large=$(find . -type f -size +26214400c -printf '%s bytes: %p\n')
+          if [ -n "$large" ]; then
+            echo "::error::These files exceed the 25 MiB limit of Workers static assets: $large"
+            exit 1
+          fi
+          echo "Largest files:"
+          find . -type f -printf '%s %p\n' | sort -rn | sed -n 1,3p
   e2e:
     needs: changes
     if: needs.changes.outputs.e2e == 'true'

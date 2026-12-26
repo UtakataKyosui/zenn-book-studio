@@ -74,4 +74,5 @@ MCPサーバーが名乗るバージョンは `packages/mcp/package.json` から
 Claude Codeでワークフローを編集したときは、`.claude/settings.json` のhookが `gh actions-lock` を自動で実行します。
 
 Dependabotが毎週npmパッケージとActionsの更新PRを作ります。公開から7日たっていない版は対象外です。
+基準を満たす更新PRは[自動でマージ](/ci#dependabotの自動マージ)します。
 Vite+本体のバージョンは `pnpm-workspace.yaml` の `catalog` で固定しています。`vite` と `vitest` はVite+が同梱する版に合わせて上書きしているため、更新時は `vp toolchain` の表示に合わせて3つをそろえてください。

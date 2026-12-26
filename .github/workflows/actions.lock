@@ -9,6 +9,8 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/github-script@v9.0.0'
         - 'voidzero-dev/setup-vp@v1.22.0'
+    '.github/workflows/dependabot-auto-merge.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/docs.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/deploy-pages@v5.0.1'

@@ -1,0 +1,43 @@
+name: Dependabot auto merge
+# Merges the open Dependabot pull requests that meet the criteria in docs/ci.md.
+on:
+  # Every finished CI run looks at all open Dependabot pull requests, so one that was waiting for
+  # another check or for a rebase is picked up by the next run.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only show the decisions, without merging
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+concurrency:
+  # One run at a time: each merge moves main, and the next decision has to see it.
+  group: dependabot-auto-merge
+  cancel-in-progress: false
+jobs:
+  merge:
+    # A manual run on another branch would use that branch's copy of this workflow.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # This is the script on main. The job never checks out or runs pull request code.
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: Merge the pull requests that meet the criteria
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          # Merges made with GITHUB_TOKEN do not start the push workflows, so the deploy would be skipped.
+          MERGE_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: node scripts/dependabot-auto-merge.mjs
