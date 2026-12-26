@@ -565,6 +565,8 @@ export function WritingAssist({
                   const nextModel = event.target.value as Model;
                   if (writingProvider(nextModel) !== provider) setApiKey("");
                   setModel(nextModel);
+                  // The server's late answer must not replace the writer's choice.
+                  setRestored(true);
                   rememberModel(nextModel);
                   setDraftText("");
                   setComparison(null);

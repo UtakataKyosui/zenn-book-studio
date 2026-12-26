@@ -251,6 +251,15 @@ export function Studio({
     });
   }, []);
 
+  /**
+   * Vditor reports an edit only after its undo delay, when a quick save may already have stored it.
+   * The save's message then still holds, so only unsaved edits clear it.
+   */
+  function editReported() {
+    if (unsaved()) edited();
+    else rerender();
+  }
+
   async function run(fn: () => unknown) {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -1638,6 +1647,7 @@ export function Studio({
                     disabled={busy || !markdown || !active}
                     onReady={onEditorReady}
                     onInput={edited}
+                    onInputReported={editReported}
                     describePreserved={describePreserved}
                     onEditPreserved={editPreserved}
                   />

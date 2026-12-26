@@ -30,6 +30,8 @@ interface Props {
   onReady: (editor: Vditor | null, error?: string) => void;
   /** Called after each edit, so the page can show whether the manuscript has unsaved changes. */
   onInput?: () => void;
+  /** Called when Vditor itself reports an edit, after its undo delay. Toolbar edits arrive only here. */
+  onInputReported?: () => void;
   /** Label for a preserved Zenn block, by the marker id the editor shows. */
   describePreserved?: (id: string) => string | undefined;
   /** Opens a preserved block for editing, by its marker id. */
@@ -54,18 +56,45 @@ function decoratePreserved(root: HTMLElement, describe: Props["describePreserved
   }
 }
 
+const cdn = "/vendor/vditor";
+const iconsId = "vditorIconScript";
+
+/**
+ * Loads the toolbar icons before Vditor starts. Vditor would request them synchronously, which
+ * freezes the page until the answer arrives, but it skips that when a script has this id. When this
+ * fails, Vditor makes its own request.
+ */
+function loadIcons() {
+  return new Promise<void>((resolve) => {
+    if (document.getElementById(iconsId)) return resolve();
+    const script = document.createElement("script");
+    script.src = cdn + "/dist/js/icons/ant.js";
+    script.addEventListener("load", () => {
+      script.id = iconsId;
+      resolve();
+    });
+    script.addEventListener("error", () => {
+      script.remove();
+      resolve();
+    });
+    document.head.append(script);
+  });
+}
+
 /** Vditor WYSIWYG editor. Lute and locale files are served locally from /vendor/vditor. */
 export function VditorEditor({
   disabled,
   onReady,
   onInput,
+  onInputReported,
   describePreserved,
   onEditPreserved,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<Vditor | null>(null);
-  const latest = useRef({ onReady, disabled, onInput, describePreserved, onEditPreserved });
-  latest.current = { onReady, disabled, onInput, describePreserved, onEditPreserved };
+  const props = { onReady, disabled, onInput, onInputReported, describePreserved, onEditPreserved };
+  const latest = useRef(props);
+  latest.current = props;
 
   useEffect(() => {
     const root = host.current!;
@@ -118,7 +147,7 @@ export function VditorEditor({
     let timeout: ReturnType<typeof setTimeout> | undefined;
     // Vditor.destroy() also removes global listeners, so a StrictMode re-mount must not leave
     // two instances alive: creation is deferred and cancelled by the first cleanup.
-    const start = setTimeout(() => {
+    const start = setTimeout(async () => {
       timeout = setTimeout(
         () =>
           latest.current.onReady(
@@ -127,8 +156,10 @@ export function VditorEditor({
           ),
         15000,
       );
+      await loadIcons();
+      if (disposed) return;
       editor = new Vditor(host.current!, {
-        cdn: "/vendor/vditor",
+        cdn,
         lang: "ja_JP",
         mode: "wysiwyg",
         height: 560,
@@ -153,7 +184,7 @@ export function VditorEditor({
             }
           },
         },
-        input: () => latest.current.onInput?.(),
+        input: () => latest.current.onInputReported?.(),
         toolbar: TOOLBAR.map((name) => (name === "|" ? name : { name, tipPosition: "s" as const })),
         preview: {
           markdown: { codeBlockPreview: false, mathBlockPreview: false },
