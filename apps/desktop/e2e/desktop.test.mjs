@@ -81,10 +81,20 @@ afterEach(async () => {
 async function openChapter() {
   await app.editorOpen();
   await app.click('[data-dashboard-id="books/demo/config.yaml"]');
-  await app.click('[data-id="books/demo/intro.md"]');
+  const chapter = '[data-id="books/demo/intro.md"]';
+  // 読み込み中の操作は無視されます。画面が切り替わる瞬間に押すと届かないので、選ばれるまで押します。
+  await until("章の選択", async () => {
+    if (await app.script(`return !!document.querySelector('${chapter}[aria-current]')`))
+      return true;
+    await app.click(chapter);
+    await sleep(500);
+  });
   await until("エディタ", () =>
     app.script(`return !!document.querySelector('.vditor-wysiwyg [contenteditable="true"] p')`),
-  );
+  ).catch(async (error) => {
+    error.message += `\n画面: ${await app.text()}`;
+    throw error;
+  });
 }
 /** 本文の末尾に、キー入力で書き足します。 */
 async function type(text) {

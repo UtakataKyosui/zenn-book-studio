@@ -65,7 +65,8 @@ export function sandbox() {
     manuscripts,
     remember,
     chapter: (folder) => readFileSync(join(folder, "books/demo/intro.md"), "utf8"),
-    dispose: () => rmSync(home, { recursive: true, force: true }),
+    // WebView のプロセスが、少し遅れてキャッシュを書き終えることがあります。
+    dispose: () => rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }),
   };
 }
 

@@ -19,12 +19,20 @@ const freePort = () =>
 const [port, zennPort] = [await freePort(), await freePort()];
 const get = (path, at = port) => fetch(`http://127.0.0.1:${at}${path}`);
 async function until(what, check) {
-  for (let i = 0; i < 300; i++) {
-    if (await check().catch(() => false)) return;
+  const start = Date.now();
+  // Windows は、初めて読むファイルをウイルス対策が調べるので、起動が遅くなります。
+  while (Date.now() - start < 90_000) {
+    if (await check().catch(() => false)) {
+      console.log(`${what}: ${((Date.now() - start) / 1000).toFixed(1)} 秒`);
+      return;
+    }
     await sleep(100);
   }
   throw new Error(`時間切れ: ${what}`);
 }
+
+const windowsEnv = () =>
+  Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(path$|node_)/i.test(name)));
 
 for (const file of [
   "NODE_LICENSE.txt",
@@ -44,12 +52,13 @@ const server = spawn(
   [join(runtime, "app/dist/server/cli.mjs"), manuscripts],
   {
     // 手元の Node.js や設定に頼っていないことを確かめるため、環境変数を引き継ぎません。
+    // Windows では、OS が用意する変数がないと動かない部品があるので、PATH だけを消します。
     env: {
+      ...(process.platform === "win32" && windowsEnv()),
       STUDIO_DESKTOP: "1",
       STUDIO_FONT_DIR: join(runtime, "fonts"),
       PORT: String(port),
       ZENN_PORT: String(zennPort),
-      ...(process.env.SystemRoot && { SystemRoot: process.env.SystemRoot }),
     },
     stdio: ["pipe", "inherit", "inherit"],
   },
