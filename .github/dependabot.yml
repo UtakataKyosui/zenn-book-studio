@@ -54,3 +54,14 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  # The desktop app.
+  - package-ecosystem: cargo
+    directory: /apps/desktop/src-tauri
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      rust:
+        patterns: ["*"]
+        update-types: [minor, patch]

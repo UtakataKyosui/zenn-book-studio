@@ -15,7 +15,7 @@
     "lint:md:fix": "markdownlint-cli2 --fix",
     "lint:text": "textlint",
     "lint:text:fix": "textlint --fix",
-    "check": "moon run root:lint :test :openspec :ael :tla :tla-ts :react-tla",
+    "check": "moon run root:lint :test desktop:lint desktop:rust-test :openspec :ael :tla :tla-ts :react-tla",
     "check:harness": "moon run :openspec :ael :tla :tla-ts :react-tla",
     "moon": "moon",
     "openspec": "OPENSPEC_TELEMETRY=0 openspec",
