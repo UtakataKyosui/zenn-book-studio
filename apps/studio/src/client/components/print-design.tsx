@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { PdfFrame } from "@/components/pdf-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -460,10 +461,11 @@ export function PrintDesign({
         </p>
       )}
       {preview.state === "ready" && (
-        <iframe
+        <PdfFrame
           id="design-preview-frame"
           title="PDFデザインのプレビュー"
-          src={preview.url}
+          url={preview.url}
+          name="design-preview.pdf"
           className="h-[28rem] w-full rounded-md border bg-background"
         />
       )}

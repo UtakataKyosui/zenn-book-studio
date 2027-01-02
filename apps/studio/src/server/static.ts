@@ -46,6 +46,7 @@ export function readClientFile(
 
 /**
  * Serves the built client for a request the API handler did not take.
+ * Without `serviceWorker`, /sw.js is missing: a cached client would outlive an app update.
  * Errors become a 500 response so a missing or unreadable build cannot crash the server.
  */
 export function serveClient(
@@ -53,11 +54,13 @@ export function serveClient(
   res: ServerResponse,
   directory: string,
   origin: string,
+  serviceWorker = true,
 ) {
   try {
+    const { pathname } = new URL(req.url ?? "/", origin);
     const file =
-      req.method === "GET"
-        ? readClientFile(new URL(req.url ?? "/", origin).pathname, directory)
+      req.method === "GET" && (serviceWorker || pathname !== "/sw.js")
+        ? readClientFile(pathname, directory)
         : null;
     if (file) send(res, file.type, file.data);
     else send(res, "text/plain", "Not found", 404);

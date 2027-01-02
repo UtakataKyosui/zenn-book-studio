@@ -76,6 +76,8 @@ import {
   zennPreviewSandbox,
   type PreviewLayout,
 } from "@/components/live-zenn-preview";
+import { PdfFrame } from "@/components/pdf-frame";
+import { answerUnsavedChecks, isDesktop, savePdf } from "@/lib/desktop";
 
 type Preview =
   | { kind: "zenn"; url: string; html?: string; book?: BookPreview; chapter?: number }
@@ -633,16 +635,23 @@ export function Studio({
   }, []);
 
   useEffect(() => {
-    const guard = (event: BeforeUnloadEvent) => {
+    const unsavedNow = () => {
       try {
-        if (!dirty()) return;
+        return dirty();
       } catch {
         /* Invalid protected blocks still contain unsaved edits. */
+        return true;
       }
-      event.preventDefault();
+    };
+    const desktop = answerUnsavedChecks(unsavedNow);
+    const guard = (event: BeforeUnloadEvent) => {
+      if (!desktop.leaving() && unsavedNow()) event.preventDefault();
     };
     window.addEventListener("beforeunload", guard);
-    return () => window.removeEventListener("beforeunload", guard);
+    return () => {
+      desktop.stop();
+      window.removeEventListener("beforeunload", guard);
+    };
   }, [dirty]);
 
   // Once the dashboard has drawn, the editor loads in idle time so that opening a manuscript
@@ -1024,22 +1033,43 @@ export function Studio({
       data-slot="button"
       href={preview.url}
       download={preview.name}
+      onClick={(event) => {
+        if (!isDesktop()) return;
+        event.preventDefault();
+        savePdf(preview.url, preview.name).then(
+          (saved) => saved && setStatus("PDF を保存しました"),
+          (error: unknown) => setStatus(String(error)),
+        );
+      }}
       className={buttonVariants()}
     >
       <Download />
       PDFをダウンロード
     </a>
   );
-  const previewFrame = (preview?.kind === "zenn" || preview?.kind === "pdf") && (
-    <iframe
-      id={pdfInSide ? "side-preview" : "preview"}
-      title={preview.kind === "pdf" ? "技術同人誌のPDFプレビュー" : "Zennプレビュー"}
-      src={preview.url}
-      srcDoc={preview.kind === "zenn" ? preview.html : undefined}
-      sandbox={preview.kind === "zenn" && preview.html ? zennPreviewSandbox : undefined}
-      className="min-h-0 w-full flex-1 rounded-md border bg-white"
-    />
-  );
+  const previewFrameId = pdfInSide ? "side-preview" : "preview";
+  const previewFrameClass = "min-h-0 w-full flex-1 rounded-md border bg-white";
+  const previewFrame =
+    preview?.kind === "pdf" ? (
+      <PdfFrame
+        id={previewFrameId}
+        title="技術同人誌のPDFプレビュー"
+        url={preview.url}
+        name={preview.name}
+        className={previewFrameClass}
+      />
+    ) : (
+      preview?.kind === "zenn" && (
+        <iframe
+          id={previewFrameId}
+          title="Zennプレビュー"
+          src={preview.url}
+          srcDoc={preview.html}
+          sandbox={preview.html ? zennPreviewSandbox : undefined}
+          className={previewFrameClass}
+        />
+      )
+    );
   const bookTitle = library.data?.bookTitles?.[book] ?? book;
   /** The drawer closes first, so the dialog an action opens is not stacked on top of it. */
   const closingOutline = (action: () => unknown) => () => {

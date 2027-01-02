@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { openLibrary } from "@utakatakyosui/zenn-book-core";
 import { openGithubLibrary } from "@utakatakyosui/zenn-book-core/github";
+import { desktopOptions, stopWithParent } from "./desktop.ts";
 import { createStudioHandler } from "./handler.ts";
 import { serveClient } from "./static.ts";
 import { localWorkspace } from "./workspace.ts";
@@ -32,6 +33,7 @@ export function serve() {
   const origin = "http://" + host + ":" + port;
   // The bin itself, not this module: the bundle splits the editor into its own chunk.
   const cliPath = realpathSync(process.argv[1]);
+  const { desktop, fontPaths } = desktopOptions(process.env);
   const clientDir = fileURLToPath(new URL("../client", import.meta.url));
   let zenn: ReturnType<typeof startZennPreview>;
   const workspace = localWorkspace(
@@ -41,27 +43,32 @@ export function serve() {
       zenn = startZennPreview(next.root, host, zennPort);
     },
     // MCP clients start this same CLI, so the command works wherever Studio is installed.
-    {
-      // npx runs Studio from a cache npm may prune; register npx itself so the command keeps working.
-      mcpServer: (root) =>
-        /[\\/]_npx[\\/]/.test(cliPath)
-          ? { command: "npx", args: ["-y", "@utakatakyosui/zenn-book-mcp", root] }
-          : { command: process.execPath, args: [cliPath, "mcp", root] },
-    },
+    // The desktop app's own copy moves when the app is updated, so it offers no command.
+    desktop
+      ? {}
+      : {
+          // npx runs Studio from a cache npm may prune; register npx itself so the command keeps working.
+          mcpServer: (root) =>
+            /[\\/]_npx[\\/]/.test(cliPath)
+              ? { command: "npx", args: ["-y", "@utakatakyosui/zenn-book-mcp", root] }
+              : { command: process.execPath, args: [cliPath, "mcp", root] },
+        },
   );
   const handle = createStudioHandler({
     library,
     workspace,
     origin,
     zennUrl: "http://" + host + ":" + zennPort,
+    fontPaths,
   });
   const server = createServer(async (req, res) => {
-    if (!(await handle(req, res))) serveClient(req, res, clientDir, origin);
+    if (!(await handle(req, res))) serveClient(req, res, clientDir, origin, !desktop);
   });
   server.listen(port, host, () => {
     zenn = startZennPreview(library.root, host, zennPort);
     process.on("exit", () => zenn.kill());
     for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => process.exit());
+    if (desktop) stopWithParent(process.stdin, () => process.exit());
     console.log("CMS " + origin);
   });
 }
