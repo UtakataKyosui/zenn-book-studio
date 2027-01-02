@@ -9,7 +9,9 @@ export function startZennPreview(root: string, host: string, port: number) {
   const cli = join(dirname(require.resolve("zenn-cli/package.json")), "dist/server/zenn.js");
   return spawn(process.execPath, [cli, "preview", "--port", String(port), "--host", host], {
     cwd: root,
-    stdio: "inherit",
+    // The preview reads no input. On Windows a child that shares a pipe its parent is reading hangs
+    // at startup, and the desktop app's server reads stdin to learn when the app is gone.
+    stdio: ["ignore", "inherit", "inherit"],
   });
 }
 
