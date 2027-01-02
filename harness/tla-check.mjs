@@ -1,6 +1,6 @@
 // specs/tla/ のモデルのうち、設定（.cfg）があるものを全部 sTLA+ で調べます。
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensure, root } from "./tools.mjs";
@@ -9,10 +9,10 @@ import { ensure, root } from "./tools.mjs";
 const SAFETY_VIOLATION = 12;
 const stla = await ensure("stla");
 
-function check(dir, model, stdio) {
+function check(dir, model, stdio, config = `${model}.cfg`) {
   const states = mkdtempSync(join(tmpdir(), "stla-"));
   try {
-    const args = ["tlc", "-metadir", states, "-noGenerateSpecTE", model];
+    const args = ["tlc", "-metadir", states, "-noGenerateSpecTE", "-config", config, model];
     const { status, error } = spawnSync(stla, args, { cwd: dir, stdio });
     if (error) throw error;
     return status;
@@ -38,6 +38,14 @@ const failed = [];
 for (const model of models) {
   console.log(`\n== ${model}`);
   if (check(dir, model, "inherit") !== 0) failed.push(model);
+  // 守りを 1 つ外した設定では、性質が破れるはずです。破れなければ、性質が何も守っていません。
+  const mutants = `${model}.mutants`;
+  if (!existsSync(join(dir, mutants))) continue;
+  for (const file of readdirSync(join(dir, mutants))) {
+    const caught = check(dir, model, "ignore", join(mutants, file)) === SAFETY_VIOLATION;
+    console.log(`${caught ? "ok" : "NG"} 変異 ${file}`);
+    if (!caught) failed.push(`${model}（変異 ${file} を見逃しました）`);
+  }
 }
 if (failed.length > 0) {
   console.error(`\n性質が破れたか、モデルを読めませんでした: ${failed.join("、")}`);
