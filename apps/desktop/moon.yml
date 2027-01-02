@@ -1,0 +1,24 @@
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+language: "rust"
+# Studio（application）を丸ごと包むので、moon の決まりでは 1 つ上の層にします。
+layer: "automation"
+
+dependsOn: ["studio"]
+
+tasks:
+  # アプリに同梱するものを集めます。OS ごとに中身が違い、大きいので、キャッシュしません。
+  runtime:
+    command: "node scripts/runtime.mjs"
+    deps: ["studio:build"]
+    options:
+      cache: false
+  lint:
+    script: "cd src-tauri && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings"
+    inputs: ["src-tauri/{src,capabilities}/**/*", "src-tauri/*.{toml,lock,json,rs}", "ui/**/*"]
+  rust-test:
+    script: "cd src-tauri && cargo test --locked"
+    inputs: ["src-tauri/{src,capabilities}/**/*", "src-tauri/*.{toml,lock,json,rs}", "ui/**/*"]
+  test:
+    command: "node --test scripts/node-archive.test.mjs"
+    inputs: ["scripts/**/*"]

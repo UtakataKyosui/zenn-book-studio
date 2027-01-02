@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-answer-unsaved"
+description = "Enables the answer_unsaved command without any pre-configured scope."
+commands.allow = ["answer_unsaved"]
+
+[[permission]]
+identifier = "deny-answer-unsaved"
+description = "Denies the answer_unsaved command without any pre-configured scope."
+commands.deny = ["answer_unsaved"]
