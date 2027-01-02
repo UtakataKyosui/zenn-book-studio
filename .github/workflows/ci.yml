@@ -253,7 +253,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev webkit2gtk-driver \
+            libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev webkitgtk-webdriver \
             xvfb xauth openbox wmctrl xdotool dbus-daemon dbus-x11
           test -x ~/.cargo/bin/tauri-driver || cargo install tauri-driver --version 2.2.0 --locked
       - run: vp exec moon run desktop:lint desktop:rust-test
@@ -267,7 +267,6 @@ jobs:
         run: sudo env "PATH=$HOME/.cargo/bin:$PATH" KEEP_FONTS=1 apps/desktop/scripts/isolated.sh apps/desktop/e2e/run.sh
       # The cache is saved by the runner's user.
       - run: sudo chown -R "$USER" apps/desktop/src-tauri/target
-        if: always()
   changeset:
     # The version PR consumes the changesets, and Dependabot bumps are released with the next feature.
     if: >-
