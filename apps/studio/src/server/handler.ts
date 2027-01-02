@@ -60,6 +60,8 @@ export interface StudioHandlerOptions {
   origin: string;
   /** Base URL of the zenn-cli preview server shown in the preview pane. */
   zennUrl: string;
+  /** Font directories searched in addition to the system fonts. */
+  fontPaths?: string[];
   /** Sign in with Cloudflare for Workers AI. Defaults to one configured from the environment. */
   cloudflareOAuth?: CloudflareOAuth;
 }
@@ -107,6 +109,7 @@ export function createStudioHandler({
   workspace,
   origin,
   zennUrl,
+  fontPaths,
   cloudflareOAuth: oauth = createCloudflareOAuth(),
 }: StudioHandlerOptions) {
   const host = new URL(origin).host;
@@ -260,6 +263,7 @@ export function createStudioHandler({
               await renderBookPdf(library, url.searchParams.get("book") ?? "", {
                 printSource: url.searchParams.get("print") ?? undefined,
                 preview: url.searchParams.get("preview") === "1",
+                fontPaths,
               }),
             ),
           );

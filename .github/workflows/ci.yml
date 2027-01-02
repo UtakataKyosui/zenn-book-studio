@@ -24,6 +24,7 @@ jobs:
       unit: ${{ steps.filter.outputs.unit }}
       e2e: ${{ steps.filter.outputs.e2e }}
       package: ${{ steps.filter.outputs.package }}
+      desktop: ${{ steps.filter.outputs.desktop }}
     steps:
       # Keep the workflow itself unfiltered so required checks finish for docs-only PRs.
       - uses: actions/github-script@v9.0.0
@@ -55,9 +56,12 @@ jobs:
               core.warning(`Diff unavailable; running all checks: ${error.message}`);
               full = true;
             }
-            const checks = { unit: full, e2e: full, package: full };
+            const checks = { unit: full, e2e: full, package: full, desktop: full };
             for (const path of files.flatMap(file => [file.filename, file.previous_filename].filter(Boolean))) {
-              if (/^(apps|packages)\/[^/]+\/tests\//.test(path)) {
+              if (/^apps\/desktop\//.test(path)) {
+                // The desktop app wraps the built Studio and is not published to npm.
+                checks.desktop = true;
+              } else if (/^(apps|packages)\/[^/]+\/tests\//.test(path)) {
                 checks.unit = true;
               } else if (/^apps\/studio\/(e2e\/|playwright\.config\.)/.test(path)) {
                 checks.e2e = true;
@@ -69,13 +73,13 @@ jobs:
                 // Documentation, coding-agent skills and harness specs outside the npm tarballs need no application tests.
               } else {
                 // Sources, dependency files, workflows and unknown/new build inputs fail closed.
-                checks.unit = checks.e2e = checks.package = true;
+                checks.unit = checks.e2e = checks.package = checks.desktop = true;
               }
             }
             for (const [name, enabled] of Object.entries(checks)) core.setOutput(name, String(enabled));
             await core.summary.addHeading('Checks selected from changed files')
-              .addTable([['Unit tests', 'Browser tests', 'Package smoke test'],
-                [checks.unit, checks.e2e, checks.package].map(String)])
+              .addTable([['Unit tests', 'Browser tests', 'Package smoke test', 'Desktop app'],
+                [checks.unit, checks.e2e, checks.package, checks.desktop].map(String)])
               .write();
   test:
     needs: changes
@@ -224,6 +228,51 @@ jobs:
       - name: Verify packed CLI and libraries
         if: steps.result.outputs.cache-hit != 'true'
         run: ./scripts/verify-packages.sh
+  desktop:
+    # Linux only. desktop-build.yml makes the installers for the three systems.
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # moon compares the change with the base branch.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@v1.23.1
+        with:
+          node-version: "24"
+          cache: true
+      - uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.cargo/bin/tauri-driver
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target
+          key: desktop-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock', 'apps/desktop/src-tauri/rust-toolchain.toml') }}
+      - name: Install WebKitGTK and the test display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev webkitgtk-webdriver \
+            xvfb xauth openbox wmctrl xdotool dbus-daemon dbus-x11
+          test -x ~/.cargo/bin/tauri-driver || cargo install tauri-driver --version 2.2.0 --locked
+      - run: vp exec moon run desktop:lint desktop:rust-test
+      - run: vp exec moon run desktop:runtime
+      # The network and the system fonts are hidden, so nothing outside the bundle can help.
+      - name: Run the bundle offline
+        # Root cannot use the Node.js shim of the runner's user, so the real binary goes first.
+        run: |
+          echo "NODE_DIR=$(dirname "$(vp exec node -p process.execPath)")" >> "$GITHUB_ENV"
+          . "$GITHUB_ENV"
+          sudo env "PATH=$NODE_DIR:$PATH" apps/desktop/scripts/isolated.sh node apps/desktop/scripts/verify-runtime.mjs apps/desktop/src-tauri/runtime
+      - run: cargo build --locked
+        working-directory: apps/desktop/src-tauri
+      - name: Use the app offline
+        run: sudo env "PATH=$NODE_DIR:$HOME/.cargo/bin:$PATH" KEEP_FONTS=1 apps/desktop/scripts/isolated.sh apps/desktop/e2e/run.sh
+      # The cache is saved by the runner's user.
+      - run: sudo chown -R "$USER" apps/desktop/src-tauri/target
   changeset:
     # The version PR consumes the changesets, and Dependabot bumps are released with the next feature.
     if: >-
@@ -292,7 +341,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [changes, test, worker, e2e, package, changeset, harness, actions-lock]
+    needs: [changes, test, worker, e2e, package, desktop, changeset, harness, actions-lock]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -153,6 +153,27 @@ ael.Component("studio_cloud") {
     ]
 }
 
+ael.Decision("desktop_runs_the_server") {
+    title = "デスクトップアプリは、ビルド済みのStudioを動かすだけにする"
+    statement = "desktop は Studio とほかのパッケージのソースを読み込まず、サーバーのプロセスと、画面との決まった合図だけでつながる。"
+    rationale = "原稿の規則を2か所で保たず、コマンドで使うときと動きを同じにする。"
+    governs = [ref.component("desktop")]
+}
+
+ael.Component("desktop") {
+    title = "デスクトップアプリ"
+    statement = "Studioのローカル版のサーバーと、ウィンドウ、ダイアログを管理する。"
+    uses = [ael.Use(ref.component("repository_tools")) { purpose = "オンライン版と同じ、ハッシュを固定したフォントを同梱する。" }]
+    forbids = [
+        ael.Forbid(ref.component(name)) { per = [ref.decision("desktop_runs_the_server")] }
+        for name in [
+            "studio_client", "studio_server", "studio_shared", "studio_cloud", "studio_package"
+            "core", "core_package", "manuscript", "manuscript_package", "mcp", "mcp_package"
+            "github_content_store", "github_content_store_package"
+        ]
+    ]
+}
+
 ael.Component("repository_tools") {
     title = "ビルドと開発の補助"
     statement = "ライセンスの収集、CIの判定、開発ハーネスの検査、画面のE2Eテストを行う。製品には入らない。"
@@ -208,6 +229,7 @@ impl.Bind(ref.component("studio_cloud")) {
         impl.glob("apps/studio/env.ts")
     ]
 }
+impl.Bind(ref.component("desktop")) { owns = [impl.glob("apps/desktop/**")] }
 impl.Bind(ref.component("repository_tools")) {
     owns = [impl.glob("scripts/**"), impl.glob("apps/studio/scripts/**"), impl.glob("harness/**"), impl.glob("apps/studio/e2e/**")]
 }

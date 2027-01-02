@@ -11,6 +11,10 @@ workflows:
         - 'voidzero-dev/setup-vp@v1.23.1'
     '.github/workflows/dependabot-auto-merge.yml':
         - 'actions/checkout@v7.0.1'
+    '.github/workflows/desktop-build.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'voidzero-dev/setup-vp@v1.23.1'
     '.github/workflows/docs.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/deploy-pages@v5.0.1'

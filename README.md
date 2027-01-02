@@ -46,6 +46,7 @@ vp run dev        # CMSの開発サーバー http://127.0.0.1:5173
 | [Cloudflare Workersで使う](https://utakatakyosui.github.io/zenn-book-studio/cloudflare-workers)     | オンライン版のビルド、デプロイ、運用                 |
 | [AI執筆補助](https://utakatakyosui.github.io/zenn-book-studio/writing-assist)                       | Workers AI での校正・推敲・続きの生成                |
 | [開発ハーネス](https://utakatakyosui.github.io/zenn-book-studio/harness)                            | moonのタスク、OpenSpec、AEL、TLA+のモデル検査        |
+| [デスクトップアプリ（試作）](https://utakatakyosui.github.io/zenn-book-studio/desktop)              | オフラインで使うアプリのビルド、使える機能、検査     |
 | [CI と自動マージ](https://utakatakyosui.github.io/zenn-book-studio/ci)                              | CIのジョブ、自動マージの条件と外部設定               |
 | [npm への公開](https://utakatakyosui.github.io/zenn-book-studio/release)                            | リリース手順、Actionsと依存関係の更新                |
 | [UI デザイン用の Claude Code スキル](https://utakatakyosui.github.io/zenn-book-studio/contributing) | 同梱しているスキルの使い方                           |

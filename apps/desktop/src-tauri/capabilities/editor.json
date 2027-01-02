@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/remote-schema.json",
+  "identifier": "editor",
+  "description": "同梱したサーバーの編集画面に、必要な 3 つの操作だけを許します",
+  "windows": ["main"],
+  "local": false,
+  "remote": { "urls": ["http://127.0.0.1:43117"] },
+  "permissions": ["allow-answer-unsaved", "allow-save-pdf", "allow-open-pdf"]
+}
