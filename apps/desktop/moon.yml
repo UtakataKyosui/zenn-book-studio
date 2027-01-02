@@ -13,10 +13,17 @@ tasks:
     deps: ["studio:build"]
     options:
       cache: false
+  # 決めた版の Rust がないと、最初の cargo が導入します。同時に動かすと衝突するので、先に 1 回だけ動かします。
+  toolchain:
+    script: "cd src-tauri && cargo --version"
+    options:
+      cache: false
   lint:
+    deps: ["toolchain"]
     script: "cd src-tauri && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings"
     inputs: ["src-tauri/{src,capabilities}/**/*", "src-tauri/*.{toml,lock,json,rs}", "ui/**/*"]
   rust-test:
+    deps: ["toolchain"]
     script: "cd src-tauri && cargo test --locked"
     inputs: ["src-tauri/{src,capabilities}/**/*", "src-tauri/*.{toml,lock,json,rs}", "ui/**/*"]
   test:

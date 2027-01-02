@@ -262,11 +262,15 @@ jobs:
       - run: vp exec moon run desktop:runtime
       # The network and the system fonts are hidden, so nothing outside the bundle can help.
       - name: Run the bundle offline
-        run: sudo env "PATH=$PATH" apps/desktop/scripts/isolated.sh node apps/desktop/scripts/verify-runtime.mjs apps/desktop/src-tauri/runtime
+        # Root cannot use the Node.js shim of the runner's user, so the real binary goes first.
+        run: |
+          echo "NODE_DIR=$(dirname "$(vp exec node -p process.execPath)")" >> "$GITHUB_ENV"
+          . "$GITHUB_ENV"
+          sudo env "PATH=$NODE_DIR:$PATH" apps/desktop/scripts/isolated.sh node apps/desktop/scripts/verify-runtime.mjs apps/desktop/src-tauri/runtime
       - run: cargo build --locked
         working-directory: apps/desktop/src-tauri
       - name: Use the app offline
-        run: sudo env "PATH=$HOME/.cargo/bin:$PATH" KEEP_FONTS=1 apps/desktop/scripts/isolated.sh apps/desktop/e2e/run.sh
+        run: sudo env "PATH=$NODE_DIR:$HOME/.cargo/bin:$PATH" KEEP_FONTS=1 apps/desktop/scripts/isolated.sh apps/desktop/e2e/run.sh
       # The cache is saved by the runner's user.
       - run: sudo chown -R "$USER" apps/desktop/src-tauri/target
   changeset:
