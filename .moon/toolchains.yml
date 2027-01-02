@@ -1,0 +1,3 @@
+$schema: "https://moonrepo.dev/schemas/toolchains.json"
+# Node.js と pnpm は moon に入れさせず、PATH にあるものを使います。
+# 依存は pnpm install で入れます。

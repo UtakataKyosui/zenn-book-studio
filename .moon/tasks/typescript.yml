@@ -1,0 +1,30 @@
+$schema: "https://moonrepo.dev/schemas/tasks.json"
+
+# moon.yml の tags に typescript を書いたプロジェクトが引き継ぎます。
+inheritedBy:
+  tags: ["typescript"]
+
+fileGroups:
+  sources:
+    - "src/**/*"
+    - "package.json"
+    - "tsconfig*.json"
+    - "*.config.ts"
+  shared:
+    - "/pnpm-lock.yaml"
+    - "/pnpm-workspace.yaml"
+    - "/patches/**/*"
+    - "/scripts/licenses/**/*"
+    - "/scripts/third-party-licenses.ts"
+
+tasks:
+  # ほかのパッケージは dist を参照するので、依存先を先にビルドします。
+  build:
+    command: "vp pack"
+    deps: ["^:build"]
+    inputs: ["@group(sources)", "@group(shared)"]
+    outputs: ["dist"]
+  test:
+    command: "vp test run"
+    deps: ["^:build"]
+    inputs: ["@group(sources)", "@group(shared)", "tests/**/*"]

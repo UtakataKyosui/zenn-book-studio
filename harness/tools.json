@@ -1,0 +1,48 @@
+{
+  "ael": {
+    "version": "0.3.0",
+    "url": "https://github.com/0xff-ai/ael/releases/download/v{version}/{asset}",
+    "bin": "ael",
+    "assets": {
+      "linux-x64": [
+        "ael-x86_64-unknown-linux-gnu.tar.gz",
+        "77fb50379f891f3ae3923cd16dbd9d64b5da8dfcbc3b19fc58583ac9240c4b4c"
+      ],
+      "linux-arm64": [
+        "ael-aarch64-unknown-linux-gnu.tar.gz",
+        "09456de5f2de2560cd496b8509034458077e1db5ab458e19edc652a643d38ecb"
+      ],
+      "darwin-x64": [
+        "ael-x86_64-apple-darwin.tar.gz",
+        "0ecb43e3bdb0d7b90b42e49e941dd3ab46d9cfb72e8fce1822fe172a442202cd"
+      ],
+      "darwin-arm64": [
+        "ael-aarch64-apple-darwin.tar.gz",
+        "28706e5ec4373fa09a58b8ffcd8683aee5a4ae2543779331ee842958372fa016"
+      ]
+    }
+  },
+  "stla": {
+    "version": "1.61.0",
+    "url": "https://github.com/vjeux/stlaplus/releases/download/v{version}/{asset}",
+    "bin": "stla/stla",
+    "assets": {
+      "linux-x64": [
+        "stla-linux-x86_64.tar.gz",
+        "2cafa159040c011d23b4f02be54c170d4886f3750fe1b7ab0eb3f9baeee99052"
+      ],
+      "linux-arm64": [
+        "stla-linux-arm64.tar.gz",
+        "f08f03392eb8c98e9aca5970a091e8b90b19a52923652815f4fb4bfa759bf707"
+      ],
+      "darwin-x64": [
+        "stla-macos-x86_64.tar.gz",
+        "d61e055bfe4f609346e4dadf91a447f6e4b1dbeb735858419a081927fb8a1702"
+      ],
+      "darwin-arm64": [
+        "stla-macos-arm64.tar.gz",
+        "c9e5257f69325d1cc7d3efdd584e65ac033c4bb0c820c0d50a7bb48e8f1293fe"
+      ]
+    }
+  }
+}

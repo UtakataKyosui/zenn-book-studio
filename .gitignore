@@ -15,3 +15,15 @@ dist/
 .env
 .env.*
 *.tsbuildinfo
+
+# moon
+.moon/cache/
+.moon/docker/
+
+# harness: downloaded tools and model checker output
+harness/.tools/
+**/states/
+*_TTrace_*
+
+# Rust
+target/

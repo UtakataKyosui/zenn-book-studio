@@ -33,12 +33,14 @@ updates:
         patterns:
           - "@myriaddreamin/*"
           - "@tanstack/oracles"
+          - "@0no-co/react-tla"
           - agents
           - class-variance-authority
           - cn
           - katex
           - markdownlint
           - markdownlint-cli2
+          - tla-ts
           - vite-plugin-node-polyfills
         update-types: [minor, patch]
       npm-minor-and-patch:

@@ -1,0 +1,16 @@
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+layer: "configuration"
+
+tasks:
+  # 整形、lint、型検査です。型検査はビルド済みの dist を参照します。
+  lint:
+    command: "vp check"
+    deps:
+      - "manuscript:build"
+      - "github-content-store:build"
+      - "core:build"
+      - "mcp:build"
+      - "studio:build"
+    options:
+      cache: false

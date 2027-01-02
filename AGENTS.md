@@ -5,9 +5,18 @@
 - パッケージマネージャーはpnpm（`devEngines` が指定するバージョン）、ツールチェーンはVite+（`vp`）です。
 - VoidのCLIはNode.js 24.22以降が必要です。ルートの `.node-version` で24を指定しています。
 - Voidは `devDependencies` の `void` として入れています。コマンドは `pnpm exec void <command>` で実行します。
-- `pnpm install` が `void` と `migrate-vite-cloudflare-to-void` のスキルを `.claude/skills/` と `.agents/skills/` にリンクします。リンクはGitの管理対象外です。
+- `pnpm install` が `void`、`migrate-vite-cloudflare-to-void`、`react-tla` のスキルを `.claude/skills/` と `.agents/skills/` にリンクします。リンクはGitの管理対象外です。
 - `apps/studio` はVoidアプリです。デプロイは `pnpm run deploy`（`void deploy --platform cloudflare`）で行います。`vp dev` はローカルの原稿用の開発サーバーで、`middleware/` は動きません。
 - `.void/` と `.env` はコミットしません。
+
+## 進め方と検査
+
+- 新しい機能や動作の変更は、`openspec/changes/` に提案を書いてから始めます（`openspec-propose` スキル）。
+- 順番や同時の操作で壊れうる処理は、`specs/tla/` にモデルを置いて調べます。
+- 依存の向きは `.ael/system.k` にあります。編集の前に `pnpm ael contract <ファイル>` を読みます。検査を通すためだけに境界を緩めません。
+- push の前に `pnpm check` を実行します。ハーネスだけなら `pnpm check:harness` です。詳しくは `docs/harness.md` を見てください。
+- スキルに `openspec` や `ael` とあるコマンドは、`pnpm openspec`、`pnpm ael` で実行します。
+- TypeScript は `typescript-best-practices`、Rust は `rust-best-practices` のスキルに従います。スキルの助言がこのリポジトリの決まりと食い違うときは、リポジトリの決まりを優先します。
 
 <!--injected-by-void-v1.13.1-->
 ## Void

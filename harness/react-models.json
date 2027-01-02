@@ -1,0 +1,6 @@
+{
+  "l0/effects/EffectsContract.cfg": "useEffect の後始末と実行の順番",
+  "l0/external-store/ExternalStoreContract.cfg": "useSyncExternalStore が古い値を表示したままにしない",
+  "l0/suspense/SuspenseContract.cfg": "Suspense の代替表示から中身への切り替え",
+  "l0/client-wrappers/LazyLoader.cfg": "lazy で読み込む部品の成功と失敗"
+}

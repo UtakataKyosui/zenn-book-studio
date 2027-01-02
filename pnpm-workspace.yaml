@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - harness
 
 catalogMode: prefer
 
@@ -73,6 +74,9 @@ allowBuilds:
   sharp: false
   workerd: false
 permissions:
+  # react-tla ships the `react-tla` agent skill.
+  "@0no-co/react-tla":
+    skills: true
   "@cloudflare/workers-oauth-provider":
     skills: false
   # Void ships the `void` and `migrate-vite-cloudflare-to-void` agent skills.
