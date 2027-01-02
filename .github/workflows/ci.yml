@@ -237,6 +237,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          # moon compares the change with the base branch.
+          fetch-depth: 0
           persist-credentials: false
       - uses: voidzero-dev/setup-vp@v1.23.1
         with:
