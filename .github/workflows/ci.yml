@@ -65,8 +65,8 @@ jobs:
                 // Sample manuscripts are only used by the local dev server.
               } else if (/^(apps|packages)\/[^/]+\/README(\..*)?$/i.test(path) || /^scripts\/verify-packages\.sh$/.test(path)) {
                 checks.package = true;
-              } else if (/^(docs\/|\.claude\/|\.github\/(?!workflows\/))/.test(path) || /^[^/]+\.md$/i.test(path)) {
-                // Documentation and coding-agent skills outside the npm tarballs need no application tests.
+              } else if (/^(docs\/|\.claude\/|\.agents\/|\.ael\/|\.moon\/|openspec\/|\.github\/(?!workflows\/))/.test(path) || /^[^/]+\.md$/i.test(path)) {
+                // Documentation, coding-agent skills and harness specs outside the npm tarballs need no application tests.
               } else {
                 // Sources, dependency files, workflows and unknown/new build inputs fail closed.
                 checks.unit = checks.e2e = checks.package = true;
@@ -253,6 +253,28 @@ jobs:
             exit 0
           fi
           node scripts/check-changeset.mjs --base "origin/$BASE_REF"
+  harness:
+    # Specs, boundaries and models (docs/harness.md). Every change can break a boundary, so this is not filtered.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # AEL compares the specs with the base branch.
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@v1.23.1
+        with:
+          node-version: "24"
+          cache: true
+      # The binaries are checked against the SHA-256 hashes in tools.json when they are downloaded.
+      - uses: actions/cache@v6.1.0
+        with:
+          path: harness/.tools
+          key: harness-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('harness/tools.json') }}
+      - run: vp exec moon run :openspec :ael :tla :tla-ts :react-tla
+        env:
+          AEL_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
   actions-lock:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -270,7 +292,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [changes, test, worker, e2e, package, changeset, actions-lock]
+    needs: [changes, test, worker, e2e, package, changeset, harness, actions-lock]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

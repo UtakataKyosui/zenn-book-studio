@@ -1,0 +1,16 @@
+$schema: "https://moonrepo.dev/schemas/workspace.json"
+
+projects:
+  sources:
+    root: "."
+    harness: "harness"
+  globs:
+    - "apps/*"
+    - "packages/*"
+
+vcs:
+  defaultBranch: "main"
+  provider: "github"
+
+# moon の利用統計は送りません。
+telemetry: false

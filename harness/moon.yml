@@ -1,0 +1,29 @@
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+layer: "tool"
+
+tasks:
+  openspec:
+    command: "openspec validate --all --strict"
+    env:
+      OPENSPEC_TELEMETRY: "0"
+    inputs: ["/openspec/**/*", "/pnpm-lock.yaml"]
+    options:
+      runFromWorkspaceRoot: true
+  # 境界はコード全体を見るので、毎回動かします。
+  ael:
+    command: "node ael-check.mjs"
+    options:
+      cache: false
+  # 手で書いた TLA+ のモデルです。
+  tla:
+    command: "node tla-check.mjs"
+    inputs: ["/specs/tla/**/*.{tla,cfg}", "canary/*", "tools.mjs", "tools.json", "tla-check.mjs"]
+  # TypeScript で書いたモデルです。
+  tla-ts:
+    command: "node tla-ts-check.mjs"
+    inputs: ["/specs/tla/**/*.ts", "canary/*", "tla-ts-check.mjs", "/pnpm-lock.yaml"]
+  # 画面が頼りにしている React の動きです。
+  react-tla:
+    command: "node react-tla-check.mjs"
+    inputs: ["react-models.json", "react-tla-check.mjs", "package.json", "/pnpm-lock.yaml"]

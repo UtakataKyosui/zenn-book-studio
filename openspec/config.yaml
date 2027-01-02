@@ -1,0 +1,25 @@
+schema: spec-driven
+
+context: |
+  Language: ja
+  All artifacts must be written in ja.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  ## プロジェクト
+  Zenn Book Studio は、Zennの記事と本をWYSIWYGで編集し、技術書典向けの本文PDFまで確認するCMS。
+  手元で動くローカル版と、Cloudflare Workersで動くオンライン版がある。
+
+  ## 技術構成
+  - pnpm と Vite+（vp）のモノレポ。タスクは moon でまとめる。
+  - apps/studio: React の画面、Node.js のローカルサーバー、Cloudflare Workers のサーバー。
+  - packages/core: 原稿の読み書き、ZennのHTML生成、Typst の組版。
+  - packages/manuscript、packages/mcp、packages/github-content-store。
+
+  ## 守ること
+  - 依存の向きは .ael/system.k に従う。
+  - 順番や同時の操作で壊れうるものは、specs/tla/ にモデルを置いて調べる。
+  - 利用者に見える変更には changeset を付ける。
+
+  ## 参照先
+  AGENTS.md、docs/harness.md、README.md
+skillsScope: project

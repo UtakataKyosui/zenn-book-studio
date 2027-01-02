@@ -1,0 +1,32 @@
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+language: "typescript"
+layer: "application"
+tags: ["typescript"]
+dependsOn: ["core", "github-content-store", "manuscript", "mcp"]
+
+tasks:
+  dev:
+    command: "vp dev"
+    deps: ["^:build"]
+    preset: "server"
+  # npm で配るローカル版です。Cloudflare 版は vite.config.ts の build:worker が作ります。
+  build:
+    script: "vp build --mode package && vp pack"
+    inputs:
+      - "index.html"
+      - "components.json"
+      - "public/**/*"
+      - "pages/**/*"
+      - "scripts/**/*"
+      - "third-party/**/*"
+      - "/prh.yml"
+  # テストは src の外にあるファイルも読みます。
+  test:
+    inputs:
+      - "**/*"
+      - "!dist/**/*"
+      - "!.cloudflare/**/*"
+      - "!.void/**/*"
+      - "!.dev-manuscripts/**/*"
+      - "/prh.yml"

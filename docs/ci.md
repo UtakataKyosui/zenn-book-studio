@@ -10,6 +10,7 @@ CIはmainへのpushとPull Requestで実行します。変更されたファイ�
 - `test`: Node.js 22.18 / 24で `vp run -r build`、`vp check`、`vp run -r test`
 - `e2e`: Node.js 24でWYSIWYG編集・保存・PDF出力のブラウザーテスト
 - `package`: `scripts/verify-packages.sh` でnpmに公開する内容を検証
+- `harness`: 仕様、境界、状態遷移のモデルを検証。変更の内容によらず毎回実行します。[開発ハーネス](https://utakatakyosui.github.io/zenn-book-studio/harness)を参照してください
 
 `worker` ジョブはWorkerをビルドし、配信する1ファイルがCloudflareの上限の25 MiBを超えると失敗します。
 
