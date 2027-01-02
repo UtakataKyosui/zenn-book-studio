@@ -8,29 +8,29 @@ workflows:
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/github-script@v9.0.0'
-        - 'voidzero-dev/setup-vp@v1.23.1'
+        - 'voidzero-dev/setup-vp@v1.23.2'
     '.github/workflows/dependabot-auto-merge.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/docs.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/deploy-pages@v5.0.1'
         - 'actions/upload-pages-artifact@v5.0.1'
-        - 'voidzero-dev/setup-vp@v1.23.1'
+        - 'voidzero-dev/setup-vp@v1.23.2'
     '.github/workflows/publish.yml':
         - 'actions/checkout@v7.0.1'
-        - 'voidzero-dev/setup-vp@v1.23.1'
+        - 'voidzero-dev/setup-vp@v1.23.2'
     '.github/workflows/security-audit.yml': []
     '.github/workflows/version-pr.yml':
         - 'actions/checkout@v7.0.1'
-        - 'voidzero-dev/setup-vp@v1.23.1'
+        - 'voidzero-dev/setup-vp@v1.23.2'
     '.github/workflows/void-deploy.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
-        - 'voidzero-dev/setup-vp@v1.23.1'
+        - 'voidzero-dev/setup-vp@v1.23.2'
     '.github/workflows/writing-eval-matrix.yml':
         - 'actions/checkout@v7.0.1'
-        - 'voidzero-dev/setup-vp@v1.23.1'
+        - 'voidzero-dev/setup-vp@v1.23.2'
 dependencies:
     'actions/cache@v6.1.0':
         ref: 'v6.1.0'
@@ -69,8 +69,8 @@ dependencies:
         repo_id: 496012378
         uses:
             - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
-    'voidzero-dev/setup-vp@v1.23.1':
-        ref: 'v1.23.1'
-        commit: 'sha1-18364cd6654b7cbd8e66ce9e864c858e19681f28'
+    'voidzero-dev/setup-vp@v1.23.2':
+        ref: 'v1.23.2'
+        commit: 'sha1-f73b5bad028718b08aaee25279c97aecd73644b3'
         owner_id: 149750581
         repo_id: 1133264797
